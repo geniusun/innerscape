@@ -142,10 +142,12 @@ void spike(out vec3 wpos, out vec3 wnrm){
   // brushed away / the road
   float cl = texture2D(uComb, Pw.xz/${(DISH_R * 2).toFixed(1)} + 0.5).a;
   sc *= 1.0 - smoothstep(0.12, 0.55, cl);
-  sc *= 1.0 - uRoad*smoothstep(5.4, 3.8, abs(Pw.x))*step(0.0, Pw.z)*step(kind, 0.5);
+  vec2 prd = rotv(Pw.xz, -uRot);
+  sc *= 1.0 - uRoad*smoothstep(5.4, 3.8, abs(prd.x))*step(0.0, prd.y)*step(kind, 0.5);
   // lying down into the grooves
   vec3 dl = normalize(vec3(-Pw.z, 0.0, Pw.x)/max(r0, 0.01) + vec3(0.0, 0.05 + 0.07*hs(seed*19.0), 0.0));
   d = normalize(mix(d, dl, lie)); L = mix(L, clamp(L*0.8, 1.0, 3.4), lie);
+  sc *= mix(1.0, step(0.88, hs(seed*23.0))*0.45, smoothstep(0.35, 1.0, lie));   // most of them sink into the grooves; a few grains stay on top
   d = normalize(d + vec3(sin(uTime*1.7 + seed*40.0), 0.0, cos(uTime*1.3 + seed*31.0))*0.010*(1.0 - lie));   // the grains never sit quite still
   L *= sc; R *= mix(sc, 1.0, 0.3) * step(0.02, sc);
   // a bent spire: leaves the floor steeper than it ends

@@ -55,7 +55,7 @@ const S = {
   t: 0, gatesDone: 0, arcDone: false, arcFrac: 0, onSummit: false, alignT: 0, turned: false,
   climaxT: 0, revealShown: false, spin: 0, hinted: {}, focus: 60, aperture: 7, fingerT: 9, shadowDirty: 3, shadowC: [0, 60, 70],
 };
-const player = { x: 22, z: 104, yaw: Math.atan2(22, 104), pitch: 0.08, bob: 0, y: EYE, stepAcc: 0 };
+const player = { x: 22, z: 104, yaw: Math.atan2(22, 104), pitch: innerWidth < innerHeight * 0.8 ? 0.18 : 0.115, bob: 0, y: EYE, stepAcc: 0 };
 const keys = {};
 const joy = { x: 0, y: 0, id: null };
 
@@ -66,6 +66,9 @@ function groundH(x, z) {
   const d = Math.abs(Math.hypot(x, z) - RING_R), w = RING_TUBE + 0.7;
   return d < w ? Math.max(g, RING_TUBE * 0.96 + Math.sqrt(1 - (d / w) * (d / w)) * RING_TUBE) : g;
 }
+
+// a point given along the stone's own axis (the road, the gully), in world coordinates
+function roadPt(x, z) { const a = G.uRot.value, c = Math.cos(a), s = Math.sin(a); return [x * c + z * s, -x * s + z * c]; }
 
 // ------------------------------------------------------------ hud helpers
 let hintTimer = 0;
@@ -183,7 +186,7 @@ function measureArc() {
 }
 function turnStone(d) {
   if (S.turned) return;
-  G.uRot.value = clamp(G.uRot.value + d, -0.5, 1.75); S.shadowDirty = 2; S.alignT = 0;
+  G.uRot.value = clamp(G.uRot.value + d, -1.75, 0.5); S.shadowDirty = 2; S.alignT = 0;
   if (Math.abs(d) > 0.004 && Math.random() < 0.4) AU.clink(2, 0.02);
 }
 function openChat(n) { if (S.mode !== 'play' && S.mode !== 'after') return; CHAT.open(n); $('talk').classList.remove('on'); for (const k in keys) keys[k] = false; }
@@ -197,7 +200,7 @@ $('talk').onclick = () => { if (talkTarget) openChat(talkTarget); };
 $('mute').onclick = () => { AU.setMuted(!AU.isMuted()); $('mute').textContent = AU.isMuted() ? '声 · 关' : '声 · 开'; };
 
 // ------------------------------------------------------------ climax: the ring comes down, the forest lies down, the dish turns
-const CL_P1 = new THREE.Vector3(46, 58, 118), CL_P2 = new THREE.Vector3(20, 24, 124), CL_LOOK = new THREE.Vector3(0, 3, 6);
+const CL_P1 = new THREE.Vector3(46, 58, 118), CL_P2 = new THREE.Vector3(30, 38, 122), CL_LOOK = new THREE.Vector3(0, 3, 6);
 const qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), mLook = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), pA = new THREE.Vector3();
 function startClimax() {
   S.mode = 'climax'; S.climaxT = 0; S.turned = true; CHAT.close(); ptr.clear(); joy.x = joy.y = 0;
@@ -259,7 +262,7 @@ function buildReveal() {
   };
   $('back').onclick = () => {
     $('reveal').classList.remove('on'); S.mode = 'after';
-    player.x = 0.4; player.z = 112; player.y = EYE; player.yaw = 0; player.pitch = 0.06;
+    [player.x, player.z] = roadPt(0.4, 112); player.y = EYE; player.yaw = Math.atan2(player.x, player.z); player.pitch = 0.08;
     gui.show(); hint('路通了，从盘沿一直到山顶。', 7);
   };
   $('share').onclick = async () => {
@@ -288,7 +291,7 @@ function movePlayer(dt) {
       if (Math.hypot(x, z) > WALK_R || blocked(x, z, after)) return false;
       const h0 = groundH(player.x, player.z), h1 = groundH(x, z), run = Math.hypot(x - player.x, z - player.z) || 1e-4;
       const onRing = after && Math.abs(Math.hypot(x, z) - RING_R) < RING_TUBE + 0.8;
-      if (!onRing && (h1 - h0) / run > 1.7) return false;                    // too steep to climb; go round to the gully
+      if (!onRing && ((h1 - h0) / run > 2.3 || (h0 - h1) / run > 2.6)) return false;                    // too steep to climb; go round to the gully
       for (const n of npcs) if (n.solid && n.visible !== false && Math.hypot(x - n.pos.x, z - n.pos.z) < n.solid) return false;
       return true;
     };
@@ -346,7 +349,7 @@ function stations(dt) {
   const top = player.y - EYE > STONE.h * 0.9;
   if (top !== S.onSummit) { S.onSummit = top; if (top) hint(TOUCH ? '顶上一粒砂都没有。按住屏幕下半边，左右拖。' : '顶上一粒砂都没有。按住画面下半边，左右拖。', 9); }
   const off = Math.abs(G.uRot.value - ROT_TARGET);
-  G.uMess.value = MESS0 * Math.pow(clamp(off / ROT_TARGET, 0, 1), 0.7);
+  G.uMess.value = MESS0 * Math.pow(clamp(off / Math.abs(ROT_TARGET), 0, 1), 0.7);
   world.stone.rotation.y = G.uRot.value;
   if (S.onSummit && !S.turned) {
     if (off < 0.07) { S.alignT += dt; G.uRot.value += (ROT_TARGET - G.uRot.value) * Math.min(1, dt * 2.5); S.shadowDirty = 2; if (S.alignT > 1.3) startClimax(); }
@@ -358,7 +361,7 @@ function updateAudio(dt) {
   if (S.mode === 'play' || S.mode === 'cover') {
     AU.set('hiss', (0.018 + 0.03 * ss(110, 50, r)) * (1 - ss(6, 20, h)) + (S.fingerT < 0.3 ? 0.03 : 0));
     AU.set('hum', 0.25 + 0.75 * ss(100, 25, r));
-    AU.set('detune', Math.abs(G.uRot.value - ROT_TARGET) / ROT_TARGET);
+    AU.set('detune', Math.abs(G.uRot.value - ROT_TARGET) / Math.abs(ROT_TARGET));
     AU.set('wind', ss(8, 21, h));
   } else if (S.mode === 'after') { AU.set('wind', ss(8, 21, h) * 0.6); }
   AU.update(dt);
@@ -411,7 +414,7 @@ function update(dt) {
 }
 const NORENDER = QUERY.has('norender');
 function render() {
-  if (NORENDER) return;
+  if (NORENDER) { camera.updateMatrixWorld(); return; }
   if (post) post.render(scene, camera, S.focus, S.aperture);
   else { renderer.setRenderTarget(null); renderer.render(scene, camera); }
 }
@@ -442,7 +445,7 @@ const VIEWS = {
   dish: { p: [22, 1.1, 116], l: [16, 0.2, 109], f: 6.5, a: 6 },
   away: { p: [30, 1.7, 100], l: [-40, 4, 118], f: 30, a: 4.8 },
   summit: { p: [0, STONE.h + EYE, 0], l: [40, 0, 70], f: 80, a: 4 },
-  climax: { p: [20, 24, 124], l: [0, 3, 6], f: 108, a: 16 },
+  climax: { p: [46, 58, 118], l: [0, 3, 6], f: 130, a: 12 },
 };
 function setView(name) {
   const v = VIEWS[name]; if (!v) return false;
@@ -468,15 +471,15 @@ function runShot() {
     comb: () => { gate(0, 0.45); G.uFinger.value.set(-2.5, 2.4, 85.5, 1); for (let i = 0; i < 14; i++) comb.comb(-9 + i * 0.6, 89 - i * 0.3, 0.9, -0.3, 6.5); look(2.6, 1.6, 98, -1.2, 2.2, 84, 14, 4.8); },
     arch: () => { gate(0, 1); gate(1, 1); look(0.7, 1.6, 95, 0, 3.2, 79, 12, 4.8); },
     arc: () => { [0, 1, 2].forEach(i => gate(i, 1)); for (let i = 0; i <= 40; i++) { const a = (i / 40 * 2 - 1) * ARC_HALF * 0.9; comb.clear(Math.sin(a) * ARC_R, Math.cos(a) * ARC_R, 4.4); } look(1.5, 2.6, 52, 0, 0, 43, 9.5, 4.2); },
-    summit: () => { G.uRot.value = 0.55; world.stone.rotation.y = 0.55; G.uMess.value = MESS0 * Math.pow(0.42, 0.7); const v = VIEWS.summit; look(...v.p, ...v.l, v.f, v.a); },
-    climax: () => { afterState(); look(20, 24, 124, 0, 3, 6, 108, 16); },
+    summit: () => { G.uRot.value = -0.55; world.stone.rotation.y = -0.55; G.uMess.value = MESS0 * Math.pow(0.42, 0.7); const v = VIEWS.summit; look(...v.p, ...v.l, v.f, v.a); },
+    climax: () => { afterState(); look(46, 58, 118, 0, 3, 6, 130, 12); },
     climaxhi: () => { afterState(); look(46, 58, 118, 0, 3, 6, 130, 12); },
     drop: () => { setClimaxVisual(6.2); G.uRot.value = ROT_TARGET; world.stone.rotation.y = ROT_TARGET; G.uMess.value = 0; look(46, 58, 118, 0, 3, 6, 125, 12); },
-    after: () => { afterState(); look(0.6, 1.7, 112, 0, 9, 0, 60, 4.8); },
-    gui: () => { afterState(); gui.px = 1.2; gui.pz = 86; gui.th = Math.PI / 2; gui.phase = 0.38; gui.pause = 0; look(-5.5, 1.7, 99, 1.6, 4.6, 86, 15.5, 4.8); },
+    after: () => { afterState(); const [x, z] = roadPt(2.2, 108); look(x, 1.7, z, 0, 13, 0, 66, 4.8); },
+    gui: () => { afterState(); gui.px = 1.2; gui.pz = 86; gui.th = Math.PI / 2; gui.phase = 0.38; gui.pause = 0; const [x, z] = roadPt(-6.5, 100), [tx, tz] = roadPt(1.6, 86); look(x, 1.7, z, tx, 4.6, tz, 16, 4.8); },
     chat: () => { xie.pos.set(12.4, 0.6, 105.6); look(11.2, 1.5, 110.6, 12.6, 0.8, 105.4, 5.4, 6); xie.spike = 1; CHAT.open(xie, true); xie.talkT = 9; },
     pan: () => { look(14, 1.7, 112, pan.pos.x, pan.pos.y + 0.6, pan.pos.z, 26, 4.8); CHAT.open(pan, true); },
-    mobile: () => { const v = VIEWS.hero; look(...v.p, ...v.l, v.f, v.a); $('hint').style.transition = 'none'; hint('左下摇杆走路。拖上半屏转头。', 99); },
+    mobile: () => { const v = VIEWS.hero; look(...v.p, 0, 21, 0, v.f, v.a); $('hint').style.transition = 'none'; hint('左下摇杆走路。拖上半屏转头。', 99); },
     cover: () => { $('cover').style.display = ''; $('hud').classList.remove('on'); $('enter').disabled = false; $('enter').textContent = '进入'; const v = VIEWS.hero; look(...v.p, ...v.l, v.f, v.a); },
     reveal: () => { afterState(); look(20, 24, 124, 0, 3, 6, 108, 16); $('reveal').style.transition = 'none'; $('reveal').classList.add('on'); document.querySelectorAll('#keys button')[3].click(); $('key-more').click(); },
   };
@@ -515,3 +518,4 @@ else {
   setTimeout(() => { $('enter').disabled = false; $('enter').textContent = '进入'; }, 400);
 }
 window.__innerscape = { S, G, player, world, comb, npcs, startClimax, combAt, turnStone, setView };
+window.__openChat = openChat;

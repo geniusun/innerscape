@@ -100,7 +100,8 @@ function buildPan(scene, hammerTex) {
 
 function buildGui(scene) {
   const H = 8.2, SPREAD = 0.52, S = 2 * H * Math.tan(SPREAD / 2);
-  const grp = new THREE.Group(); grp.visible = false; scene.add(grp);
+  const frame = new THREE.Group(); scene.add(frame);            // the road it walks belongs to the stone, so it turns with it
+  const grp = new THREE.Group(); grp.visible = false; frame.add(grp);
   const b1 = brass(0.24), b2 = brass(0.36), steel = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.55, 0.56, 0.58), metalness: 1, roughness: 0.22 });
   const legLen = H / Math.cos(SPREAD / 2);
   function leg(sign) {
@@ -133,6 +134,7 @@ function buildGui(scene) {
     update(dt, t, pl, st) {
       if (!grp.visible) return;
       this.talkT = Math.max(0, this.talkT - dt);
+      frame.rotation.y = G.uRot.value;
       const near = Math.hypot(pl.x - this.pos.x, pl.z - this.pos.z) < 9 || st.chat === this;
       if (this.pause > 0) { if (!near || this.phase > 0) this.pause -= dt; }
       else {
@@ -153,7 +155,8 @@ function buildGui(scene) {
       const lift = Math.sin(Math.PI * k) * 0.07;
       grp.rotateZ(lift);
       const hx = this.px + Math.cos(a) * S / 2, hz = this.pz + Math.sin(a) * S / 2;
-      this.pos.set(hx, H * 0.62, hz);
+      const ca = Math.cos(G.uRot.value), sa = Math.sin(G.uRot.value);
+      this.pos.set(hx * ca + hz * sa, H * 0.62, -hx * sa + hz * ca);
       if (this.talkT > 0) knob.rotation.y += dt * 7;
     },
   };

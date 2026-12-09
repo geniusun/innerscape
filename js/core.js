@@ -22,7 +22,7 @@ export const ARC_R = 42.5, ARC_W = 2.6, ARC_HALF = 0.38;   // the hand-polished 
 export const RING_R = 37, RING_TUBE = 1.8;
 export const GATES = [{ z: 84, r: 6 }, { z: 71, r: 6 }, { z: 58, r: 6 }];
 export const BELT = [51, 91], PATH_W = 3.0;
-export const ROT_TARGET = 0.95;     // how far the stone must be turned for the forest to line up
+export const ROT_TARGET = -0.95;     // how far the stone must be turned for the forest to line up
 
 // ---- shared uniforms
 export const G = {

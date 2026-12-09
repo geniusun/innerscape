@@ -35,6 +35,16 @@ vec3 room(vec3 d, float soft){
   float az = atan(d.x, d.z);
   float sil = smoothstep(0.03, 0.0, d.y - (0.10 + 0.07*sin(az*3.0+1.0) + 0.05*sin(az*7.0))*step(0.0, sin(az*1.5+0.6)));
   c *= mix(1.0, 0.45, sil*(1.0-dn));
+  // glass and brass things on the far shelf catching the lamp: from down here they are only discs of light
+  for (int i = 0; i < 11; i++) {
+    float fi = float(i);
+    float h1 = fract(sin(fi*12.9898 + 4.1)*43758.5453), h2 = fract(sin(fi*78.233 + 1.7)*24634.6345), h3 = fract(sin(fi*39.425 + 9.2)*13758.5453);
+    float ga = -2.933 + (h1 - 0.5)*1.25, ge = 0.17 + h2*h2*0.50;
+    vec3 gd = vec3(sin(ga)*cos(ge), sin(ge), cos(ga)*cos(ge));
+    float rad = (0.012 + 0.022*h3) * (1.0 + soft*0.25);
+    float disc = smoothstep(rad, rad*0.55, acos(clamp(dot(d, gd), -1.0, 1.0)));
+    c += vec3(1.0,0.50,0.17) * disc * (0.12 + 0.55*h3*h2 + 0.12*h1);
+  }
   return c;
 }`;
 function buildRoom(scene, renderer) {
@@ -204,7 +214,8 @@ const DISH_FRAG = /* glsl */`
   vec4 cb = texture2D(uComb, P.xz/${(DISH_R * 2).toFixed(1)} + 0.5);
   dens *= 1.0 - cb.a;
   dens *= 1.0 - smoothstep(0.0, 3.0, P.y);
-  float road = uRoad * smoothstep(4.6, 3.4, abs(P.x)) * step(0.0, P.z);
+  vec2 prd = rot2(P.xz, -uRot);                                             // the road belongs to the stone: it runs out from the gully
+  float road = uRoad * smoothstep(4.6, 3.4, abs(prd.x)) * step(0.0, prd.y);
   dens *= 1.0 - road;
   dens *= 1.0 - smoothstep(0.55, 0.95, arc) * 0.0;
   float cover = smoothstep(0.42, 0.74, dens);
@@ -230,7 +241,7 @@ const DISH_FRAG = /* glsl */`
     float gw = sin(r * 5.2 + f1.g*1.5);
     vec2 rdg = -(gp/gl) * (stripe2 - stripe) / 0.3 * 1.1 * (1.0 - lie);            // the ridges have height
     vec2 rdw = rot2(rdg, uRot + uSpin);
-    vec3 Nfil = normalize(vec3(0.0,1.0,0.0) + fn * (0.62*(1.0 - lie*0.55)) * fade + vec3(dh.x, 0.0, dh.y) * (1.0-lie) + vec3(rdw.x, 0.0, rdw.y) + vec3(er.x, 0.0, er.y) * gw * 0.42 * lie);
+    vec3 Nfil = normalize(vec3(0.0,1.0,0.0) + fn * (0.62*(1.0 - lie*0.55)) * fade + vec3(dh.x, 0.0, dh.y) * (1.0-lie) + vec3(rdw.x, 0.0, rdw.y) + vec3(er.x, 0.0, er.y) * gw * 0.58 * lie);
     Nfil = normalize(mix(Ng, Nfil, 1.0 - wall));
     float flake = step(0.84, gr2.y);
     vec3 fcol = mix(vec3(0.048,0.043,0.040)*(0.6+0.8*gr.y), vec3(0.56,0.47,0.38), flake*fade);
@@ -238,7 +249,7 @@ const DISH_FRAG = /* glsl */`
     fcol *= mix(1.0, smoothstep(0.62, 0.30, grainD), fade*cover);
     N = normalize(mix(N, Nfil, filings));
     col = mix(col, fcol, filings);
-    rough = mix(rough, mix(mix(0.64, 0.18, flake*fade), 0.36, lie) + (1.0-fade)*0.04, filings);
+    rough = mix(rough, mix(mix(0.64, 0.18, flake*fade), 0.27, lie) + (1.0-fade)*0.04, filings);
   }
   diffuseColor.rgb = col;
   roughnessFactor = clamp(rough, 0.05, 1.0);
