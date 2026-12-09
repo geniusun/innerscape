@@ -1,157 +1,165 @@
-// three sprites of the world: 棱 (glass), 老毡 (felt), 朵 (cloud)
-import { THREE, COMMON, COMMON_V, TAIL, sharedUniforms, SUN, LOW, rng, fbm } from './core.js';
-import { shardGeo, glassMaterial } from './glass.js';
+// 铁砂桌 · three sprites, each made of the world's own stuff.
+//   屑  a pinch of filings: a hedgehog when it talks, a puddle when its mind wanders
+//   盘叔 one raised hammer mark on the dish wall
+//   规  a small pair of brass dividers; arrives with the ring, walks by stepping off distances
+import { THREE, G, LOW, DISH_R, WALK_R, rng, dishY, clamp, ss } from './core.js';
+import { blocked } from './filings.js';
 
-function softTex(kind) {
-  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-  if (kind === 'star') {
-    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.12, 'rgba(255,255,255,0.5)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.06)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
-    g.globalCompositeOperation = 'lighter';
-    for (const a of [0, Math.PI / 2]) { g.save(); g.translate(64, 64); g.rotate(a); const l = g.createLinearGradient(-64, 0, 64, 0); l.addColorStop(0, 'rgba(255,255,255,0)'); l.addColorStop(0.5, 'rgba(255,255,255,0.9)'); l.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = l; g.fillRect(-64, -1.2, 128, 2.4); g.restore(); }
-  } else {
-    const r = rng(3);
-    for (let i = 0; i < 26; i++) {
-      const x = 64 + (r() - 0.5) * 56, y = 64 + (r() - 0.5) * 50, rad = 14 + r() * 22;
-      const gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, 'rgba(255,255,255,0.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = gr; g.beginPath(); g.arc(x, y, rad, 0, 6.283); g.fill();
-    }
+const brass = (rough = 0.2) => new THREE.MeshStandardMaterial({ color: new THREE.Color(0.86, 0.60, 0.24), metalness: 1, roughness: rough });
+
+function buildXie(scene) {
+  const N = LOW ? 70 : 130, r = rng(5);
+  const cone = new THREE.ConeGeometry(1, 1, 4, 3, true); cone.translate(0, 0.5, 0);
+  const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.09, 0.082, 0.076), metalness: 1, roughness: 0.42, flatShading: true });
+  const mesh = new THREE.InstancedMesh(cone, mat, N); mesh.castShadow = true; mesh.frustumCulled = false;
+  const heap = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8), new THREE.MeshStandardMaterial({ color: new THREE.Color(0.05, 0.046, 0.043), metalness: 0.9, roughness: 0.7, flatShading: true }));
+  heap.castShadow = true;
+  const grp = new THREE.Group(); grp.add(mesh, heap); scene.add(grp);
+  const needles = [];
+  for (let i = 0; i < N; i++) {
+    // directions over the upper hemisphere, golden-angle
+    const y = 0.02 + 0.98 * (i + 0.5) / N, a = i * 2.39996 + r() * 0.4, s = Math.sqrt(1 - y * y);
+    needles.push({ d: new THREE.Vector3(Math.cos(a) * s, y, Math.sin(a) * s), len: 0.55 + r() * 0.75, w: 0.035 + r() * 0.03, ph: r() * 6.28, sp: 0.6 + r() * 1.3 });
   }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3(), p = new THREE.Vector3(), sc = new THREE.Vector3(), flat = new THREE.Vector3();
+  const trail = [];
+  const npc = {
+    id: 'xie', name: '屑', desc: '一 小 撮 铁 砂', pos: new THREE.Vector3(19.5, 0.6, 98), r: 1.3, range: 9, solid: 0, voice: 'xie',
+    spike: 0.25, target: 0.25, talkT: 0, vel: new THREE.Vector3(), mind: 0,
+    speak(dur) { this.talkT = Math.max(this.talkT, dur); },
+    update(dt, t, pl, st) {
+      // follow whoever walks by, a few steps behind; never onto the stone
+      trail.push([pl.x, pl.z]); if (trail.length > 90) trail.shift();
+      const dx = pl.x - this.pos.x, dz = pl.z - this.pos.z, dist = Math.hypot(dx, dz);
+      let moving = 0;
+      if (dist > 5.5 && pl.y < 3.2 && !st.chat && st.mode !== 'cover') {
+        const tr = trail[Math.max(0, trail.length - 50)], tx = tr[0] - this.pos.x, tz = tr[1] - this.pos.z, tl = Math.hypot(tx, tz) || 1;
+        const sp = Math.min(7.5, 1.5 + (dist - 5.5) * 0.9);
+        const nx = this.pos.x + tx / tl * sp * dt, nz = this.pos.z + tz / tl * sp * dt;
+        if (Math.hypot(nx, nz) < WALK_R - 1 && Math.hypot(nx, nz) > 30) { this.pos.x = nx; this.pos.z = nz; moving = clamp(sp / 5, 0, 1); flat.set(tx / tl, 0, tz / tl); }
+      }
+      this.talkT = Math.max(0, this.talkT - dt);
+      // attention: stands up as a hedgehog when spoken to or looked at closely; otherwise its mind wanders and it spreads
+      this.mind += dt * (0.13 + 0.05 * Math.sin(t * 0.37));
+      const wander = 0.5 + 0.5 * Math.sin(this.mind * 2.1);
+      this.target = this.talkT > 0 || st.chat === this ? 1 : dist < 6 ? 0.55 + 0.25 * wander : 0.12 + 0.3 * wander * wander;
+      if (moving > 0.2) this.target = 0.2;
+      this.spike += (this.target - this.spike) * Math.min(1, dt * (this.target > this.spike ? 7 : 1.6));
+      const s = this.spike, talk = this.talkT > 0 ? 1 : 0;
+      grp.position.set(this.pos.x, 0, this.pos.z);
+      heap.scale.set(0.95 - s * 0.35 + moving * 0.3, 0.16 + s * 0.26, 0.95 - s * 0.35 + moving * 0.3); heap.position.y = 0.05;
+      for (let i = 0; i < N; i++) {
+        const n = needles[i];
+        // puddle: needles lie outwards along the floor; hedgehog: they stand along their own direction
+        d.set(n.d.x, 0.06, n.d.z).normalize().lerp(n.d, ss(0, 1, s * 1.15 - (1 - n.d.y) * 0.15)).normalize();
+        const quiver = Math.sin(t * (talk ? 19 : 3.1) * n.sp + n.ph) * (talk ? 0.07 : 0.02);
+        d.x += quiver; d.z += quiver * 0.7; if (moving > 0) d.addScaledVector(flat, -moving * 0.6); d.normalize();
+        const len = n.len * (0.45 + 0.75 * s) * (1 + talk * 0.12 * Math.sin(t * 11 + n.ph));
+        const baseR = (0.55 - s * 0.2) * (1 - n.d.y * 0.75) + 0.05;
+        p.set(n.d.x, 0, n.d.z).normalize().multiplyScalar(baseR * (1.5 - s * 0.6)); p.y = 0.05 + n.d.y * (0.1 + s * 0.22);
+        Q.setFromUnitVectors(UP, d); sc.set(n.w, len, n.w);
+        M.compose(p, Q, sc); mesh.setMatrixAt(i, M);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      this.pos.y = 0.5 + s * 0.4;
+    },
+  };
+  return npc;
 }
 
-const gh = (x, z) => 5.6 * Math.exp(-(x * x + (z - 92) * (z - 92)) / 338);
-export function buildNPCs(scene, shadowMat) {
-  const npcs = [];
+function buildPan(scene, hammerTex) {
+  const ang = 0.19, y = 2.1, t = Math.sqrt(1 - Math.pow(1 - y / 30, 2)), rad = DISH_R + 30 * t;
+  const pos = new THREE.Vector3(Math.sin(ang) * rad, y, Math.cos(ang) * rad);
+  const nrm = new THREE.Vector3(-Math.sin(ang) * t, 1 - y / 30, -Math.cos(ang) * t).normalize();     // towards the centre of the wall's curve
+  const geo = new THREE.SphereGeometry(1, 40, 24);
+  const mat = brass(0.14);
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uNoise = G.uNoise;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP; uniform sampler2D uNoise;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { float top = smoothstep(0.2, 0.9, vOP.z); vec4 n = texture2D(uNoise, vOP.xy*0.35 + 0.2); float fine = texture2D(uNoise, vOP.xy*1.7).b;
+        // rubbed bright on the crown, brown in the crease where it meets the wall
+        vec3 col = mix(vec3(0.24,0.15,0.065), vec3(0.93,0.69,0.30), top*(0.75 + 0.25*n.r));
+        diffuseColor.rgb = col; roughnessFactor = mix(0.55, 0.10 + fine*0.10, top); }`);
+  };
+  const m = new THREE.Mesh(geo, mat); m.position.copy(pos).addScaledVector(nrm, -0.9); m.scale.set(3.6, 3.0, 1.55);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), nrm); m.castShadow = true; m.receiveShadow = true;
+  scene.add(m);
+  const base = m.scale.clone();
+  return {
+    id: 'pan', name: '盘叔', desc: '盘 沿 上 的 一 处 锤 印', pos: pos.clone().addScaledVector(nrm, 0.6), r: 3.4, range: 26, solid: 0, voice: 'pan', talkT: 0,
+    speak(dur) { this.talkT = Math.max(this.talkT, dur); },
+    update(dt, t) {
+      this.talkT = Math.max(0, this.talkT - dt);
+      const k = this.talkT > 0 ? 1 : 0, hum = Math.sin(t * 61) * 0.006 * k;        // he rings a little when he speaks
+      m.scale.set(base.x * (1 + hum), base.y * (1 + hum), base.z * (1 + hum * 4 + 0.012 * Math.sin(t * 0.7)));
+    },
+  };
+}
 
-  // ---------- 棱
-  {
-    const grp = new THREE.Group();
-    const m = new THREE.Mesh(shardGeo(5, 77, 0.05), glassMaterial('plain'));
-    m.scale.set(0.2, 0.3, 0.2); m.renderOrder = 24; grp.add(m);
-    const star = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex('star'), blending: THREE.AdditiveBlending, depthWrite: false, color: 0xffffff, transparent: true }));
-    star.scale.setScalar(0.9); star.renderOrder = 26; grp.add(star);
-    grp.position.set(3.5, 1.45 + gh(3.5, 84), 84);
-    scene.add(grp);
-    const sh = new THREE.Mesh(m.geometry, shadowMat); sh.frustumCulled = false; sh.renderOrder = -20; scene.add(sh);
-    const tgt = new THREE.Vector3();
-    npcs.push({
-      id: 'leng', name: '棱', desc: '一片玻璃', pos: grp.position, r: 0.7, range: 5,
-      update(dt, t, pl) {
-        const a = t * 0.13 + 1.0, d = 3.6 + Math.sin(t * 0.31) * 1.2;
-        tgt.set(pl.x + Math.cos(a) * d, 0, pl.z + Math.sin(a) * d); tgt.y = gh(tgt.x, tgt.z) + 1.45 + Math.sin(t * 1.7) * 0.12 + Math.sin(t * 0.4) * 0.2;
-        const far = grp.position.distanceTo(tgt);
-        grp.position.lerp(tgt, 1 - Math.exp(-dt * (far > 12 ? 1.6 : 0.55)));
-        m.rotation.set(Math.sin(t * 0.7) * 0.5, t * 0.9, Math.sin(t * 0.53) * 0.4);
-        const fl = Math.pow(Math.max(0, Math.sin(t * 2.3) * Math.sin(t * 0.83 + 1)), 6);
-        star.material.opacity = 0.25 + fl * 0.95; star.scale.setScalar(0.5 + fl * 1.1);
-        sh.position.copy(grp.position); sh.rotation.copy(m.rotation); sh.scale.copy(m.scale);
-      },
-    });
+function buildGui(scene) {
+  const H = 8.2, SPREAD = 0.52, S = 2 * H * Math.tan(SPREAD / 2);
+  const grp = new THREE.Group(); grp.visible = false; scene.add(grp);
+  const b1 = brass(0.24), b2 = brass(0.36), steel = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.55, 0.56, 0.58), metalness: 1, roughness: 0.22 });
+  const legLen = H / Math.cos(SPREAD / 2);
+  function leg(sign) {
+    const g = new THREE.Group();
+    const flatBar = new THREE.Mesh(new THREE.BoxGeometry(0.5, legLen * 0.62, 0.22), b1); flatBar.position.y = -legLen * 0.31;
+    const taper = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.085, legLen * 0.28, 8), b2); taper.position.y = -legLen * 0.62 - legLen * 0.14; taper.scale.z = 0.8;
+    const point = new THREE.Mesh(new THREE.ConeGeometry(0.085, legLen * 0.10, 8), steel); point.rotation.x = Math.PI; point.position.y = -legLen * 0.95;
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.16, 12), b2); collar.position.y = -legLen * 0.62;
+    g.add(flatBar, taper, point, collar);
+    g.rotation.z = sign * SPREAD / 2; g.position.z = sign * 0.13;
+    g.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
+    return g;
   }
-
-  // ---------- 老毡
-  {
-    const NL = LOW ? 9 : 14;
-    const base = new THREE.SphereGeometry(1, 56, 28);
-    const p = base.attributes.position, v = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i);
-      const n = fbm(v.x * 1.6 + 2, v.z * 1.6 + v.y, 3, 5);
-      const s = 0.8 + n * 0.45;
-      v.set(v.x * 0.95 * s, v.y * 0.62 * s * (1 + 0.25 * Math.max(0, v.x)), v.z * 0.78 * s);
-      v.y += 0.40;
-      p.setXYZ(i, v.x, v.y, v.z);
-    }
-    base.computeVertexNormals();
-    const g = new THREE.InstancedBufferGeometry();
-    g.index = base.index; g.setAttribute('position', base.attributes.position); g.setAttribute('normal', base.attributes.normal); g.setAttribute('uv', base.attributes.uv);
-    g.setAttribute('aL', new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: NL }, (_, i) => i / (NL - 1))), 1));
-    g.instanceCount = NL;
-    const U = sharedUniforms({ uBreath: { value: 0 } });
-    const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: U,
-      vertexShader: /* glsl */`
-        attribute float aL; uniform float uBreath; varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying float vL; varying vec3 vT;
-        void main(){
-          vL = aL; vUv = uv;
-          vec3 p = position * (1.0 + uBreath*0.025*vec3(0.6,1.0,0.6)) + normal*aL*0.17;
-          p.y -= aL*aL*0.10*(1.0 - normal.y*0.5);
-          vec4 w = modelMatrix*vec4(p,1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix)*normal);
-          vT = normalize(mat3(modelMatrix)*(vec3(0.0,-1.0,0.0) + normal*normal.y));
-          gl_Position = projectionMatrix*viewMatrix*w;
-        }`,
-      fragmentShader: COMMON + /* glsl */`
-        varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying float vL; varying vec3 vT;
-        void main(){
-          vec2 cell = vec2(vUv.y*26.0, vUv.x*210.0);
-          cell.x += hash21(vec2(floor(cell.y), 1.0))*5.0;
-          vec2 id = floor(cell), fc = fract(cell)-0.5;
-          float aa = clamp(max(fwidth(cell.x), fwidth(cell.y))*0.8, 0.0, 1.0);
-          float rnd = mix(hash21(id), 0.6, aa);
-          vec4 n = texture2D(uNoise, vUv*vec2(2.0,1.0));
-          vec4 n2 = texture2D(uNoise, vUv*vec2(9.0,5.0));
-          float bald = smoothstep(0.74, 0.86, n.g + (1.0-n.r)*0.12);
-          float len = (1.0-bald)*(0.5+0.5*n2.b);
-          vec3 N = normalize(vN), V = normalize(cameraPosition - vW);
-          vec3 col;
-          if (vL < 0.001) {
-            vec3 lea = mix(vec3(0.03,0.025,0.022), mix(vec3(0.22,0.17,0.13), vec3(0.34,0.28,0.22), n2.r), bald);
-            col = lea*(SUNC*max(dot(N,SUN),0.0)*mix(0.15,1.0,bald) + ambient(N)*0.8);
-          } else {
-            float hN = vL/max(rnd*len, 0.001);
-            if (hN > 1.0) discard;
-            if (abs(fc.y) > (1.0-hN*hN)*0.5 + aa) discard;
-            vec3 fur = mix(vec3(0.045,0.037,0.032), vec3(0.24,0.195,0.155), smoothstep(0.3, 0.8, n.r + (rnd-0.5)*0.5));
-            fur = mix(fur, vec3(0.42,0.37,0.31), smoothstep(0.6,0.95,N.y)*0.35);
-            fur = mix(fur, vec3(0.62,0.67,0.76), hN*hN*smoothstep(0.5,0.85,n2.g + N.y*0.3)*0.35);
-            vec3 T = normalize(vT + N*0.5);
-            float TL = dot(T,SUN), TH = dot(T, normalize(SUN+V));
-            float ao = mix(0.25, 1.0, vL);
-            float wrap = max(dot(N,SUN)*0.6+0.4, 0.0);
-            col = fur*(SUNC*sqrt(max(1.0-TL*TL,0.0))*0.42*wrap*ao + ambient(N)*ao);
-            col += SUNC*(fur*0.6+0.04)*pow(max(1.0-TH*TH,0.0), 30.0)*0.5*wrap*ao;
-          }
-          col += vec3(0.2)*redSpill(vW, N);
-          col = applyFog(col, vW);
-          gl_FragColor = vec4(col,1.0);
-          ${TAIL}
-        }`,
-    }));
-    mesh.position.set(12.5, -0.14, 15.0); mesh.rotation.y = 0.9; mesh.scale.setScalar(1.05);
-    mesh.frustumCulled = false; scene.add(mesh);
-    npcs.push({
-      id: 'zhan', name: '老毡', desc: '一团旧毡', pos: new THREE.Vector3(12.5, 0.6, 15.0), r: 1.2, range: 5.5, solid: 1.0,
-      update(dt, t) { U.uBreath.value = Math.sin(t * 0.9); },
-    });
-  }
-
-  // ---------- 朵
-  {
-    const grp = new THREE.Group(); const tex = softTex('puff'); const puffs = [];
-    const r = rng(12);
-    for (let i = 0; i < 11; i++) {
-      const off = new THREE.Vector3((r() - 0.5) * 0.75, (r() - 0.5) * 0.34 + (i < 4 ? 0.1 : -0.02), (r() - 0.5) * 0.6);
-      const lit = Math.max(0, off.clone().normalize().dot(SUN)) * 0.7 + (off.y > 0 ? 0.25 : 0);
-      const col = new THREE.Color(0.52, 0.60, 0.78).lerp(new THREE.Color(1.5, 1.32, 1.1), Math.min(1, lit));
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: col, transparent: true, depthWrite: false, opacity: 0.9 }));
-      const sz = 0.45 + r() * 0.4; s.scale.set(sz * 1.2, sz, 1); s.position.copy(off); s.renderOrder = 27;
-      grp.add(s); puffs.push({ s, off, ph: r() * 6.28, sz });
-    }
-    grp.position.set(-3, 2 + gh(-3, 85), 85); scene.add(grp);
-    const tgt = new THREE.Vector3();
-    npcs.push({
-      id: 'duo', name: '朵', desc: '一小团云', pos: grp.position, r: 0.75, range: 6,
-      update(dt, t, pl) {
-        const a = t * 0.33, d = 3.0 + Math.sin(t * 0.21) * 0.9;
-        tgt.set(pl.x + Math.cos(a) * d, 0, pl.z + Math.sin(a) * d); tgt.y = gh(tgt.x, tgt.z) + 1.9 + Math.sin(t * 0.6) * 0.35;
-        grp.position.lerp(tgt, 1 - Math.exp(-dt * 0.9));
-        for (const p of puffs) {
-          p.s.position.set(p.off.x + Math.sin(t * 0.5 + p.ph) * 0.06, p.off.y + Math.cos(t * 0.4 + p.ph) * 0.04, p.off.z + Math.sin(t * 0.45 + p.ph * 2) * 0.06);
-          const k = 1 + Math.sin(t * 0.7 + p.ph) * 0.08; p.s.scale.set(p.sz * 1.2 * k, p.sz * k, 1);
+  const body = new THREE.Group(); body.position.set(S / 2, H, 0);        // hinge above the midpoint of the two feet
+  const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.62, 28), b1); hinge.rotation.x = Math.PI / 2; hinge.castShadow = true;
+  const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.78, 12), steel); screw.rotation.x = Math.PI / 2;
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 1.0, 10), b2); stem.position.y = 1.0;
+  const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.9, 20), b2); knob.position.y = 1.85; knob.castShadow = true;
+  body.add(hinge, screw, stem, knob, leg(-1), leg(1));
+  // legs open along x: rotate their spread into the x–y plane
+  body.children[4].rotation.set(0, 0, -SPREAD / 2); body.children[5].rotation.set(0, 0, SPREAD / 2);
+  body.children[4].position.set(0, 0, -0.14); body.children[5].position.set(0, 0, 0.14);
+  grp.add(body);
+  const npc = {
+    id: 'gui', name: '规', desc: '一 枚 黄 铜 小 圆 规', pos: new THREE.Vector3(), r: 2.2, range: 15, solid: 1.4, voice: 'gui', talkT: 0,
+    px: 0.6, pz: 113, th: Math.PI / 2, phase: 0, pause: 0.6, side: 1, dir: -1, onStep: null,
+    get visible() { return grp.visible; },
+    show() { grp.visible = true; },
+    speak(dur) { this.talkT = Math.max(this.talkT, dur); },
+    update(dt, t, pl, st) {
+      if (!grp.visible) return;
+      this.talkT = Math.max(0, this.talkT - dt);
+      const near = Math.hypot(pl.x - this.pos.x, pl.z - this.pos.z) < 9 || st.chat === this;
+      if (this.pause > 0) { if (!near || this.phase > 0) this.pause -= dt; }
+      else {
+        // one step: the planted point stays where it is, the other swings half a turn round it
+        this.phase = Math.min(1, this.phase + dt / 1.25);
+        if (this.phase >= 1) {
+          const e = this.th + this.side * Math.PI;
+          this.px += Math.cos(e) * S; this.pz += Math.sin(e) * S; this.th = e + Math.PI; this.side = -this.side; this.phase = 0; this.pause = 0.55;
+          if (this.onStep) this.onStep(this);
+          // at either end, turn round: plant the trailing point instead of swinging it
+          if ((this.dir < 0 && this.pz < 47) || (this.dir > 0 && this.pz > 116)) { this.px += Math.cos(this.th) * S; this.pz += Math.sin(this.th) * S; this.th += Math.PI; this.dir = -this.dir; }
         }
-      },
-    });
-  }
-  return npcs;
+      }
+      const k = ss(0, 1, this.phase), a = this.th + this.side * Math.PI * k;
+      grp.position.set(this.px, 0.02, this.pz);
+      grp.rotation.set(0, -a, 0);
+      // lift the swinging point a little: tip about the planted one
+      const lift = Math.sin(Math.PI * k) * 0.07;
+      grp.rotateZ(lift);
+      const hx = this.px + Math.cos(a) * S / 2, hz = this.pz + Math.sin(a) * S / 2;
+      this.pos.set(hx, H * 0.62, hz);
+      if (this.talkT > 0) knob.rotation.y += dt * 7;
+    },
+  };
+  return npc;
+}
+
+export function buildNPCs(scene) {
+  return [buildXie(scene), buildPan(scene), buildGui(scene)];
 }

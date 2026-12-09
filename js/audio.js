@@ -1,78 +1,87 @@
-// synthesized ambience: wind, glass tinkle, pane tones. No samples.
-let ctx = null, master, windG, windBP, rumbleG, hissG, noiseBuf, drone = null;
-let muted = false, windLevel = 1, windTarget = 1;
-export const NOTES = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66];
+// 铁砂桌 · sound, all synthesised: dry hiss of filings, a low magnetic hum, brass rubbed and struck.
+let ctx = null, master = null, muted = false, noiseBuf = null;
+const T = { hiss: 0.05, hum: 0.5, detune: 1, wind: 0, rub: 0, record: 0 };
+const N = {};
+
+function noise() { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.loopStart = Math.random() * 2; s.start(0, Math.random() * 2); return s; }
+function chain(...n) { for (let i = 0; i < n.length - 1; i++) n[i].connect(n[i + 1]); return n[n.length - 1]; }
+function filt(type, f, q = 0.7) { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; }
+function gain(v) { const g = ctx.createGain(); g.gain.value = v; return g; }
 
 export function start() {
   if (ctx) { ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-  ctx = new AC();
-  master = ctx.createGain(); master.gain.value = 0.0; master.connect(ctx.destination);
-  master.gain.linearRampToValueAtTime(muted ? 0 : 0.9, ctx.currentTime + 2.5);
-  const n = ctx.sampleRate * 3; noiseBuf = ctx.createBuffer(1, n, ctx.sampleRate);
-  const d = noiseBuf.getChannelData(0); let b = 0;
-  for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; b = b * 0.985 + w * 0.12; d[i] = b * 1.6 + w * 0.25; }
-  const src = () => { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.start(0, Math.random() * 2); return s; };
-  windBP = ctx.createBiquadFilter(); windBP.type = 'bandpass'; windBP.frequency.value = 420; windBP.Q.value = 0.7;
-  windG = ctx.createGain(); windG.gain.value = 0.3; src().connect(windBP).connect(windG).connect(master);
-  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 140;
-  rumbleG = ctx.createGain(); rumbleG.gain.value = 0.5; src().connect(lp).connect(rumbleG).connect(master);
-  const hp = ctx.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 3200; hp.Q.value = 1.2;
-  hissG = ctx.createGain(); hissG.gain.value = 0.02; src().connect(hp).connect(hissG).connect(master);
+  ctx = new AC(); master = gain(muted ? 0 : 0.9);
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
+  chain(master, comp, ctx.destination);
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+  const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  // filings: dry, thin, like rain on tin but without the water
+  N.hiss = gain(0); const hp = filt('highpass', 4200), bp = filt('peaking', 7600, 1.2); bp.gain.value = 8; chain(noise(), hp, bp, N.hiss, master);
+  N.hissLfo = ctx.createOscillator(); N.hissLfo.frequency.value = 0.31; const lg = gain(0.012); chain(N.hissLfo, lg, N.hiss.gain); N.hissLfo.start();
+  // the stone: two low tones that beat against each other until the forest lines up
+  N.hum = gain(0); const hl = filt('lowpass', 240);
+  N.o1 = ctx.createOscillator(); N.o1.type = 'sawtooth'; N.o1.frequency.value = 55;
+  N.o2 = ctx.createOscillator(); N.o2.type = 'sawtooth'; N.o2.frequency.value = 55.9;
+  N.o3 = ctx.createOscillator(); N.o3.type = 'sine'; N.o3.frequency.value = 110.2;
+  const g3 = gain(0.5); N.o1.connect(hl); N.o2.connect(hl); chain(N.o3, g3, hl); chain(hl, N.hum, master);
+  N.o1.start(); N.o2.start(); N.o3.start();
+  // summit wind
+  N.wind = gain(0); N.windF = filt('bandpass', 420, 0.5); chain(noise(), N.windF, N.wind, master);
+  // brass under a rubbing finger
+  N.rub = gain(0); N.rubF = filt('bandpass', 310, 9); const rubF2 = filt('bandpass', 930, 14), rg2 = gain(0.5);
+  const rn = noise(); chain(rn, N.rubF, N.rub, master); chain(rn, rubF2, rg2, N.rub);
+  // the record after the ring: even, with dust in the groove
+  N.rec = gain(0); chain(noise(), filt('bandpass', 2600, 0.4), N.rec, master);
 }
 export function setMuted(m) { muted = m; if (ctx) master.gain.setTargetAtTime(m ? 0 : 0.9, ctx.currentTime, 0.2); }
 export const isMuted = () => muted;
-export function setWind(v) { windTarget = v; }
+export function set(k, v) { T[k] = v; }
 
-function ping(f, gain, dur, pan = 0, when = 0) {
+function ping(f, g, dur, when = 0, type = 'sine') {
   if (!ctx) return;
-  const t = ctx.currentTime + when, g = ctx.createGain();
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  let out = g;
-  if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); out = p; }
-  out.connect(master);
-  [[1, 1], [2.76, 0.4], [5.4, 0.15]].forEach(([m, a]) => { if (f * m > 16000) return; const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f * m; const og = ctx.createGain(); og.gain.value = a; o.connect(og).connect(g); o.start(t); o.stop(t + dur + 0.05); });
+  const t = ctx.currentTime + when, o = ctx.createOscillator(), a = gain(0);
+  o.type = type; o.frequency.value = f;
+  a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(g, t + 0.004); a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  chain(o, a, master); o.start(t); o.stop(t + dur + 0.05);
 }
-export function tinkle(n = 1, gain = 0.03) { for (let i = 0; i < n; i++) ping(2300 + Math.random() * 3600, gain * (0.4 + Math.random() * 0.6), 0.18 + Math.random() * 0.45, Math.random() * 2 - 1, n > 1 ? Math.random() * 0.25 : 0); }
-export function tone(i, gain = 0.2) {
+function burst(f, q, dur, g, type = 'bandpass', when = 0) {
   if (!ctx) return;
-  const f = NOTES[i], t = ctx.currentTime, g = ctx.createGain();
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.8);
-  g.connect(master);
-  [[1, 1, 0], [2.0, 0.22, 3], [2.76, 0.3, -2], [5.4, 0.1, 5], [0.5, 0.25, 0]].forEach(([m, a, det]) => { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f * m; o.detune.value = det; const og = ctx.createGain(); og.gain.setValueAtTime(a, t); og.gain.exponentialRampToValueAtTime(a * (m > 2 ? 0.02 : 0.4), t + 0.9); o.connect(og).connect(g); o.start(t); o.stop(t + 3); });
-  burst(4000, 2, 0.03, gain * 0.5);
+  const t = ctx.currentTime + when, s = noise(), b = filt(type, f, q), a = gain(0);
+  a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(g, t + 0.012); a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  chain(s, b, a, master); s.stop(t + dur + 0.1);
 }
-function burst(freq, q, dur, gain, type = 'bandpass') {
+// grains knocking: very short, very high, dry
+export function clink(n = 1, g = 0.035) { for (let i = 0; i < n; i++) ping(3800 + Math.random() * 5200, g * (0.4 + Math.random() * 0.6), 0.03 + Math.random() * 0.05, Math.random() * 0.12, 'triangle'); }
+export function comb(speed) { burst(6500 + Math.random() * 2000, 0.7, 0.16, Math.min(0.11, 0.03 + speed * 0.05), 'highpass'); if (Math.random() < 0.6) clink(1 + (speed > 0.6 ? 2 : 0), 0.03); }
+export function rustle() { for (let i = 0; i < 6; i++) burst(5200 + Math.random() * 3000, 0.6, 0.35, 0.05, 'highpass', i * 0.09 + Math.random() * 0.05); clink(8, 0.03); }
+// struck brass: inharmonic partials, long tail
+export function brass(f = 392, g = 0.12, dur = 3.2) { [[1, 1], [2.76, 0.5], [5.4, 0.28], [8.93, 0.14]].forEach(([m, a], i) => ping(f * m, g * a, dur / (1 + i * 0.7))); }
+export function chime() { brass(523, 0.07, 2.2); setTimeout(() => brass(784, 0.05, 2.4), 160); }
+export function tick() { ping(1900 + Math.random() * 300, 0.04, 0.12, 0, 'triangle'); }
+export function step(onSand) { if (onSand) burst(5200 + Math.random() * 2500, 0.8, 0.07, 0.035, 'highpass'); else ping(1400 + Math.random() * 500, 0.012, 0.05, 0, 'triangle'); }
+export function voice(kind) {
+  if (kind === 'pan') { ping(98, 0.10, 1.3); ping(98 * 2.76, 0.035, 1.0); }
+  else if (kind === 'gui') { ping(2400, 0.03, 0.05, 0, 'square'); ping(2400, 0.03, 0.05, 0.11, 'square'); }
+  else clink(4, 0.03);
+}
+// the ring comes down: one long bright tone, then the room is quiet
+export function ringDrop() {
   if (!ctx) return;
-  const t = ctx.currentTime, s = ctx.createBufferSource(); s.buffer = noiseBuf;
-  const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
-  const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + dur * 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  s.connect(f).connect(g).connect(master); s.start(t, Math.random() * 2); s.stop(t + dur + 0.05);
+  burst(180, 0.7, 0.5, 0.35, 'lowpass');
+  [[196, 1, 14], [196 * 2.01, 0.6, 12], [196 * 2.76, 0.45, 10], [196 * 4.07, 0.3, 8], [196 * 5.4, 0.22, 6.5], [196 * 8.93, 0.10, 4]].forEach(([f, a, d]) => { ping(f, 0.11 * a, d); ping(f * 1.004, 0.06 * a, d * 0.9); });
 }
-export function stroke(dir) { if (dir > 0) burst(520 + Math.random() * 200, 0.8, 0.32, 0.22, 'lowpass'); else { burst(2600, 1.5, 0.18, 0.1); tinkle(4, 0.05); } }
-export function tick() { burst(900, 3, 0.09, 0.25); ping(1500 + Math.random() * 300, 0.05, 0.3); }
-export function chime() { [0, 2, 4, 6].forEach((n, k) => setTimeout(() => tone(n, 0.13), k * 140)); }
-export function wrong() { ping(220, 0.08, 0.5); }
+export function ringHum(v) { T.ring = v; }
 
-// climax: wind dies, a low tone rises from the stone
-export function climax() {
+export function update(dt) {
   if (!ctx) return;
-  const t = ctx.currentTime; drone = ctx.createGain(); drone.gain.setValueAtTime(0.0001, t);
-  drone.gain.exponentialRampToValueAtTime(0.16, t + 14); drone.gain.setTargetAtTime(0.05, t + 24, 5);
-  drone.connect(master);
-  [55, 82.6, 110.4, 164.9].forEach((f, i) => { const o = ctx.createOscillator(); o.type = i < 2 ? 'sine' : 'triangle'; o.frequency.value = f; const g = ctx.createGain(); g.gain.value = [1, 0.6, 0.25, 0.08][i]; o.connect(g).connect(drone); o.start(t); });
-}
-
-let acc = 0;
-export function update(dt, time) {
-  if (!ctx) return;
-  windLevel += (windTarget - windLevel) * Math.min(1, dt * 0.5);
-  const gust = 0.55 + 0.45 * Math.sin(time * 0.23) * Math.sin(time * 0.071 + 1.3) + 0.2 * Math.sin(time * 0.9);
-  const w = Math.max(0, gust) * windLevel, t = ctx.currentTime, q = windLevel < 0.05;
-  windG.gain.setTargetAtTime(q ? 0 : (0.10 + w * 0.42) * Math.min(1, windLevel * 2), t, 0.3);
-  rumbleG.gain.setTargetAtTime(q ? 0 : (0.25 + w * 0.5) * Math.min(1, windLevel * 2), t, 0.5);
-  hissG.gain.setTargetAtTime(q ? 0 : 0.008 + w * 0.03, t, 0.3);
-  windBP.frequency.setTargetAtTime(300 + w * 420, t, 0.6);
-  acc += dt * (0.6 + w * 5.5) * windLevel;
-  while (acc > 1) { acc -= 1 + Math.random(); tinkle(1, 0.012 + w * 0.03); }
+  const t = ctx.currentTime, k = 0.25;
+  N.hiss.gain.setTargetAtTime(T.hiss, t, k);
+  N.hum.gain.setTargetAtTime(T.hum * 0.085, t, 0.5);
+  N.o2.frequency.setTargetAtTime(55 + T.detune * 1.7, t, 0.3); N.o3.frequency.setTargetAtTime(110 + T.detune * 0.9, t, 0.3);
+  N.wind.gain.setTargetAtTime(T.wind * 0.16, t, 0.8); N.windF.frequency.setTargetAtTime(380 + 160 * Math.sin(t * 0.23) + 90 * Math.sin(t * 0.61), t, 0.5);
+  N.rub.gain.setTargetAtTime(T.rub * 0.5, t, 0.08);
+  N.rec.gain.setTargetAtTime(T.record * 0.035, t, 1.2);
+  T.rub *= Math.pow(0.02, dt);
+  if (T.record > 0.5 && Math.random() < dt * 5) ping(2500 + Math.random() * 4000, 0.012, 0.012, 0, 'square');   // dust in the groove
 }

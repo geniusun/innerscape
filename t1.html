@@ -1,0 +1,18 @@
+<!doctype html><body style="margin:0;background:#000"><canvas id="c"></canvas><script type="module">
+import { THREE, G, QUERY, EYE } from './js/core.js';
+import { buildWorld } from './js/world.js';
+import { makePost } from './js/post.js';
+import { buildFilings, makeComb } from './js/filings.js';
+const W=+QUERY.get('w')||1280,H=+QUERY.get('h')||720;
+const canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:false,preserveDrawingBuffer:true});
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.9;renderer.shadowMap.enabled=true;
+renderer.setSize(W,H,false);
+const scene=new THREE.Scene();const camera=new THREE.PerspectiveCamera(42,W/H,0.1,3000);
+const comb=makeComb();G.uMess.value=+(QUERY.get('mess')||0.6);
+const world=buildWorld(scene,renderer);const fil=buildFilings(scene);console.log('spikes',fil.count,'tris',fil.tris);const post=makePost(renderer,camera);post.setSize(W,H);
+const shots={hero2:[[5,1.6,113],[0,8,0],70,0.27],mid:[[1.2,1.6,96],[0,5,40],22,0.27],near:[[6,1.5,112],[2,0.6,105],7,0.27],forest:[[2.5,1.6,86],[-6,4.5,60],13,1.6],close:[[9,1.3,112],[5,1.2,106],5.5,2.4],pole:[[52,1.6,30],[20,6,0],34,1.3],hero:[[8,1.6,112],[0,7,0],100,1.2],dish:[[20,1.2,104],[6,0,92],14,2.2],stone:[[14,1.6,48],[0,9,0],46,1.0],top:[[90,120,150],[0,0,0],190,0.3],arc:[[3,2.4,47],[0,0,37],10.5,2.0],wall:[[0,1.6,100],[30,8,140],40,1.2]};
+const s=shots[QUERY.get('shot')||'hero'];camera.position.set(...s[0]);camera.lookAt(...s[1]);
+if(QUERY.get('shot')==='top')world.aimShadow(0,0,170);
+let n=0;(function f(){post.render(scene,camera,s[2],s[3]*26);if(++n<3)return requestAnimationFrame(f);window.SHOT=canvas.toDataURL('image/jpeg',0.92);})();
+</script>

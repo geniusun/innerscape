@@ -1,79 +1,78 @@
-// Innerscape · sample world 001 · 玻璃原
-import { THREE, G, SHOT, TOUCH, LOW, QUERY, SUN, MONO_Y, RUG_R } from './core.js';
-import { buildEnv, makePost, terrainH } from './env.js';
-import { buildGlass } from './glass.js';
-import { buildRug, onRug, SEQUENCE, grainAt } from './rug.js';
+// Innerscape · sample world 001 · 铁砂桌
+import { THREE, G, SHOT, CAM, HUD, TOUCH, LOW, QUERY, EYE, DISH_R, WALK_R, STONE, GATES, ARC_R, ARC_W, ARC_HALF, RING_R, RING_TUBE, ROT_TARGET, PATH_W, clamp, ss, stoneH, groundH as baseH } from './core.js';
+import { buildWorld, INSCRIPTION } from './world.js';
+import { buildFilings, makeComb, blocked } from './filings.js';
+import { makePost } from './post.js';
 import { buildNPCs } from './npc.js';
 import * as AU from './audio.js';
 import * as CHAT from './dialogue.js';
 
 const $ = id => document.getElementById(id);
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const FRIEND = QUERY.has('friend');
 if (TOUCH) document.body.classList.add('touch');
+if (!HUD) document.body.classList.add('nohud');
 if (FRIEND) document.querySelector('#cover .date').style.display = 'none';
 
 // ------------------------------------------------------------ renderer
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: true, preserveDrawingBuffer: !!SHOT, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: !!SHOT, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.85;
+renderer.toneMappingExposure = 0.9;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.autoUpdate = false;
 renderer.setPixelRatio(1);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(58, 1, 0.08, 6000);
+const camera = new THREE.PerspectiveCamera(42, 1, 0.12, 3000);
 camera.rotation.order = 'YXZ';
-const post = QUERY.has('nopost') ? null : makePost(renderer);
+const post = makePost(renderer, camera);
 
-const PR_MAX = Math.min(window.devicePixelRatio || 1, LOW ? 1.6 : 2), PR_MIN = Math.min(PR_MAX, LOW ? 0.7 : 0.8);
-let pr = SHOT ? 1 : Math.min(PR_MAX, LOW ? 1.25 : 1.5), glass = null;
+const PR_MAX = Math.min(window.devicePixelRatio || 1, LOW ? 1.5 : 2), PR_MIN = Math.min(PR_MAX, LOW ? 0.7 : 0.8);
+let pr = SHOT ? 1 : Math.min(PR_MAX, LOW ? 1.1 : 1.5), world = null;
 function resize() {
   const w = Math.max(2, Math.round(innerWidth * pr)), h = Math.max(2, Math.round(innerHeight * pr));
   renderer.setSize(w, h, false);
   if (post) post.setSize(w, h);
   camera.aspect = innerWidth / innerHeight;
-  camera.fov = camera.aspect < 0.8 ? 70 : 54;                 // taller view on phones held upright
+  camera.fov = camera.aspect < 0.8 ? 64 : 42;                 // a longer lens in landscape; wider when the phone is upright
   camera.updateProjectionMatrix();
-  if (glass) glass.shardU.uPx.value = (camera.fov * Math.PI / 180) / h;
+  if (world) world.dust.U.uPx.value = h;
 }
 addEventListener('resize', resize);
 
 // ------------------------------------------------------------ world
-const LOW_FEET = [[-7.5, 46.5], [6.8, 48.5], [0.8, 55.5]];
-const env = buildEnv(scene, LOW_FEET);
-glass = buildGlass(scene, env.shadowMat);
-const rug = buildRug(scene);
-const npcs = buildNPCs(scene, env.shadowMat);
+const comb = makeComb();
+world = buildWorld(scene, renderer);
+const filings = buildFilings(scene);
+const npcs = buildNPCs(scene);
+const [xie, pan, gui] = npcs;
 resize();
-
-const colliders = env.colliders.slice();
-glass.panes.forEach(p => colliders.push({ x: p.pos.x, z: p.pos.z, r: 0.75 }));
-npcs.filter(n => n.solid).forEach(n => colliders.push({ x: n.pos.x, z: n.pos.z, r: n.solid }));
-// low panes: face the bisector between the sun and the spot their light lands on
-const sunA = new THREE.Vector2(SUN.x, SUN.z).normalize();
-glass.low.forEach(l => {
-  const d = new THREE.Vector2(glass.arrowAt.x - l.pos.x, glass.arrowAt.z - l.pos.z).normalize().add(sunA).normalize();
-  l.base = Math.atan2(d.x, d.y);
-});
+const MESS0 = 0.6;
+G.uMess.value = MESS0;
 
 // ------------------------------------------------------------ state
 const S = {
-  mode: SHOT ? 'play' : 'cover',          // cover | play | cine | climax | after
-  t: 0, orbT: 30, spinT: 30, orbSpeed: 1,
-  panesSolved: false, rugDone: false, rugAll: 0, seq: [], wrongs: 0,
-  cine: null, climaxT: 0, revealShown: false,
-  hinted: {},
+  mode: SHOT ? 'play' : 'cover',          // cover | play | climax | after
+  t: 0, gatesDone: 0, arcDone: false, arcFrac: 0, onSummit: false, alignT: 0, turned: false,
+  climaxT: 0, revealShown: false, spin: 0, hinted: {}, focus: 60, aperture: 7, fingerT: 9, shadowDirty: 3, shadowC: [0, 60, 70],
 };
-const player = { x: 0, z: 90, yaw: 0, pitch: 0.12, bob: 0, y: 7.2 };
+const player = { x: 22, z: 104, yaw: Math.atan2(22, 104), pitch: 0.08, bob: 0, y: EYE, stepAcc: 0 };
 const keys = {};
 const joy = { x: 0, y: 0, id: null };
+
+// once the ring has landed it is part of the ground: the walker climbs over it
+function groundH(x, z) {
+  const g = baseH(x, z);
+  if (S.mode !== 'after') return g;
+  const d = Math.abs(Math.hypot(x, z) - RING_R), w = RING_TUBE + 0.7;
+  return d < w ? Math.max(g, RING_TUBE * 0.96 + Math.sqrt(1 - (d / w) * (d / w)) * RING_TUBE) : g;
+}
 
 // ------------------------------------------------------------ hud helpers
 let hintTimer = 0;
 function hint(text, dur = 5.5) { const el = $('hint'); el.textContent = text; el.classList.add('on'); clearTimeout(hintTimer); hintTimer = setTimeout(() => el.classList.remove('on'), dur * 1000); }
 function hintOnce(key, text, dur) { if (S.hinted[key]) return; S.hinted[key] = 1; hint(text, dur); }
 function caption(text) { const el = $('caption'); if (text) { el.textContent = text; el.classList.add('on'); } else el.classList.remove('on'); }
-function setDots() { const d = $('dots').children; for (let i = 0; i < 7; i++) d[i].classList.toggle('f', i < S.seq.length); }
+function setGates() { const d = $('gates').children; for (let i = 0; i < 3; i++) d[i].firstElementChild.style.transform = `scaleY(${G.uGate.value[i].w.toFixed(2)})`; }
 
 // ------------------------------------------------------------ input
 addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Escape') CHAT.close(); });
@@ -85,9 +84,17 @@ function setRay(cx, cy) {
   ray.d.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1, 0.5).unproject(camera).sub(camera.position).normalize();
   ray.o.copy(camera.position);
 }
-function groundHit(y = 0.07) { if (ray.d.y > -0.02) return null; const t = (y - ray.o.y) / ray.d.y; return t > 0 && t < 60 ? { x: ray.o.x + ray.d.x * t, z: ray.o.z + ray.d.z * t, t } : null; }
+// where a ray meets the dish floor (not the stone); null if it looks at the sky or too far
+function floorHit(max = 34) {
+  if (ray.d.y > -0.015) return null;
+  const t = (0.05 - ray.o.y) / ray.d.y; if (t <= 0 || t > max) return null;
+  const x = ray.o.x + ray.d.x * t, z = ray.o.z + ray.d.z * t;
+  if (Math.hypot(x, z) > DISH_R - 1 || stoneH(x, z) > 0.4) return null;
+  return { x, z, t };
+}
 const tmp = new THREE.Vector3();
 function sphereHit(c, r) { tmp.subVectors(c, ray.o); const b = tmp.dot(ray.d); if (b < 0) return -1; const d2 = tmp.lengthSq() - b * b; return d2 < r * r ? b : -1; }
+const inArc = (x, z, pad = 0) => Math.abs(Math.hypot(x, z) - ARC_R) < ARC_W + 3.5 + pad && Math.abs(Math.atan2(x, z)) < ARC_HALF + 0.14 + pad * 0.03;
 
 const ptr = new Map();
 const joyEl = $('joy'), joyK = joyEl.firstElementChild;
@@ -97,10 +104,11 @@ canvas.addEventListener('pointerdown', e => {
   canvas.setPointerCapture(e.pointerId);
   const p = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), mode: 'look', last: null };
   if (TOUCH && joy.id === null && e.clientX < innerWidth * 0.42 && e.clientY > innerHeight * 0.52) { p.mode = 'joy'; joy.id = e.pointerId; }
-  else {
+  else if (S.onSummit && S.mode === 'play' && e.clientY > innerHeight * 0.45) p.mode = 'turn';
+  else if (S.mode === 'play') {
     setRay(e.clientX, e.clientY);
-    const g = groundHit();
-    if (g && g.t < 6.5 && onRug(g.x, g.z) && onRug(player.x, player.z, -2)) { p.mode = 'stroke'; p.last = g; }
+    const g = floorHit();
+    if (g) { p.mode = 'comb'; p.last = g; G.uFinger.value.set(g.x, 2.4, g.z, G.uFinger.value.w); S.fingerT = 0; }
   }
   ptr.set(e.pointerId, p);
 });
@@ -111,17 +119,16 @@ canvas.addEventListener('pointermove', e => {
     const r = joyEl.getBoundingClientRect(), jx = clamp((e.clientX - (r.left + r.width / 2)) / 46, -1, 1), jy = clamp((e.clientY - (r.top + r.height / 2)) / 46, -1, 1);
     joy.x = jx; joy.y = jy; joyK.style.transform = `translate(${jx * 34}px,${jy * 34}px)`;
   } else if (p.mode === 'look') {
-    const k = (TOUCH ? 0.0052 : 0.0034) * (camera.fov / 58);
-    player.yaw -= dx * k; player.pitch = clamp(player.pitch - dy * k, -1.35, 1.35);
-  } else if (p.mode === 'stroke') {
+    const k = (TOUCH ? 0.0050 : 0.0032) * (camera.fov / 58);
+    player.yaw -= dx * k; player.pitch = clamp(player.pitch - dy * k, -1.35, 1.2);
+  } else if (p.mode === 'turn') {
+    turnStone(dx * (TOUCH ? 0.006 : 0.004));
+  } else if (p.mode === 'comb') {
     setRay(e.clientX, e.clientY);
-    const g = groundHit(); if (!g || g.t > 9) return;
+    const g = floorHit(46); if (!g) return;
     const sx = g.x - p.last.x, sz = g.z - p.last.z, l = Math.hypot(sx, sz);
-    if (l > 0.22) {
-      const res = rug.stroke(g.x, g.z, sx, sz); p.last = g;
-      if (res > 0) { AU.stroke(1); hintOnce('with', '毛顺过去了。秃的地方底下有线。', 5); }
-      else if (res < 0) { AU.stroke(-1); glass.kickUp(g.x, g.z, sx / l, sz / l, 7); hintOnce('against', '逆着了，只扬起碎玻璃。换个方向。', 5); }
-    }
+    G.uFinger.value.set(g.x, 2.4, g.z, G.uFinger.value.w); S.fingerT = 0;
+    if (l > 0.35) { combAt(g, sx / l, sz / l, Math.min(l, 6)); p.last = g; }
   }
 });
 function endPtr(e) {
@@ -135,124 +142,128 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 function tap(cx, cy) {
   setRay(cx, cy);
   let best = null, bt = 1e9;
-  const test = (c, r, obj, max) => { const t = sphereHit(c, r); if (t > 0 && t < bt) { bt = t; best = { obj, max }; } };
-  npcs.forEach(n => test(n.pos, n.r + 0.25, { npc: n }, 9));
-  glass.panes.forEach(p => test(p.pos, 1.35, { pane: p }, 9));
-  glass.low.forEach(l => test(l.pos, 1.0, { low: l }, 9));
+  for (const n of npcs) { if (n.visible === false) continue; const t = sphereHit(n.pos, n.r + 0.4); if (t > 0 && t < bt) { bt = t; best = n; } }
   if (!best) return;
-  if (bt > best.max) { if (bt < 40) hint('再走近一点。', 2.5); return; }
-  const o = best.obj;
-  if (o.npc) openChat(o.npc);
-  else if (o.pane) strike(o.pane);
-  else if (o.low) turnLow(o.low);
+  if (bt > best.range) { if (bt < 60) hint('再走近一点。', 2.5); return; }
+  openChat(best);
 }
 
 // ------------------------------------------------------------ interactions
-function turnLow(l) {
-  if (S.panesSolved) { AU.tick(); return; }
-  l.step++; l.ring = 0.6; AU.tick(); AU.tinkle(2, 0.04);
-  if (glass.low.every(x => x.step % 12 === 0)) {
-    S.panesSolved = true; AU.chime();
-    setTimeout(() => hint('三块光拼成了一个箭头，指着北边那张毛皮。', 7), 500);
-  } else hintOnce('turn', '每点一下，它转一格。看地上那块光往哪走。', 6);
-}
-function strike(p) {
-  p.ring = 1; AU.tone(p.idx);
-  if (S.mode !== 'play') return;
-  S.seq.push(p.idx);
-  const n = S.seq.length;
-  if (S.seq[n - 1] !== SEQUENCE[n - 1]) {
-    const had = n > 1; S.seq = p.idx === SEQUENCE[0] ? [p.idx] : [];
-    if (had) { S.wrongs++; setTimeout(AU.wrong, 350); hint(S.rugDone ? '顺序不对。从头再敲。' : '顺序不对。顺序缝在毛皮里。', 4); if (S.rugDone && S.wrongs % 3 === 0) setTimeout(replayKnots, 900); }
-    else hintOnce('pane', S.rugDone ? '七片，七个音。按结的先后敲。' : '七片，七个音。先后顺序缝在毛皮里。', 6);
+// the finger is a second magnet: spires lean after it, and stay leaning for a while
+function combAt(g, dx, dz, len) {
+  comb.comb(g.x, g.z, dx, dz, 6.5); S.shadowDirty = 2;
+  AU.comb(len / 4);
+  let inGate = false;
+  for (let i = 0; i < 3; i++) {
+    const gt = G.uGate.value[i]; if (gt.w >= 1) continue;
+    if (Math.hypot(g.x - gt.x, g.z - gt.y) < gt.z + 1.5) {
+      inGate = true; gt.w = Math.min(1, gt.w + len * 0.03); gt.hold = 2.2;
+      if (gt.w >= 1) { S.gatesDone++; AU.chime(); AU.rustle(); hint(S.gatesDone < 3 ? '立住了，是一道拱门。从底下穿过去。' : '三道门都立住了。山脚就在前面。', 6); }
+      setGates();
+    }
   }
-  setDots(); $('dots').classList.add('on');
-  if (S.seq.length === 7) startClimax();
+  if (inGate) hintOnce('gate', '它们跟着你的手倒过来了。多梳几下，别停。', 5);
+  // at the foot of the stone the same stroke pushes the sand aside
+  if (inArc(g.x, g.z, 2) && S.gatesDone >= 3) {
+    comb.clear(g.x, g.z, 3.4); AU.set('rub', 1);
+    hintOnce('brush', '砂被拨开了。底下是铜，有一道比别处都亮。', 6);
+    measureArc();
+  }
 }
-let knotPulse = new Array(7).fill(0);
-function replayKnots(withPanes = true) {
-  SEQUENCE.forEach((pi, k) => setTimeout(() => { knotPulse[k] = 1; AU.tone(pi, 0.11); if (withPanes) glass.panes[pi].ring = 1; }, 400 + k * 780));
+function measureArc() {
+  if (S.arcDone) return;
+  let n = 0, c = 0;
+  for (let i = 0; i <= 22; i++) for (const dr of [-1.2, 1.2]) { const a = (i / 22 * 2 - 1) * ARC_HALF * 0.8, r = ARC_R + dr; n++; if (comb.clearedAt(Math.sin(a) * r, Math.cos(a) * r) > 0.45) c++; }
+  S.arcFrac = c / n;
+  if (S.arcFrac > 0.72) {
+    S.arcDone = true; AU.brass(294, 0.08, 4);
+    setTimeout(() => { caption(`「${INSCRIPTION}」`); setTimeout(() => caption(''), 7000); }, 900);
+    setTimeout(() => hint('山脚有一道坡，通到顶上。', 7), 9000);
+  }
+}
+function turnStone(d) {
+  if (S.turned) return;
+  G.uRot.value = clamp(G.uRot.value + d, -0.5, 1.75); S.shadowDirty = 2; S.alignT = 0;
+  if (Math.abs(d) > 0.004 && Math.random() < 0.4) AU.clink(2, 0.02);
 }
 function openChat(n) { if (S.mode !== 'play' && S.mode !== 'after') return; CHAT.open(n); $('talk').classList.remove('on'); for (const k in keys) keys[k] = false; }
 CHAT.init();
 CHAT.configure({
-  getState: () => ({ panes: S.panesSolved, rug: S.rugDone, sequence: S.seq.length, climax: S.mode === 'after' }),
-  onAction: a => { if (a === 'replay') { if (S.rugDone) setTimeout(() => replayKnots(true), 1600); } },
+  getState: () => ({ gates: S.gatesDone, arc: S.arcDone, summit: S.onSummit, climax: S.mode === 'after' }),
+  onSpeak: (n, dur) => { n.speak(dur); AU.voice(n.voice); },
 });
-let talkTarget = null;
+let talkTarget = null, chatNpc = null;
 $('talk').onclick = () => { if (talkTarget) openChat(talkTarget); };
 $('mute').onclick = () => { AU.setMuted(!AU.isMuted()); $('mute').textContent = AU.isMuted() ? '声 · 关' : '声 · 开'; };
 
-// ------------------------------------------------------------ cine: rise above the rug
-const CINE_POS = new THREE.Vector3(0, 18.5, 25.5), CINE_LOOK = new THREE.Vector3(0, 0, -2.2);
-function startCine() {
-  S.mode = 'cine'; S.cine = { t: 0, from: camera.position.clone(), q0: camera.quaternion.clone(), demo: false };
-  CHAT.close(); ptr.clear(); joy.x = joy.y = 0; $('talk').classList.remove('on');
-}
-const qA = new THREE.Quaternion(), mLook = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
-function updateCine(dt) {
-  const c = S.cine; c.t += dt;
-  const T1 = 3.2, HOLD = 9.2, T2 = 2.6;
-  mLook.lookAt(CINE_POS, CINE_LOOK, UP); qA.setFromRotationMatrix(mLook);
-  let k = c.t < T1 ? ss(0, T1, c.t) : c.t < T1 + HOLD ? 1 : 1 - ss(T1 + HOLD, T1 + HOLD + T2, c.t);
-  camera.position.lerpVectors(c.from, CINE_POS, k);
-  camera.quaternion.slerpQuaternions(c.q0, qA, k);
-  if (c.t > 1.2 && c.t < T1 + HOLD - 1) caption(c.t < T1 + 2.2 ? '针脚连起来：一大，一小，两个人' : '线上有七个结。先缝的先响'); else caption('');
-  if (!c.demo && c.t > T1 + 2.4) { c.demo = true; replayKnots(true); }
-  if (c.t > T1 + HOLD + T2) { S.mode = 'play'; S.cine = null; hint('毛皮边上立着七片玻璃。按结的先后去敲。', 8); $('dots').classList.add('on'); }
-}
-
-// ------------------------------------------------------------ climax
+// ------------------------------------------------------------ climax: the ring comes down, the forest lies down, the dish turns
+const CL_P1 = new THREE.Vector3(46, 58, 118), CL_P2 = new THREE.Vector3(20, 24, 124), CL_LOOK = new THREE.Vector3(0, 3, 6);
+const qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), mLook = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), pA = new THREE.Vector3();
 function startClimax() {
-  S.mode = 'climax'; S.climaxT = 0; CHAT.close(); ptr.clear(); joy.x = joy.y = 0;
-  $('talk').classList.remove('on'); $('hint').classList.remove('on'); $('dots').classList.remove('on');
-  AU.climax(); AU.setWind(0);
-  S.aim = { yaw0: player.yaw, pitch0: player.pitch };
+  S.mode = 'climax'; S.climaxT = 0; S.turned = true; CHAT.close(); ptr.clear(); joy.x = joy.y = 0;
+  $('talk').classList.remove('on'); $('hint').classList.remove('on'); $('gates').classList.remove('on');
+  S.cine = { from: camera.position.clone(), q0: camera.quaternion.clone() };
+  G.uRot.value = ROT_TARGET; G.uFinger.value.w = 0;
+  AU.set('hum', 0.9); AU.set('detune', 0);
 }
 function setClimaxVisual(t) {
-  S.orbSpeed = 1 - ss(0, 3.2, t);
-  glass.shardU.uAlign.value = ss(2.2, 12.5, t);
-  G.uDim.value = 1 - 0.74 * ss(2.5, 11, t);
-  G.uAur.value = ss(4, 12.5, t);
-  glass.shardU.uLens.value = ss(9.5, 13.5, t);
-  glass.beam.visible = t > 10.5; glass.beamU.uBeam.value = ss(10.5, 14.5, t);
-  G.uGlow.value = ss(13, 19, t) * (0.92 + 0.08 * Math.sin(t * 0.8));
-  G.uWind.value = 1 - ss(1, 6, t);
-  glass.fleckU.uFade.value = 1 - 0.85 * ss(2, 9, t);
-  renderer.toneMappingExposure = 0.85 + 0.12 * ss(3, 11, t);
+  const ring = world.ring; ring.visible = t > 1.2;
+  const fall = ss(1.2, 8.4, t); ring.position.y = RING_TUBE * 0.96 + (1 - fall * fall * (3 - 2 * fall) * 0 - Math.pow(fall, 1.6)) * 150;
+  ring.rotation.z = (1 - fall) * 0.05 * Math.sin(t * 1.1); ring.rotation.x = (1 - fall) * 0.035 * Math.cos(t * 0.9);
+  G.uLieR.value = t < 8.4 ? 0 : 22 + (t - 8.4) * 26;
+  G.uRoad.value = ss(10.5, 15, t);
+  G.uMess.value = MESS0 * 0 + 0.0;
 }
 function updateClimax(dt) {
   const t = (S.climaxT += dt);
+  const was = t - dt;
   setClimaxVisual(t);
-  // turn the head towards the stone, then let go
-  const tx = 0 - player.x, tz = -10 - player.z, ty = MONO_Y + 6 - player.y;
-  let wy = Math.atan2(-tx, -tz), wp = clamp(Math.atan2(ty, Math.hypot(tx, tz)), -0.2, 1.1);
-  let dy = wy - S.aim.yaw0; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-  const k = ss(0.3, 4.5, t);
-  if (t < 4.6) { player.yaw = S.aim.yaw0 + dy * k; player.pitch = S.aim.pitch0 + (wp - S.aim.pitch0) * k; }
-  if (t > 19 && t < 25) caption('风停了'); else caption('');
-  if (t > 26.5 && !S.revealShown) showReveal();
+  if (was < 8.4 && t >= 8.4) { AU.ringDrop(); AU.set('hum', 0.35); }
+  if (t > 8.6 && t < 15 && Math.random() < dt * 5) AU.rustle();
+  if (was < 15.5 && t >= 15.5) { AU.set('record', 1); AU.set('hiss', 0.02); }
+  if (t > 15) S.spin += dt * 0.085 * ss(15, 20, t);
+  G.uSpin.value = S.spin;
+  // camera: lift off the summit, watch from above, then come down low over the grooves
+  const k1 = ss(0, 5.5, t), k2 = ss(13, 24, t);
+  pA.lerpVectors(CL_P1, CL_P2, k2);
+  camera.position.lerpVectors(S.cine.from, pA, k1);
+  mLook.lookAt(pA, CL_LOOK, UP); qA.setFromRotationMatrix(mLook);
+  camera.quaternion.slerpQuaternions(S.cine.q0, qA, ss(0, 4.2, t));
+  S.focus = camera.position.distanceTo(CL_LOOK) * (0.82 + 0.1 * k2); S.aperture = 7 + 9 * k1;
+  S.shadowC = [0, 0, 150]; S.shadowDirty = 2;
+  if (t > 26 && !S.revealShown) showReveal();
 }
 
-// ------------------------------------------------------------ reveal
+// ------------------------------------------------------------ reveal: a few words; each opens one layer, then one more
 const KEYS = [
-  ['硬', '那块石头从来没有落过地。敲它，它不出声。'],
-  ['孤', '满原的玻璃都绕着它转，没有一片和它是同一种东西。'],
-  ['被拿走的光', '它身上的反光，被一片一片带走，落在别处的霜上。它自己是暗的。'],
-  ['有人托着', '它正下方一直铺着那张磨秃的毛皮。针脚是一大一小两个人。'],
-  ['晚一点的秩序', '头顶那道绿光挂了很久。七个音都响过以后，才第一次照到它身上。'],
+  ['一块石头', '整只盘里，这种东西只有这一块。它没有动过，也没有出过声。', '铁砂有一整盘，黄铜有一整只，石头只有它。你绕着它走了一圈，没找到第二块。'],
+  ['满盘跟着它排', '铁砂立成什么样，看的是它，不看自己。你把它转了五十四度，一整盘跟着转了五十四度。', '离它近的站得直，离它远的站得乱。没有一根是它伸手去扶的。'],
+  ['山顶什么都没有', '脚下那么多刺，到了顶上一粒都不沾。那里只有风声。', '它把砂都留在了山脚和盘边，自己头顶是空的。你在上面站了一会儿。'],
+  ['被手磨亮的盘底', '砂最厚的地方底下，有一道比别处都亮的弧。有人常年把手放在那儿。', `弧里刻着一行字：「${INSCRIPTION}」刻字的人没有留名字。`],
+  ['后来才套上的环', '开头没有环。环落下来以后，满盘的刺才第一次躺平，排成一圈一圈。', '它到得晚。规说，环的内径是量过才做的，不是碰巧。'],
 ];
 function buildReveal() {
-  const box = $('keys');
-  KEYS.forEach(([k, line], i) => {
+  const box = $('keys'); let cur = null;
+  KEYS.forEach((k, i) => {
     if (i) { const s = document.createElement('span'); s.textContent = '·'; box.appendChild(s); }
-    const b = document.createElement('button'); b.textContent = k;
-    b.onclick = () => { [...box.querySelectorAll('button')].forEach(x => x.classList.toggle('sel', x === b)); $('key-line').textContent = line; };
+    const b = document.createElement('button'); b.textContent = k[0];
+    b.onclick = () => {
+      cur = k; [...box.querySelectorAll('button')].forEach(x => x.classList.toggle('sel', x === b));
+      $('key-line').textContent = k[1]; $('key-deep').classList.remove('on'); $('key-deep').textContent = ''; $('key-more').textContent = '往 下 一 层'; $('key-more').classList.add('on'); $('key-more').disabled = false;
+    };
     box.appendChild(b);
   });
-  $('back').onclick = () => { $('reveal').classList.remove('on'); S.mode = 'after'; AU.setWind(0.45); hint('它还亮着。你可以再走走。', 6); };
+  $('key-more').onclick = () => {
+    if (!cur) return;
+    if (!$('key-deep').classList.contains('on')) { $('key-deep').textContent = cur[2]; $('key-deep').classList.add('on'); $('key-more').textContent = '再 往 下 · 还 没 开'; $('key-more').disabled = true; }
+  };
+  $('back').onclick = () => {
+    $('reveal').classList.remove('on'); S.mode = 'after';
+    player.x = 0.4; player.z = 112; player.y = EYE; player.yaw = 0; player.pitch = 0.06;
+    gui.show(); hint('路通了，从盘沿一直到山顶。', 7);
+  };
   $('share').onclick = async () => {
-    const url = location.origin + location.pathname + '?friend=1', text = '我的世界里有一块不落地的石头。 ' + url;
+    const url = location.origin + location.pathname + '?friend=1', text = '我的世界是一张桌面：一块石头，让一整盘铁砂站了起来。 ' + url;
     try { await navigator.clipboard.writeText(text); $('share').textContent = '已复制'; } catch (e) { prompt('复制这段话', text); }
     setTimeout(() => $('share').textContent = '复制分享语', 2400);
   };
@@ -268,82 +279,142 @@ function movePlayer(dt) {
   if (CHAT.isOpen() && l > 0.3) CHAT.close();
   if (l > 0.05) {
     if (l > 1) { mx /= l; mz /= l; }
-    const sp = (keys.ShiftLeft || keys.ShiftRight ? 9.5 : 5.4) * (S.mode === 'after' ? 0.9 : 1);
+    const onStone = player.y - EYE > 0.6;
+    const sp = (keys.ShiftLeft || keys.ShiftRight ? 9.5 : 5.6) * (onStone ? 0.72 : 1);
     const s = Math.sin(player.yaw), c = Math.cos(player.yaw);
-    player.x += (-s * mz + c * mx) * sp * dt; player.z += (-c * mz - s * mx) * sp * dt;
-    player.bob += dt * sp * 1.35;
-    for (const o of colliders) { const dx = player.x - o.x, dz = player.z - o.z, d = Math.hypot(dx, dz), m = o.r + 0.45; if (d < m && d > 1e-4) { player.x = o.x + dx / d * m; player.z = o.z + dz / d * m; } }
-    const R = Math.hypot(player.x, player.z); if (R > 320) { player.x *= 320 / R; player.z *= 320 / R; }
+    const vx = (-s * mz + c * mx) * sp * dt, vz = (-c * mz - s * mx) * sp * dt;
+    const after = S.mode === 'after';
+    const ok = (x, z) => {
+      if (Math.hypot(x, z) > WALK_R || blocked(x, z, after)) return false;
+      const h0 = groundH(player.x, player.z), h1 = groundH(x, z), run = Math.hypot(x - player.x, z - player.z) || 1e-4;
+      const onRing = after && Math.abs(Math.hypot(x, z) - RING_R) < RING_TUBE + 0.8;
+      if (!onRing && (h1 - h0) / run > 1.7) return false;                    // too steep to climb; go round to the gully
+      for (const n of npcs) if (n.solid && n.visible !== false && Math.hypot(x - n.pos.x, z - n.pos.z) < n.solid) return false;
+      return true;
+    };
+    if (ok(player.x + vx, player.z + vz)) { player.x += vx; player.z += vz; }
+    else if (ok(player.x + vx, player.z)) player.x += vx;
+    else if (ok(player.x, player.z + vz)) player.z += vz;
+    else return;
+    player.bob += dt * sp * 1.3; player.stepAcc += dt * sp;
+    if (player.stepAcc > 2.3) { player.stepAcc = 0; AU.step(stoneH(player.x, player.z) < 0.2 && Math.hypot(player.x, player.z) < 100 && !(Math.abs(player.x) < PATH_W)); }
   }
-  const gy = terrainH(player.x, player.z) + (onRug(player.x, player.z) ? 0.08 : 0);
-  player.y += (gy + 1.65 - player.y) * Math.min(1, dt * 10);
 }
-function placeCamera() {
-  camera.position.set(player.x, player.y + Math.sin(player.bob) * 0.028, player.z);
+function placeCamera(dt) {
+  const gy = groundH(player.x, player.z);
+  player.y += (gy + EYE - player.y) * Math.min(1, dt * 9);
+  camera.position.set(player.x, player.y + Math.sin(player.bob) * 0.025, player.z);
   camera.rotation.set(player.pitch, player.yaw, 0);
 }
 const fwd = new THREE.Vector3();
+// focus the lens on whatever the middle of the frame rests on
+function autoFocus(dt) {
+  camera.getWorldDirection(fwd);
+  let d = 110;
+  for (let t = 3; t < 150; t += Math.max(1.2, t * 0.07)) {
+    const x = camera.position.x + fwd.x * t, y = camera.position.y + fwd.y * t - t * 0.02, z = camera.position.z + fwd.z * t;
+    if (y < groundH(x, z) + 0.6 || Math.hypot(x, z) > DISH_R + 12) { d = t; break; }
+  }
+  let ap = 4.8;
+  if (S.fingerT < 0.5 && G.uFinger.value.w > 0.3) d = Math.min(d, camera.position.distanceTo(tmp.set(G.uFinger.value.x, 1.5, G.uFinger.value.z)));
+  if (chatNpc) { d = camera.position.distanceTo(chatNpc.pos); ap = 9; }
+  d = clamp(d * 0.9, 5, 120);
+  S.focus += (d - S.focus) * Math.min(1, dt * 2.2); S.aperture += (ap - S.aperture) * Math.min(1, dt * 2);
+}
 function updateTalk() {
   if (CHAT.isOpen() || (S.mode !== 'play' && S.mode !== 'after')) { $('talk').classList.remove('on'); return; }
   camera.getWorldDirection(fwd);
-  let best = null, bs = 0.86;
-  for (const n of npcs) { tmp.subVectors(n.pos, camera.position); const d = tmp.length(); if (d > n.range) continue; const a = tmp.dot(fwd) / d; if (a > bs) { bs = a; best = n; } }
+  let best = null, bs = 0.9;
+  for (const n of npcs) { if (n.visible === false) continue; tmp.subVectors(n.pos, camera.position); const d = tmp.length(); if (d > n.range) continue; const a = tmp.dot(fwd) / d; if (a > bs) { bs = a; best = n; } }
   if (best !== talkTarget) { talkTarget = best; if (best) $('talk').textContent = `和${best.name}说话`; }
   $('talk').classList.toggle('on', !!best);
 }
-function proximityHints() {
+function stations(dt) {
   if (S.mode !== 'play') return;
-  const dl = Math.min(...glass.low.map(l => Math.hypot(l.pos.x - player.x, l.pos.z - player.z)));
-  if (!S.panesSolved && dl < 9) hintOnce('low', '三片矮玻璃，各自往霜上投了一块光。点一下玻璃。', 7);
-  if (onRug(player.x, player.z, 1)) hintOnce('rug', TOUCH ? '脚下是毛皮。低头，按住脚边的毛拖一下。' : '脚下是毛皮。低头，按住脚边的毛拖动。', 8);
+  const r = Math.hypot(player.x, player.z);
+  // gates fall back into a tangle if left half-combed
+  for (let i = 0; i < 3; i++) {
+    const g = G.uGate.value[i]; if (g.w <= 0 || g.w >= 1) continue;
+    g.hold = (g.hold || 0) - dt; if (g.hold < 0) { g.w = Math.max(0, g.w - dt * 0.07); setGates(); S.shadowDirty = 2; }
+  }
+  if (r < 100 && S.gatesDone < 3) { $('gates').classList.add('on'); hintOnce('thicket', TOUCH ? '前面堵住了。手指按在乱刺上，来回拖。' : '前面堵住了。按住乱刺，来回拖。', 7); }
+  else if (S.gatesDone >= 3) $('gates').classList.remove('on');
+  if (S.gatesDone >= 3 && !S.arcDone && r < 54 && player.z > 0) hintOnce('foot', '山脚的砂最厚。低头，在地上来回拨。', 7);
+  // once most of the arc shows, the rest slides off by itself
+  if (S.arcDone && S.arcFrac < 1.5) { S.arcFrac += dt * 0.5; const a = (Math.random() * 2 - 1) * ARC_HALF, rr = ARC_R + (Math.random() * 2 - 1) * ARC_W; comb.clear(Math.sin(a) * rr, Math.cos(a) * rr, 3); G.uArcGlow.value = Math.max(0, 1 - Math.abs(S.arcFrac - 0.75) * 1.6); }
+  // summit
+  const top = player.y - EYE > STONE.h * 0.9;
+  if (top !== S.onSummit) { S.onSummit = top; if (top) hint(TOUCH ? '顶上一粒砂都没有。按住屏幕下半边，左右拖。' : '顶上一粒砂都没有。按住画面下半边，左右拖。', 9); }
+  const off = Math.abs(G.uRot.value - ROT_TARGET);
+  G.uMess.value = MESS0 * Math.pow(clamp(off / ROT_TARGET, 0, 1), 0.7);
+  world.stone.rotation.y = G.uRot.value;
+  if (S.onSummit && !S.turned) {
+    if (off < 0.07) { S.alignT += dt; G.uRot.value += (ROT_TARGET - G.uRot.value) * Math.min(1, dt * 2.5); S.shadowDirty = 2; if (S.alignT > 1.3) startClimax(); }
+    else if (off < 0.5) hintOnce('near', '刺林在跟着转。转到它们最齐的地方，停住。', 7);
+  }
+}
+function updateAudio(dt) {
+  const r = Math.hypot(player.x, player.z), h = player.y - EYE;
+  if (S.mode === 'play' || S.mode === 'cover') {
+    AU.set('hiss', (0.018 + 0.03 * ss(110, 50, r)) * (1 - ss(6, 20, h)) + (S.fingerT < 0.3 ? 0.03 : 0));
+    AU.set('hum', 0.25 + 0.75 * ss(100, 25, r));
+    AU.set('detune', Math.abs(G.uRot.value - ROT_TARGET) / ROT_TARGET);
+    AU.set('wind', ss(8, 21, h));
+  } else if (S.mode === 'after') { AU.set('wind', ss(8, 21, h) * 0.6); }
+  AU.update(dt);
 }
 
 let frames = 0, acc = 0, lastAdj = 0;
 function adaptive(dt, now) {
   if (SHOT) return; frames++; acc += dt;
-  if (frames < 45) return;
+  if (frames < 40) return;
   const avg = acc / frames; frames = 0; acc = 0;
   if (now - lastAdj < 1500) return;
   let np = pr;
-  if (avg > 0.030) np = Math.max(PR_MIN, pr * 0.82); else if (avg > 0.022) np = Math.max(PR_MIN, pr * 0.92); else if (avg < 0.0145) np = Math.min(PR_MAX, pr * 1.08);
+  if (avg > 0.034) np = Math.max(PR_MIN, pr * 0.8); else if (avg > 0.024) np = Math.max(PR_MIN, pr * 0.92); else if (avg < 0.0145) np = Math.min(PR_MAX, pr * 1.08);
   if (Math.abs(np - pr) > 0.02) { pr = np; lastAdj = now; resize(); }
 }
 
+let timeScale = 1;
 function update(dt) {
+  dt *= timeScale;
   S.t += dt; G.uTime.value = S.t;
-  S.orbT += dt * S.orbSpeed; S.spinT += dt * S.orbSpeed;
-  glass.shardU.uOrbT.value = S.orbT; glass.shardU.uSpinT.value = S.spinT;
-  env.driftU.uDriftT.value += dt * G.uWind.value;
-
   if (S.mode === 'cover') {
-    const a = S.t * 0.018 + 0.25;
-    camera.position.set(Math.sin(a) * 80, 8.5, Math.cos(a) * 80);
-    camera.lookAt(Math.sin(a + 1.2) * 8, 9, 0);
-  } else if (S.mode === 'cine') { updateCine(dt); }
-  else {
-    if (S.mode === 'climax') updateClimax(dt);
-    if (S.mode === 'play' || S.mode === 'after' || (S.mode === 'climax' && S.climaxT > 5)) movePlayer(dt);
-    placeCamera();
+    const a = S.t * 0.03;
+    camera.position.set(22 + Math.sin(a) * 7, 1.75 + 0.2 * Math.sin(a * 1.7), 104 + Math.cos(a) * 2);
+    camera.lookAt(Math.sin(a * 0.7) * 3, 14, 0);
+    S.focus += (62 - S.focus) * 0.05; S.aperture = 4.6;
+  } else if (S.mode === 'climax') { updateClimax(dt); }
+  else if (S.mode !== 'shot') {
+    movePlayer(dt); placeCamera(dt); autoFocus(dt);
   }
-  // rug reveal completes itself once enough has been found
-  if (!S.rugDone && rug.revealed > 0.42 && S.mode === 'play') { S.rugDone = true; setTimeout(() => { if (S.mode === 'play') startCine(); }, 1400); }
-  if (S.rugDone && S.rugAll < 1) { S.rugAll = Math.min(1, S.rugAll + dt / 3); rug.U.uAll.value = S.rugAll; }
-  for (let i = 0; i < 7; i++) { knotPulse[i] = Math.max(0, knotPulse[i] - dt * 1.3); rug.setKnotPulse(i, knotPulse[i]); }
-  for (const p of glass.panes) { p.ring = Math.max(0, p.ring - dt * 0.9); p.mat.uniforms.uRing.value = p.ring * p.ring; }
-  for (const l of glass.low) {
-    l.cur += (l.step - l.cur) * Math.min(1, dt * 6);
-    l.mesh.rotation.y = l.base + l.cur * Math.PI / 6; l.pivot.rotation.y = l.cur * Math.PI / 6;
-    l.ring = Math.max(0, l.ring - dt * 1.5); l.mat.uniforms.uRing.value = l.ring;
-    l.pu.uOn.value += ((S.panesSolved ? 1 : 0) - l.pu.uOn.value) * Math.min(1, dt * 2);
+  // the finger's pull fades when it lifts
+  S.fingerT += dt;
+  const fw = G.uFinger.value.w, ft = S.fingerT < 0.25 && [...ptr.values()].some(p => p.mode === 'comb') ? 1 : 0;
+  if (fw !== ft) { G.uFinger.value.w = fw + (ft - fw) * Math.min(1, dt * (ft ? 9 : 2.2)); if (Math.abs(G.uFinger.value.w - ft) < 0.004) G.uFinger.value.w = ft; S.shadowDirty = 2; }
+  comb.update(dt);
+  stations(dt);
+  if (S.mode === 'after') { S.spin += dt * 0.085; G.uSpin.value = S.spin; S.shadowDirty = Math.max(S.shadowDirty, 1); }
+  const st = { chat: chatNpc, mode: S.mode };
+  const pl = S.mode === 'cover' ? { x: 22, z: 104, y: EYE } : player;
+  chatNpc = CHAT.isOpen() ? chatNpc || talkTarget : null;
+  for (const n of npcs) n.update(dt, S.t, pl, st);
+  if (S.mode !== 'cover') updateTalk();
+  // shadows: the forest stands still most of the time, so only redraw the shadow map when something moved
+  if (S.mode !== 'climax') {
+    const cx = camera.position.x + fwd.x * 22, cz = camera.position.z + fwd.z * 22, half = S.mode === 'after' ? 110 : camera.position.y > 12 ? 120 : 64;
+    if (Math.hypot(cx - S.shadowC[0], cz - S.shadowC[1]) > 14 || half !== S.shadowC[2]) { S.shadowC = S.mode === 'after' ? [0, 0, half] : [cx, cz, half]; S.shadowDirty = 2; }
   }
-  glass.fleckU.uPlayer.value.lerp(tmp.set(player.x, 0, player.z), Math.min(1, dt * 1.2));
-  glass.updateKick(dt);
-  const pl = S.mode === 'cover' ? { x: 0, z: 84 } : player;
-  for (const n of npcs) n.update(dt, S.t, pl);
-  if (S.mode !== 'cover') { updateTalk(); proximityHints(); }
-  AU.update(dt, S.t);
+  if (S.shadowDirty > 0) { S.shadowDirty--; world.aimShadow(S.shadowC[0], S.shadowC[1], S.shadowC[2]); renderer.shadowMap.needsUpdate = true; }
+  world.dust.U.uC.value.copy(camera.position); world.dust.U.uFocus.value = S.focus;
+  updateAudio(dt);
 }
-function render() { if (post) post.render(scene, camera); else { renderer.setRenderTarget(null); renderer.render(scene, camera); } }
+const NORENDER = QUERY.has('norender');
+function render() {
+  if (NORENDER) return;
+  if (post) post.render(scene, camera, S.focus, S.aperture);
+  else { renderer.setRenderTarget(null); renderer.render(scene, camera); }
+}
 
 let last = performance.now();
 const SPEED = +QUERY.get('speed') || 1;
@@ -358,57 +429,89 @@ function enter() {
   if (S.mode !== 'cover') return;
   S.mode = 'play'; AU.start();
   $('cover').classList.add('off'); $('hud').classList.add('on');
-  setTimeout(() => hint(TOUCH ? '左下摇杆走路，拖动屏幕转头。' : '拖动鼠标转头，W A S D 走路，Shift 快走。', 7), 1800);
-  setTimeout(() => hintOnce('go', '往那块石头走。路上有三片矮玻璃。', 7), 10500);
+  setTimeout(() => hint(TOUCH ? '左下摇杆走路。拖上半屏转头。' : '拖动画面上半边转头，W A S D 走路，Shift 快走。', 7), 1800);
+  setTimeout(() => hintOnce('finger', TOUCH ? '手指按在脚边的铁砂上，拖一下。' : '按住脚边的铁砂，拖一下。', 7), 10500);
+  setTimeout(() => hintOnce('go', '左前方有一道缝，通到那块石头脚下。', 7), 22000);
 }
 $('enter').onclick = enter;
 
-// ------------------------------------------------------------ debug stills (?shot=...)
+// ------------------------------------------------------------ fixed cameras (checks, ?cam=, ?shot=)
+const VIEWS = {
+  hero: { p: [22, 1.7, 104], l: [0, 14, 0], f: 62, a: 4.6 },
+  forest: { p: [30, 1.7, 72], l: [22, 5, 52], f: 20, a: 4.2 },
+  dish: { p: [22, 1.1, 116], l: [16, 0.2, 109], f: 6.5, a: 6 },
+  away: { p: [30, 1.7, 100], l: [-40, 4, 118], f: 30, a: 4.8 },
+  summit: { p: [0, STONE.h + EYE, 0], l: [40, 0, 70], f: 80, a: 4 },
+  climax: { p: [20, 24, 124], l: [0, 3, 6], f: 108, a: 16 },
+};
+function setView(name) {
+  const v = VIEWS[name]; if (!v) return false;
+  S.mode = 'shot'; camera.position.set(...v.p); camera.lookAt(...v.l); S.focus = v.f; S.aperture = v.a;
+  camera.getWorldDirection(fwd); S.shadowC = [v.p[0] + fwd.x * 22, v.p[2] + fwd.z * 22, v.p[1] > 12 ? 150 : 64]; if (v.p[1] > 12) { S.shadowC[0] = 0; S.shadowC[1] = 0; }
+  S.shadowDirty = 2;
+  if (name === 'climax') { setClimaxVisual(30); S.spin = 0.8; G.uSpin.value = 0.8; G.uRot.value = ROT_TARGET; world.stone.rotation.y = ROT_TARGET; S.turned = true; }
+  return true;
+}
+window.__worldTaste = {
+  ready: Promise.resolve(), cameras: Object.keys(VIEWS),
+  setCamera(name) { if (!setView(name)) throw new Error('no camera ' + name); $('cover').style.display = 'none'; },
+  setTimeScale(s) { timeScale = s; },
+};
+
+// ------------------------------------------------------------ stills (?shot=...)
 function runShot() {
   $('cover').style.display = 'none'; $('hud').classList.add('on');
-  const look = (px, py, pz, tx, ty, tz) => { camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz); };
-  const shots = {
-    overview: () => look(5, 7.2, 89, -1.5, 20, 0),
-    near: () => look(7, 1.7, 50, -1.5, 19, 0),
-    wide: () => look(-38, 2.2, 92, 6, 15, 0),
-    under: () => look(9, 1.7, 17, -1, 27, -2),
-    rug: () => { rug.U.uAll.value = 1; knotPulse = [0, 0, 0.9, 0, 0, 0, 0]; look(-9.5, 1.7, 12.5, -3, 0, 4); },
-    fur: () => look(6, 1.55, 14, 7.6, 0, 12.4),
-    zhan: () => look(9.2, 1.5, 18.4, 12.5, 0.5, 15),
-    top: () => { rug.U.uAll.value = 1; knotPulse = [0.2, 0.9, 0.3, 0, 0, 0, 0]; camera.position.copy(CINE_POS); camera.lookAt(CINE_LOOK); $('caption').style.transition = 'none'; caption('线上有七个结。先缝的先响'); },
-    glass: () => look(12.3, 1.6, -28.0, 8.6, 2.6, -20.5),
-    low: () => { glass.low.forEach(l => { l.step = l.cur = 0; }); S.panesSolved = true; glass.low.forEach(l => l.pu.uOn.value = 1); look(1.5, 1.7, 52, -0.3, 0.2, 40); },
-    lowoff: () => look(1.5, 1.7, 62, -0.3, 0.6, 48),
-    climax: () => { setClimaxVisual(22); S.orbSpeed = 0; look(13, 1.7, 44, -1, 30, -14); },
-    climax2: () => { setClimaxVisual(22); S.orbSpeed = 0; look(-6, 1.7, 21, 0.5, 27, 0); },
-    chat: () => { player.x = 3; player.z = 52; look(4.2, 1.65, 57.5, 1, 9, 20); CHAT.open(npcs[0], true); },
-    mobile: () => { look(3, 7.2, 89, -0.5, 22, 0); $('hint').style.transition = 'none'; hint('左下摇杆走路，拖动屏幕转头。', 99); },
-    cover: () => { $('cover').style.display = ''; $('hud').classList.remove('on'); $('enter').disabled = false; $('enter').textContent = '进入'; look(Math.sin(0.25) * 80, 8.5, Math.cos(0.25) * 80, Math.sin(1.45) * 8, 9, 0); },
-    reveal: () => { setClimaxVisual(27); S.orbSpeed = 0; look(13, 1.7, 44, -1, 30, -14); $('reveal').style.transition = 'none'; $('reveal').classList.add('on'); document.querySelectorAll('#keys button')[3].click(); },
+  const look = (px, py, pz, tx, ty, tz, f, a = 7) => { camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz); S.focus = f; S.aperture = a; };
+  const gate = (i, w) => { G.uGate.value[i].w = w; };
+  const afterState = () => { setClimaxVisual(30); S.spin = 0.8; G.uSpin.value = 0.8; G.uRot.value = ROT_TARGET; world.stone.rotation.y = ROT_TARGET; S.turned = true; G.uMess.value = 0; gui.show(); };
+  const special = {
+    comb: () => { gate(0, 0.45); G.uFinger.value.set(-2.5, 2.4, 85.5, 1); for (let i = 0; i < 14; i++) comb.comb(-9 + i * 0.6, 89 - i * 0.3, 0.9, -0.3, 6.5); look(2.6, 1.6, 98, -1.2, 2.2, 84, 14, 4.8); },
+    arch: () => { gate(0, 1); gate(1, 1); look(0.7, 1.6, 95, 0, 3.2, 79, 12, 4.8); },
+    arc: () => { [0, 1, 2].forEach(i => gate(i, 1)); for (let i = 0; i <= 40; i++) { const a = (i / 40 * 2 - 1) * ARC_HALF * 0.9; comb.clear(Math.sin(a) * ARC_R, Math.cos(a) * ARC_R, 4.4); } look(1.5, 2.6, 52, 0, 0, 43, 9.5, 4.2); },
+    summit: () => { G.uRot.value = 0.55; world.stone.rotation.y = 0.55; G.uMess.value = MESS0 * Math.pow(0.42, 0.7); const v = VIEWS.summit; look(...v.p, ...v.l, v.f, v.a); },
+    climax: () => { afterState(); look(20, 24, 124, 0, 3, 6, 108, 16); },
+    climaxhi: () => { afterState(); look(46, 58, 118, 0, 3, 6, 130, 12); },
+    drop: () => { setClimaxVisual(6.2); G.uRot.value = ROT_TARGET; world.stone.rotation.y = ROT_TARGET; G.uMess.value = 0; look(46, 58, 118, 0, 3, 6, 125, 12); },
+    after: () => { afterState(); look(0.6, 1.7, 112, 0, 9, 0, 60, 4.8); },
+    gui: () => { afterState(); gui.px = 1.2; gui.pz = 86; gui.th = Math.PI / 2; gui.phase = 0.38; gui.pause = 0; look(-5.5, 1.7, 99, 1.6, 4.6, 86, 15.5, 4.8); },
+    chat: () => { xie.pos.set(12.4, 0.6, 105.6); look(11.2, 1.5, 110.6, 12.6, 0.8, 105.4, 5.4, 6); xie.spike = 1; CHAT.open(xie, true); xie.talkT = 9; },
+    pan: () => { look(14, 1.7, 112, pan.pos.x, pan.pos.y + 0.6, pan.pos.z, 26, 4.8); CHAT.open(pan, true); },
+    mobile: () => { const v = VIEWS.hero; look(...v.p, ...v.l, v.f, v.a); $('hint').style.transition = 'none'; hint('左下摇杆走路。拖上半屏转头。', 99); },
+    cover: () => { $('cover').style.display = ''; $('hud').classList.remove('on'); $('enter').disabled = false; $('enter').textContent = '进入'; const v = VIEWS.hero; look(...v.p, ...v.l, v.f, v.a); },
+    reveal: () => { afterState(); look(20, 24, 124, 0, 3, 6, 108, 16); $('reveal').style.transition = 'none'; $('reveal').classList.add('on'); document.querySelectorAll('#keys button')[3].click(); $('key-more').click(); },
   };
-  const fn = shots[SHOT] || shots.overview;
-  S.t = 41.3; G.uTime.value = S.t; S.orbT = 71.3; S.spinT = 71.3;
-  fn();
-  const cam = { p: camera.position.clone(), q: camera.quaternion.clone() };
+  S.t = 41.3; G.uTime.value = S.t;
+  const cv = QUERY.get('view');
+  if (cv) { const v = cv.split(',').map(Number); look(v[0], v[1], v[2], v[3], v[4], v[5], v[6] || 30, v[7] || 4.8); }
+  else if (special[SHOT]) special[SHOT](); else if (VIEWS[SHOT]) { const v = VIEWS[SHOT]; look(...v.p, ...v.l, v.f, v.a); } else { const v = VIEWS.hero; look(...v.p, ...v.l, v.f, v.a); }
+  S.mode = 'shot';
+  camera.getWorldDirection(fwd);
+  const hi = camera.position.y > 12;
+  S.shadowC = hi ? [0, 0, 150] : [camera.position.x + fwd.x * 22, camera.position.z + fwd.z * 22, 64];
+  const cam = { p: camera.position.clone(), q: camera.quaternion.clone(), f: S.focus, a: S.aperture };
   let n = 0;
   const step = () => {
-    S.mode = 'shot';
-    const keep = [G.uDim.value, G.uAur.value, G.uGlow.value];
+    S.shadowDirty = 1;
+    const keepW = G.uFinger.value.w, keepMess = G.uMess.value;
     update(0.016);
-    camera.position.copy(cam.p); camera.quaternion.copy(cam.q);
+    G.uFinger.value.w = keepW; G.uMess.value = keepMess;
+    camera.position.copy(cam.p); camera.quaternion.copy(cam.q); S.focus = cam.f; S.aperture = cam.a;
+    world.dust.U.uC.value.copy(camera.position); world.dust.U.uFocus.value = S.focus;
     $('talk').classList.remove('on');
     render();
     if (++n < 3) { requestAnimationFrame(step); return; }
-    const url = canvas.toDataURL('image/png');
-    if (QUERY.has('dom')) { canvas.style.display = 'none'; document.body.style.background = `url(${url}) center/cover`; renderer.dispose(); }
+    const url = canvas.toDataURL(QUERY.has('png') ? 'image/png' : 'image/jpeg', 0.93);
+    if (QUERY.has('dom')) { const img = new Image(); img.src = url; img.style.cssText = 'position:fixed;inset:0;width:100%;height:100%'; canvas.replaceWith(img); renderer.forceContextLoss(); }
     window.SHOT = url;
   };
   requestAnimationFrame(step);
 }
 
+resize();
 if (SHOT) runShot();
 else {
+  if (CAM && setView(CAM)) { $('cover').style.display = 'none'; }
   requestAnimationFrame(loop);
   setTimeout(() => { $('enter').disabled = false; $('enter').textContent = '进入'; }, 400);
 }
-window.__innerscape = { S, player, glass, rug, npcs, turnLow, strike, openChat, startClimax, startCine, replayKnots, SEQUENCE, grainAt };
+window.__innerscape = { S, G, player, world, comb, npcs, startClimax, combAt, turnStone, setView };
