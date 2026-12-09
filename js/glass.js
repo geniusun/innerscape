@@ -201,11 +201,11 @@ export function buildGlass(scene, shadowMat) {
         vec3 q = vO + rd*3.0;
         float veins = texture2D(uNoise, q.xy*0.045 + q.z*0.031 + uTime*0.003).r;
         float veins2 = texture2D(uNoise, q.zy*0.11 - uTime*0.004).g;
-        float core = exp(-dmin*dmin/5.5) * step(0.0, tc);
+        float core = exp(-dmin*dmin/4.2) * step(0.0, tc);
         float vv = smoothstep(0.42, 0.75, veins) * (0.4 + veins2);
         vec3 red = vec3(0.62, 0.012, 0.004) * (core*(0.55 + 1.6*vv) + 0.10*vv*exp(-dmin*dmin/30.0));
         red += vec3(1.0, 0.09, 0.015) * pow(core, 5.0) * 0.22;
-        col += red * uGlow * 1.7 * (1.0 - fres);
+        col += red * uGlow * 1.4 * (1.0 - fres);
         // green rim while the lens is on it
         col += vec3(0.10,1.0,0.45) * uAur * pow(max(dot(N, normalize(vec3(0.0,0.42,-1.0))), 0.0), 2.0) * 0.35 * fres * 3.0;
         col = applyFog(col, vW);
@@ -390,7 +390,7 @@ export function buildGlass(scene, shadowMat) {
           vec3 c = mix(uCol, vec3(1.0,0.96,0.88), 0.08 + 0.14*uOn) * (0.55 + 0.3*n);
           c += spectrum(q.y*0.4 + 0.2) * smoothstep(0.3, 0.0, e) * 0.5;
           float pulse = 1.0 + uOn*(0.6 + 0.5*sin(uTime*2.4 - vW.z*0.8));
-          gl_FragColor = vec4(c*sh*pulse*0.8*(0.3+0.7*uDim), 0.0);
+          gl_FragColor = vec4(c*sh*pulse*1.15*(0.3+0.7*uDim), 0.0);
           ${TAIL}
         }`,
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,

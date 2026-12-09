@@ -31,7 +31,7 @@ function ping(f, gain, dur, pan = 0, when = 0) {
   let out = g;
   if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); out = p; }
   out.connect(master);
-  [[1, 1], [2.76, 0.4], [5.4, 0.15]].forEach(([m, a]) => { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f * m; const og = ctx.createGain(); og.gain.value = a; o.connect(og).connect(g); o.start(t); o.stop(t + dur + 0.05); });
+  [[1, 1], [2.76, 0.4], [5.4, 0.15]].forEach(([m, a]) => { if (f * m > 16000) return; const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f * m; const og = ctx.createGain(); og.gain.value = a; o.connect(og).connect(g); o.start(t); o.stop(t + dur + 0.05); });
 }
 export function tinkle(n = 1, gain = 0.03) { for (let i = 0; i < n; i++) ping(2300 + Math.random() * 3600, gain * (0.4 + Math.random() * 0.6), 0.18 + Math.random() * 0.45, Math.random() * 2 - 1, n > 1 ? Math.random() * 0.25 : 0); }
 export function tone(i, gain = 0.2) {
