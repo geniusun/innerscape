@@ -215,14 +215,14 @@ vec3 nightSky(vec3 d, float gate){
 }
 vec3 daySky(vec3 d, vec3 sd, float gk){
   float up = clamp(d.y, 0., 1.);
-  vec3 col = mix(vec3(.86, .95, 1.04), vec3(.13, .36, .86), pow(up, .44));
+  vec3 col = mix(vec3(.80, .93, 1.10), vec3(.07, .30, .98), pow(up, .52));
   float mu = max(dot(d, sd), 0.);
   col += vec3(1., .92, .76) * (pow(mu, 5.) * .34 * gk + pow(mu, 36.) * .7 * gk + pow(mu, 420.) * 4.);
   col += vec3(1., .96, .88) * smoothstep(.99962, .9998, mu) * 40.;
   vec2 uv = d.xz / (d.y + .2) * .10 + uTime * vec2(.0011, .0004);
   float c = texture2D(uNoise, uv).r * .62 + texture2D(uNoise, uv * 2.9 + .3).g * .38;
   float cl = smoothstep(.56, .82, c) * smoothstep(.015, .2, d.y);
-  col = mix(col, vec3(1., .985, .95) * (1.22 + .6 * pow(mu, 3.) * gk), cl * .8);
+  col = mix(col, vec3(1., .985, .95) * (1.4 + .6 * pow(mu, 3.) * gk), cl * .85);
   return col;
 }
 // what is overhead
@@ -240,10 +240,10 @@ vec3 skyBot(vec3 d){
   return c;
 }
 float caustic(vec2 p){
-  vec2 w = (texture2D(uNoise, p * .013 + uTime * .004).rg - .5) * .09;
-  float a = texture2D(uNoise, p * .034 + w + uTime * vec2(.006, .003)).a, b = texture2D(uNoise, p * .047 - w - uTime * vec2(.004, .007) + .31).a;
-  float c = (1. - a) * (1. - b);
-  return c * c * c * 3.;
+  vec2 w = (texture2D(uNoise, p * .006 + uTime * .003).rg - .5) * .12;
+  float a = texture2D(uNoise, p * .014 + w + uTime * vec2(.004, .002)).a, b = texture2D(uNoise, p * .021 - w - uTime * vec2(.003, .005) + .31).a;
+  float c = (1. - a) * (1. - b), big = texture2D(uNoise, p * .0045 + uTime * .002).r;
+  return c * c * 2.0 * (.3 + 1.4 * big * big);
 }
 `;
 // every material ends with this: in the mirror pass, only a dark shape above the water line

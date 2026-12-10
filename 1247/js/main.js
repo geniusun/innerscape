@@ -175,12 +175,13 @@ function syncGlints() {
 }
 
 // ------------------------------------------------------------ words: only ever after something is found; the thing's own half-sentence
-const lineEl = $('line'); let lineTimer = 0;
-function say(text, dur = 5.2) {
-  if (!text) return;
-  clearTimeout(lineTimer);
-  const show = () => { lineEl.textContent = text; lineEl.classList.add('on'); lineTimer = setTimeout(() => lineEl.classList.remove('on'), dur * 1000); };
-  if (lineEl.classList.contains('on')) { lineEl.classList.remove('on'); lineTimer = setTimeout(show, 700); } else show();
+const lineEl = $('line'), lineQ = []; let lineOn = false, lineShown = -9, lineUntil = 0, lineGap = 0;
+function say(text, dur = 5.2) { if (!text) return; lineQ.push([text, dur]); if (lineQ.length > 3) lineQ.splice(0, lineQ.length - 3); }
+// one line at a time; a line that has just come up is given three seconds before the next may replace it
+function lineStep() {
+  const now = performance.now() / 1000;
+  if (lineOn) { if (now >= lineUntil || (lineQ.length && now - lineShown >= 3)) { lineEl.classList.remove('on'); lineOn = false; lineGap = now + 0.9; } }
+  else if (lineQ.length && now >= lineGap) { const l = lineQ.shift(); lineEl.textContent = l[0]; lineEl.classList.add('on'); lineOn = true; lineShown = now; lineUntil = now + l[1]; }
 }
 function moonTarget() { const n = foundN(); return n <= 0 ? -9 : n === 1 ? 11 : n === 2 ? 15.5 : 20; }
 const moonReady = () => foundN() >= 3 && S.moonEl > 19.2;
@@ -209,7 +210,7 @@ function applyLook() {
   if (u) {
     G.uL1.value.set(0.1, 0.99, -0.1).normalize(); G.uL1c.value.set(0.16, 0.36, 0.38); G.uL2c.value.set(0, 0, 0);
     G.uAmbT.value.set(0.02, 0.06, 0.08); G.uAmbB.value.set(0.003, 0.012, 0.018); G.uFogC.value.set(0.008, 0.03, 0.045); G.uFogD.value = 0.008;
-    sun.intensity = 1.5; sun.color.setRGB(0.55, 0.95, 1.0); sunB.intensity = 0; glow.intensity = 0; hemi.intensity = 0.5; hemi.color.setRGB(0.2, 0.6, 0.7); hemi.groundColor.setRGB(0.01, 0.03, 0.04);
+    sun.intensity = 0.7; sun.color.setRGB(0.35, 0.8, 1.0); sunB.intensity = 0; glow.intensity = 0; hemi.intensity = 0.3; hemi.color.setRGB(0.2, 0.6, 0.7); hemi.groundColor.setRGB(0.01, 0.03, 0.04);
     scene.environmentIntensity = 0.1; renderer.toneMappingExposure = 1.15;
   } else {
     if (f < 0.5) G.uL1.value.copy(G.uSunTop.value); else G.uL1.value.copy(moonLightDir);
@@ -265,7 +266,7 @@ canvas.addEventListener('pointermove', e => {
   const p = ptr.get(e.pointerId); if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
   if (p.mode === 'joy') joyMove(e);
-  else if (e.pointerType === 'touch' || (TOUCH && e.pointerType !== 'mouse')) { const k = portrait() ? 0.0040 : 0.0040; look.yaw -= dx * k; look.pitch -= dy * k * 0.8; look.t = S.t; }
+  else if (e.pointerType === 'touch' || (TOUCH && e.pointerType !== 'mouse')) { const k = 0.0038; look.yaw -= dx * k; look.pitch -= dy * k * 0.8; look.t = S.t; }
   else { const k = 0.0034 * (camera.fov / 58); player.yaw -= dx * k; player.pitch = clamp(player.pitch - dy * k, -1.4, 1.45); look.t = S.t; }
 });
 function endPtr(e) {
@@ -437,7 +438,7 @@ function waterBell(g) { AU.bellFar(); water.ring(g.x, g.z, 0.1, 1.6); discover('
 function underBellLines() {
   if (S.underSaid) { AU.click(); return; }
   S.underSaid = 1;
-  ['你不响的时候，水也没停过。', '上面的人看见的是晌午。这一面只有你下得来。', '上面那根藤，根在这一面。'].forEach((s, i) => S.pending.push({ t: S.t + i * 6.4, f: () => say(s, 5.4) }));
+  for (const s of ['你不响的时候，水也没停过。', '上面的人看见的是晌午。这一面只有你下得来。', '上面那根藤，根在这一面。']) say(s, 5.4);
 }
 // down the well and back (owner only): the picture goes under water for a moment, never a hard cut
 function travel(down) {
@@ -530,13 +531,13 @@ function placeCamera(dt) {
 
 // ------------------------------------------------------------ the world's side of it, every frame
 const NUDGE_AFTER = OWNER ? 45 : 20, NUDGE_AMP = OWNER ? 0.085 : 0.15;
-const SPOTS = [['bell', BELL.x, BELL.z], ['vine', BELL.x, BELL.z], ['well', WELL.x, WELL.z], ['star', STAR.x, STAR.z], ['bench', BENCH.x, BENCH.z], ['wbell', BELL.x + 1, BELL.z + 9]];
+const SPOTS = [['bell', BELL.x, BELL.z], ['well', WELL.x, WELL.z], ['bench', BENCH.x, BENCH.z], ['star', STAR.x, STAR.z], ['vine', BELL.x, BELL.z], ['wbell', BELL.x + 1, BELL.z + 9]];   // the plain ones first, two by two
 const SPOTS2 = [['inbell', BELL.x, BELL.z], ['carve', 0, 2.2], ['well2', WELL.x, WELL.z]];
 function nudgeTarget() {
   if (S.under || S.flipDir) return null;
   let best = null, bd = 1e9;
   const see = (x, z) => { const d = Math.hypot(x - player.x, z - player.z); if (d < bd && d > 1.5) { bd = d; best = [x, z]; } };
-  if (S.flip < 0.5) { if (moonReady()) return [BELL.x, BELL.z]; for (const s of SPOTS) if (!ST.found[s[0]]) see(s[1], s[2]); }
+  if (S.flip < 0.5) { if (moonReady()) return [BELL.x, BELL.z]; for (let tier = 0; tier < 3 && !best; tier++) for (let i = tier * 2; i < tier * 2 + 2; i++) if (!ST.found[SPOTS[i][0]]) see(SPOTS[i][1], SPOTS[i][2]); }
   else { for (const s of SPOTS2) if (!ST.found[s[0]]) see(s[1], s[2]); if (S.bundle) see(S.bundle.x, S.bundle.z); if (OWNER && ST.found.well2 && !ST.found.down) see(WELL.x, WELL.z); if (!best) for (const s of SPOTS) if (!ST.found[s[0]]) see(s[1], s[2]); }
   return best;
 }
@@ -606,6 +607,7 @@ function worldStep(dt) {
   }
   AU.set('wind', S.under ? 0.25 : 0.6 + 0.4 * ss(12, 2, Math.abs(rimU(player.x, player.z) - 2)));
   parts.update(dt, S.t);
+  lineStep();
   AU.update();
 }
 
@@ -697,7 +699,7 @@ function runShot() {
   let cam = null;
   const shots = {
     spawn: () => { player.pitch = PITCH0(); },
-    water: () => { cam = [1.5, 1.42, 31, 0.6, -3.4, 22]; for (let i = 0; i < 5; i++) water.ring(1.5 - i * 0.25, 31.5 + i * 0.9, 0.085, 1.5), S.t += 0.42; G.uTime.value = S.t; S.stir = 0.7; },
+    water: () => { cam = [1.5, 1.42, 31, 0.6, -3.4, 22]; for (let i = 0; i < 6; i++) water.ring(0.4 + i * 0.2, 22.5 + i * 0.95, 0.085, 1.5), S.t += 0.42; G.uTime.value = S.t; water.U.uFeet.value.set(1.4, 27.2, 1); S.stir = 1; S.shotFeet = [1.4, 27.2]; },
     still: () => { cam = [1.5, 1.42, 31, 0.6, -3.4, 22]; S.stillT = 9; },
     tree: () => { cam = [9.5, 1.5, 17, 1.2, 3.6, 1.5]; },
     bell: () => { cam = [5.6, 2.1, 8.3, BELL.x, BELL.y + 0.75, BELL.z]; },
@@ -712,6 +714,8 @@ function runShot() {
     back: () => { cam = [6, 1.42, -30, 0, 5.5, 0]; },
     high: () => { cam = [8, 30, 70, 0, 0, 0]; },
     carve: () => { S.flip = 1; cam = [0.3, 2.2, 3.4, 0, 1.75, 0]; },
+    inbell: () => { S.flip = 1; cam = [BELL.x + 0.05, groundH(BELL.x, BELL.z) + 1.58, BELL.z + 0.1, BELL.x, 9, BELL.z - 0.02]; },
+    ubell: () => { setUnder(true); cam = [BELL.x + 1.5, 2.1, BELL.z + 1.9, BELL.x, 1.1, BELL.z]; },
   };
   (shots[SHOT] || shots.spawn)();
   const cv = QUERY.get('view'); if (cv) cam = cv.split(',').map(Number);
@@ -719,7 +723,7 @@ function runShot() {
   let n = 0;
   const step = () => {
     const keepStill = S.stillT, keepStir = S.stir;
-    update(0.016); S.stillT = keepStill; if (keepStir) { S.stir = keepStir; water.U.uFeet.value.z = keepStir; } if (keepStill) water.U.uCalm.value = 0.06;
+    update(0.016); S.stillT = keepStill; if (keepStir) { S.stir = keepStir; water.U.uFeet.value.set(S.shotFeet[0], S.shotFeet[1], keepStir); } if (keepStill) water.U.uCalm.value = 0.06;
     if (cam) lookAt(...cam); else placeCamera(1);
     renderer.shadowMap.needsUpdate = true;
     render();
@@ -731,7 +735,7 @@ function runShot() {
   requestAnimationFrame(step);
 }
 
-window.__w = { S, ST, G, player, joy, look, TARGETS, Q, TIERS, setTier, water, bell, well, OWNER, SEEDS, strike, tap, nudgeTarget, discover, travel, renderer, camera, info: renderer.info, moonReady, startFlip };
+window.__w = { world, S, ST, G, player, joy, look, TARGETS, Q, TIERS, setTier, water, bell, well, OWNER, SEEDS, strike, tap, nudgeTarget, discover, travel, renderer, camera, info: renderer.info, moonReady, startFlip };
 if (LOW && !SHOT) setTier(QUERY.has('tier') ? +QUERY.get('tier') : 0);
 if (SHOT) { canvas.classList.add('on'); runShot(); }
 else {

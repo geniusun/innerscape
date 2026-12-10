@@ -176,7 +176,7 @@ export function buildGround(scene) {
   // make sure every face looks up (strips are wound by construction, but be safe for the mound/strips mix)
   const mat = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0, side: THREE.DoubleSide }), {
     albedo: `if (distance(vWorld.xz, vec2(${WELL.x.toFixed(2)}, ${WELL.z.toFixed(2)})) < .52) discard;
-      diffuseColor.rgb *= (.55 + .7 * texture2D(uNoiseT, vWorld.xz * .23).g) * (.75 + .5 * texture2D(uNoiseT, vWorld.xz * 1.7).b) * mix(.5, 1., smoothstep(.0, .1, vWorld.y));`, key: 'ground', bump: 0.05, bumpScale: 0.8,
+      diffuseColor.rgb *= (.55 + .7 * texture2D(uNoiseT, vWorld.xz * .23).g) * (.75 + .5 * texture2D(uNoiseT, vWorld.xz * 1.7).b) * mix(.5, 1., smoothstep(.0, .1, vWorld.y));`, key: 'ground',
   });
   const m = mirrored(new THREE.Mesh(g, mat)); m.receiveShadow = true;
   scene.add(m);

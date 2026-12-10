@@ -48,10 +48,10 @@ function bellParts(bronze, inner, opts = {}) {
 export function buildBell(scene, branchY) {
   const bronze = patch(new THREE.MeshStandardMaterial({ color: 0x6e4c28, metalness: 0.9, roughness: 0.46 }), {
     albedo: `float pt = texture2D(uNoiseT, vec2(atan(vWorld.x - ${BELL.x.toFixed(2)}, vWorld.z - ${BELL.z.toFixed(2)}) * .32, vWorld.y * .45)).r + texture2D(uNoiseT, vWorld.xy * 1.7 + vWorld.z * 1.3).g * .35;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.13, .30, .25), smoothstep(.70, 1.0, pt) * .55); diffuseColor.rgb *= .7 + .6 * texture2D(uNoiseT, vWorld.xy * 5. + vWorld.z * 4.).b;`, silk: 9, key: 'bronze', bump: 0.012, bumpScale: 9,
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.13, .30, .25), smoothstep(.70, 1.0, pt) * .55); diffuseColor.rgb *= .7 + .6 * texture2D(uNoiseT, vWorld.xy * 5. + vWorld.z * 4.).b;`, silk: 9, key: 'bronze',
   });
   const insideText = textTex(1024, 256, (x, w, h) => { x.fillStyle = '#0b0906'; x.fillRect(0, 0, w, h); const r = rng(4); for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(${40 + r() * 40},${24 + r() * 22},${10 + r() * 12},${0.08 + r() * 0.16})`; x.beginPath(); x.ellipse(r() * w, r() * h, 20 + r() * 70, 8 + r() * 40, 0, 0, 6.283); x.fill(); } ringText('午后  十二点四十七分  出炉', 44, '#8a6a40')(x, w, h * 0.7); });
-  insideText.wrapS = THREE.RepeatWrapping; insideText.repeat.x = 2;
+  insideText.wrapS = THREE.RepeatWrapping; insideText.repeat.x = -2;
   const inner = patch(new THREE.MeshStandardMaterial({ map: insideText, metalness: 0.3, roughness: 0.85, side: THREE.BackSide }), { key: 'bellin' });
   const dateTex = textTex(1024, 96, ringText('一九九五年二月初十 午后 铸', 58, '#d6dcc0'));
   const carveTex = textTex(1024, 96, () => {});
@@ -209,6 +209,7 @@ export function buildUnder(scene, bell) {
   // the bell, mouth up: you can look into it
   const lines = textTex(1024, 256, (x, w, h) => { x.fillStyle = '#0d0b08'; x.fillRect(0, 0, w, h); x.font = `34px ${SERIF}`; x.textBaseline = 'middle'; x.textAlign = 'center'; x.fillStyle = '#b99a62';
     ['你不响的时候，水也没停过。', '上面的人看见的是晌午。这一面只有你下得来。', '上面那根藤，根在这一面。'].forEach((s, i) => x.fillText(s, w / 2, 52 + i * 62)); });
+  lines.wrapS = THREE.RepeatWrapping; lines.repeat.x = -1;
   const inner = patch(new THREE.MeshStandardMaterial({ map: lines, metalness: 0.2, roughness: 0.8, side: THREE.BackSide, emissive: 0x6a5a38, emissiveMap: lines, emissiveIntensity: 0.9 }), { key: 'bellin2' });
   const b = new THREE.Group();
   const proto = bell.parts(); proto.children[1].material = inner;

@@ -17,7 +17,7 @@ function leafTexture() {
     const r = rng(5);
     const leaf = (cx, cy, a, L, col, rib) => {
       x.save(); x.translate(cx, cy); x.rotate(a);
-      x.beginPath(); x.moveTo(0, 0); x.bezierCurveTo(L * 0.28, -L * 0.34, L * 0.72, -L * 0.26, L, 0); x.bezierCurveTo(L * 0.72, L * 0.26, L * 0.28, L * 0.34, 0, 0);
+      x.beginPath(); x.moveTo(0, 0); x.bezierCurveTo(L * 0.25, -L * 0.48, L * 0.75, -L * 0.36, L, 0); x.bezierCurveTo(L * 0.75, L * 0.36, L * 0.25, L * 0.48, 0, 0);
       x.fillStyle = col; x.fill();
       x.strokeStyle = rib; x.lineWidth = 0.8; x.beginPath(); x.moveTo(1, 0); x.lineTo(L * 0.94, 0); x.stroke();
       x.restore();
@@ -27,11 +27,11 @@ function leafTexture() {
     x.strokeStyle = '#3b2f20'; x.lineWidth = 2.2; x.lineCap = 'round';
     const tw = [];
     for (let i = 0; i < 13; i++) { const a = r() * 6.283, l = 90 + r() * 135; const p = [256 + Math.cos(a) * l, 256 + Math.sin(a) * l, a]; tw.push(p); x.beginPath(); x.moveTo(256 + Math.cos(a) * 16, 256 + Math.sin(a) * 16); x.quadraticCurveTo(256 + Math.cos(a + 0.3) * l * 0.5, 256 + Math.sin(a + 0.3) * l * 0.5, p[0], p[1]); x.stroke(); }
-    for (let i = 0; i < 760; i++) {
+    for (let i = 0; i < 1000; i++) {
       const t = tw[i % tw.length], k = 0.12 + r() * 0.95, px = 256 + (t[0] - 256) * k + (r() - 0.5) * 60, py = 256 + (t[1] - 256) * k + (r() - 0.5) * 60;
       if (Math.hypot(px - 256, py - 256) > 232) continue;
-      const ci = Math.min(cols.length - 1, Math.floor(Math.pow(r(), 1.25) * cols.length * (0.45 + 0.55 * i / 760)));
-      leaf(px, py, t[2] + (r() - 0.5) * 2.6, 17 + r() * 12, r() < 0.02 ? '#8a5a2a' : cols[ci], 'rgba(170,200,110,.4)');
+      const ci = Math.min(cols.length - 1, Math.floor(Math.pow(r(), 1.25) * cols.length * (0.45 + 0.55 * i / 1000)));
+      leaf(px, py, r() * 6.283, 12 + r() * 9, r() < 0.02 ? '#8a5a2a' : cols[ci], 'rgba(170,200,110,.4)');
     }
   });
 }
@@ -54,7 +54,7 @@ function tubes(paths, sides = 7) {
       }
     }
     const W = sides + 1;
-    for (let i = 0; i < rings; i++) for (let s = 0; s < sides; s++) { const a = base + i * W + s, b = a + 1, c = a + W, d = c + 1; idx.push(a, c, b, b, c, d); }
+    for (let i = 0; i < rings; i++) for (let s = 0; s < sides; s++) { const a = base + i * W + s, b = a + 1, c = a + W, d = c + 1; idx.push(a, b, c, b, d, c); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
@@ -101,13 +101,14 @@ export function buildTree(scene) {
   // fill the dome where the branches left holes
   const cc = V(0, 8.6, 0);
   for (let i = 0; i < 30; i++) { const a = r() * 6.283, e = 0.2 + r() * 1.25; const c = V(Math.sin(a) * Math.cos(e) * 8.8, 7.6 + Math.sin(e) * 4.6, Math.cos(a) * Math.cos(e) * 8.8); puffs.push({ c, R: 2.5 + r() * 0.9 }); }
+  const carveTex = carveTexture();
   const bark = patch(new THREE.MeshStandardMaterial({ color: 0x3b2d21, roughness: 0.97, metalness: 0 }), {
     albedo: `float bk = texture2D(uNoiseT, vec2(atan(vWorld.x, vWorld.z) * 1.3 + vWorld.y * .05, vWorld.y * .22)).a; float bk2 = texture2D(uNoiseT, vWorld.xy * .9 + vWorld.z * .7).b;
       diffuseColor.rgb *= (.35 + 1.0 * bk) * (.7 + .6 * bk2); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.10, .15, .06), smoothstep(.6, .85, texture2D(uNoiseT, vWorld.xy * .13 + vWorld.z * .1).r) * .4);
       vec2 cuv = vec2(atan(vWorld.x, vWorld.z) / .62 + .5, (vWorld.y - .95) / 1.6);
-      if (cuv.x > 0. && cuv.x < 1. && cuv.y > 0. && cuv.y < 1. && vWorld.z > 0. && length(vWorld.xz) < 1.8) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82, .70, .50), texture2D(uCarve, cuv).r * smoothstep(.3, 1., uFlip) * .9);`, key: 'bark', bump: 0.22, bumpScale: 0.9, fpars: 'uniform sampler2D uCarve;', uniforms: { uCarve: { value: carveTexture() } },
+      if (cuv.x > 0. && cuv.x < 1. && cuv.y > 0. && cuv.y < 1. && vWorld.z > 0. && length(vWorld.xz) < 1.8) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82, .70, .50), texture2D(uCarve, cuv).r * smoothstep(.3, 1., uFlip) * .9);`, key: 'bark', fpars: 'uniform sampler2D uCarve;', uniforms: { uCarve: { value: carveTex } },
   });
-  const wood = mirrored(new THREE.Mesh(tubes(paths), bark)); wood.castShadow = true; wood.receiveShadow = true;
+  const wood = mirrored(new THREE.Mesh(tubes(paths), bark)); wood.castShadow = true; wood.receiveShadow = true; wood.userData.carve = carveTex;
   scene.add(wood);
 
   // leaves
