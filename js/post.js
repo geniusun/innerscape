@@ -12,8 +12,8 @@ export function makePost(renderer, camera) {
   const tri = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); tri.frustumCulled = false;
   const sc = new THREE.Scene(); sc.add(tri);
   const vs = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
-  const TAPS = LOW ? 22 : 56;
-  const dof = new THREE.ShaderMaterial({
+  const TAPS0 = LOW ? 22 : 56;
+  const mkDof = TAPS => new THREE.ShaderMaterial({
     uniforms: { t: { value: null }, tD: { value: null }, px: { value: new THREE.Vector2() }, uNear: { value: 0.1 }, uFar: { value: 3000 }, uFocus: { value: 30 }, uAp: { value: 1 }, uMax: { value: 16 } },
     vertexShader: vs, depthTest: false, depthWrite: false,
     fragmentShader: `varying vec2 vUv; uniform sampler2D t, tD; uniform vec2 px; uniform float uNear, uFar, uFocus, uAp, uMax;
@@ -36,6 +36,9 @@ export function makePost(renderer, camera) {
         gl_FragColor = vec4(acc/wsum, 1.0);
       }`,
   });
+  // the lens in a few weights: the full one, and lighter ones a warm phone can step down to (0 = no lens blur at all)
+  const dofs = { [TAPS0]: mkDof(TAPS0) };
+  let dof = dofs[TAPS0], taps = TAPS0;
   const bright = new THREE.ShaderMaterial({
     uniforms: { t: { value: null }, px: { value: new THREE.Vector2() } }, vertexShader: vs, depthTest: false, depthWrite: false,
     fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform vec2 px;
@@ -66,7 +69,8 @@ export function makePost(renderer, camera) {
   let W = 4, H = 4;
   const pass = (mat, target) => { tri.material = mat; renderer.setRenderTarget(target); renderer.render(sc, cam); };
   return {
-    main, dof, comp,
+    main, comp,
+    setQuality(n) { taps = n; if (n > 0) dof = dofs[n] || (dofs[n] = mkDof(n)); },
     setSize(w, h) {
       W = w; H = h; main.setSize(w, h); dofRT.setSize(w, h);
       let bw = w >> 1, bh = h >> 1;
@@ -75,17 +79,21 @@ export function makePost(renderer, camera) {
     // focus: distance in world units; aperture: bigger = shallower
     render(scene, camera, focus, aperture) {
       renderer.setRenderTarget(main); renderer.render(scene, camera);
-      const u = dof.uniforms; u.t.value = main.texture; u.tD.value = main.depthTexture; u.px.value.set(1 / W, 1 / H);
-      u.uNear.value = camera.near; u.uFar.value = camera.far; u.uFocus.value = focus; u.uAp.value = aperture; u.uMax.value = H * (LOW ? 0.016 : 0.021);
-      pass(dof, dofRT);
-      bright.uniforms.t.value = dofRT.texture; bright.uniforms.px.value.set(1 / W, 1 / H); pass(bright, b[0]);
+      let src = main;
+      if (taps > 0) {
+        const u = dof.uniforms; u.t.value = main.texture; u.tD.value = main.depthTexture; u.px.value.set(1 / W, 1 / H);
+        // blur is a fraction of the frame height for the 42° lens; on the wide upright lens the same angle covers fewer pixels, so scale it (else a phone held upright is all mush)
+        u.uNear.value = camera.near; u.uFar.value = camera.far; u.uFocus.value = focus; u.uAp.value = aperture; u.uMax.value = H * (LOW ? 0.016 : 0.021) * Math.min(1, 0.3839 / Math.tan(camera.fov * 0.008727));
+        pass(dof, dofRT); src = dofRT;
+      }
+      bright.uniforms.t.value = src.texture; bright.uniforms.px.value.set(1 / W, 1 / H); pass(bright, b[0]);
       for (let i = 0; i < 3; i++) {
         const A = b[i * 2], B = b[i * 2 + 1];
         if (i > 0) { blur.uniforms.t.value = b[(i - 1) * 2].texture; blur.uniforms.d.value.set(0, 0); pass(blur, A); }
         blur.uniforms.t.value = A.texture; blur.uniforms.d.value.set(1 / A.width, 0); pass(blur, B);
         blur.uniforms.t.value = B.texture; blur.uniforms.d.value.set(0, 1 / A.height); pass(blur, A);
       }
-      comp.uniforms.t.value = dofRT.texture; comp.uniforms.b1.value = b[0].texture; comp.uniforms.b2.value = b[2].texture; comp.uniforms.b3.value = b[4].texture;
+      comp.uniforms.t.value = src.texture; comp.uniforms.b1.value = b[0].texture; comp.uniforms.b2.value = b[2].texture; comp.uniforms.b3.value = b[4].texture;
       pass(comp, null);
     },
   };

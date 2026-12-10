@@ -27,7 +27,8 @@ camera.rotation.order = 'YXZ';
 const post = makePost(renderer, camera);
 
 const PR_MAX = Math.min(window.devicePixelRatio || 1, LOW ? 1.5 : 2), PR_MIN = Math.min(PR_MAX, LOW ? 0.7 : 0.8);
-let pr = SHOT ? 1 : Math.min(PR_MAX, LOW ? 1.1 : 1.5), world = null;
+let pr = SHOT ? +QUERY.get('pr') || 1 : Math.min(PR_MAX, 1.5), world = null;
+const portrait = () => innerWidth < innerHeight;
 function resize() {
   const w = Math.max(2, Math.round(innerWidth * pr)), h = Math.max(2, Math.round(innerHeight * pr));
   renderer.setSize(w, h, false);
@@ -37,12 +38,28 @@ function resize() {
   camera.updateProjectionMatrix();
   if (world) world.dust.U.uPx.value = h;
 }
-addEventListener('resize', resize);
+// Safari fires a burst of resizes while the phone turns and reports stale sizes at first: coalesce, then look again once it has settled
+let rszRaf = 0, rszT = 0;
+function onResize() {
+  if (!rszRaf) rszRaf = requestAnimationFrame(() => { rszRaf = 0; resize(); });
+  clearTimeout(rszT); rszT = setTimeout(resize, 380);
+}
+addEventListener('resize', onResize); addEventListener('orientationchange', onResize);
 
-// ------------------------------------------------------------ world
+// ------------------------------------------------------------ world, built in steps so the cover can show how far along it is
+const loadBar = document.querySelector('#load i');
+const progress = f => {
+  if (SHOT) return null;
+  $('enter').textContent = `载入中 ${Math.round(f * 100)}%`; if (loadBar) loadBar.style.transform = `scaleX(${f})`;
+  return new Promise(r => setTimeout(r, 24));          // let the page paint (and stay scrollable/tappable) between the heavy steps
+};
+const T0 = performance.now();
+await progress(0.12);
 const comb = makeComb();
 world = buildWorld(scene, renderer);
+await progress(0.46);
 const filings = buildFilings(scene);
+await progress(0.8);
 const npcs = buildNPCs(scene);
 const [xie, pan, gui] = npcs;
 resize();
@@ -55,9 +72,11 @@ const S = {
   t: 0, gatesDone: 0, arcDone: false, arcFrac: 0, onSummit: false, alignT: 0, turned: false,
   climaxT: 0, revealShown: false, spin: 0, hinted: {}, focus: 60, aperture: 7, fingerT: 9, shadowDirty: 3, shadowC: [0, 60, 70],
 };
-const player = { x: 22, z: 104, yaw: Math.atan2(22, 104), pitch: innerWidth < innerHeight * 0.8 ? 0.18 : 0.115, bob: 0, y: EYE, stepAcc: 0, slide: 1, stuckT: 0, wade: 0 };
+const PITCH0 = () => innerWidth < innerHeight * 0.8 ? 0.09 : 0.115;      // upright: the stone's top a third of the way down, more floor to walk and comb on
+const player = { x: 22, z: 104, yaw: Math.atan2(22, 104), pitch: PITCH0(), bob: 0, y: EYE, stepAcc: 0, slide: 1, stuckT: 0, wade: 0 };
 const keys = {};
-const joy = { x: 0, y: 0, id: null };
+const joy = { x: 0, y: 0, sx: 0, sy: 0, id: null, cx: 0, cy: 0 };
+const look = { yaw: 0, pitch: 0, t: -9 };          // touch look: what the finger asked for and the eye hasn't caught up with yet
 
 // once the ring has landed it is part of the ground: the walker climbs over it
 function groundH(x, z) {
@@ -69,10 +88,14 @@ function groundH(x, z) {
 
 // a point given along the stone's own axis (the road, the gully), in world coordinates
 function roadPt(x, z) { const a = G.uRot.value, c = Math.cos(a), s = Math.sin(a); return [x * c + z * s, -x * s + z * c]; }
-function roadPtInv(x, z) { const a = -G.uRot.value, c = Math.cos(a), s = Math.sin(a); return [x * c + z * s, -x * s + z * c]; }
 
 // the three thickets stand in the filings' frame: they turn with the stone
-function gatePos(i) { return roadPt(0, GATES[i].z); }
+const _gp = [[0, 0], [0, 0], [0, 0]]; let _gpRot = NaN;
+function gatePos(i) {
+  const a = G.uRot.value;
+  if (a !== _gpRot) { _gpRot = a; const c = Math.cos(a), s = Math.sin(a); for (let k = 0; k < 3; k++) { _gp[k][0] = GATES[k].z * s; _gp[k][1] = GATES[k].z * c; } }
+  return _gp[i];
+}
 const THICKET_R = 4.7;
 
 // ------------------------------------------------------------ hud helpers
@@ -114,36 +137,62 @@ const tmp2 = new THREE.Vector3();
 function sphereHit(c, r) { tmp.subVectors(c, ray.o); const b = tmp.dot(ray.d); if (b < 0) return -1; const d2 = tmp.lengthSq() - b * b; return d2 < r * r ? b : -1; }
 const inArc = (x, z, pad = 0) => Math.abs(Math.hypot(x, z) - ARC_R) < ARC_W + 3.5 + pad && Math.abs(Math.atan2(x, z)) < ARC_HALF + 0.14 + pad * 0.03;
 
+// On a phone the thumb that turns the head rests low on the glass, right where the near floor is: there only a thicket or the buried arc takes a comb, everything else turns the head.
 function combable(g) {
-  if (g.t < 9 || g.thicket) return true;
+  if (g.thicket || (!TOUCH && g.t < 9)) return true;
   for (let i = 0; i < 3; i++) { const c = gatePos(i); if (Math.hypot(g.x - c[0], g.z - c[1]) < GATES[i].r + 3 && g.t < 30) return true; }
   return inArc(g.x, g.z, 2) && !S.arcDone && g.t < 24;
 }
 const ptr = new Map();
+let combing = 0;                                   // fingers combing right now
 const joyEl = $('joy'), joyK = joyEl.firstElementChild;
+const JOY_R = 48, JOY_DEAD = 0.14;
+// the left thumb's corner. The stick comes to the thumb, wherever in that corner it lands.
+const inJoyZone = (x, y) => portrait() ? x < innerWidth * 0.46 && y > innerHeight * 0.56 : x < innerWidth * 0.4 && y > innerHeight * 0.3;
+function joyDown(e) {
+  joyEl.style.transform = '';
+  const r = joyEl.getBoundingClientRect(), hx = r.left + r.width / 2, hy = r.top + r.height / 2, half = r.width / 2;
+  // a touch on the resting stick grabs it where it is; a touch beside it calls it over
+  const on = Math.hypot(e.clientX - hx, e.clientY - hy) < half * 0.55;
+  joy.cx = on ? hx : clamp(e.clientX, half + 6, innerWidth - half - 6); joy.cy = on ? hy : clamp(e.clientY, half + 6, innerHeight - half - 6);
+  joyEl.style.transform = `translate(${(joy.cx - hx).toFixed(1)}px,${(joy.cy - hy).toFixed(1)}px)`; joyEl.classList.add('act');
+  joyMove(e);
+}
+function joyMove(e) {
+  let dx = e.clientX - joy.cx, dy = e.clientY - joy.cy; const m = Math.hypot(dx, dy);
+  if (m > JOY_R) { dx *= JOY_R / m; dy *= JOY_R / m; }
+  const n = Math.min(1, m / JOY_R), out = n < JOY_DEAD ? 0 : Math.pow((n - JOY_DEAD) / (1 - JOY_DEAD), 1.25);   // dead centre, then a soft start: small pushes are slow steps
+  joy.x = m > 0 ? dx / Math.min(m, JOY_R) * out : 0; joy.y = m > 0 ? dy / Math.min(m, JOY_R) * out : 0;
+  joyK.style.transform = `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px)`;
+}
 canvas.addEventListener('pointerdown', e => {
+  AU.resume();
   if (S.mode !== 'play' && S.mode !== 'after') return;
   if (CHAT.isOpen()) { CHAT.close(); return; }
-  canvas.setPointerCapture(e.pointerId);
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* pointer already gone */ }
   const p = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), mode: 'look', last: null };
-  if (TOUCH && joy.id === null && e.clientX < innerWidth * 0.42 && e.clientY > innerHeight * 0.52) { p.mode = 'joy'; joy.id = e.pointerId; }
+  if (TOUCH && joy.id === null && inJoyZone(e.clientX, e.clientY)) { p.mode = 'joy'; joy.id = e.pointerId; joyDown(e); }
   else if (S.onSummit && S.mode === 'play' && e.clientY > innerHeight * 0.45) p.mode = 'turn';
   else if (S.mode === 'play') {
     setRay(e.clientX, e.clientY);
     const g = aimHit();
-    if (g && combable(g)) { p.mode = 'comb'; p.last = g; G.uFinger.value.set(g.x, 2.4, g.z, G.uFinger.value.w); S.fingerT = 0; }
+    if (g && combable(g)) { p.mode = 'comb'; combing++; p.last = g; G.uFinger.value.set(g.x, 2.4, g.z, G.uFinger.value.w); S.fingerT = 0; }
   }
   ptr.set(e.pointerId, p);
 });
 canvas.addEventListener('pointermove', e => {
   const p = ptr.get(e.pointerId); if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
-  if (p.mode === 'joy') {
-    const r = joyEl.getBoundingClientRect(), jx = clamp((e.clientX - (r.left + r.width / 2)) / 46, -1, 1), jy = clamp((e.clientY - (r.top + r.height / 2)) / 46, -1, 1);
-    joy.x = jx; joy.y = jy; joyK.style.transform = `translate(${jx * 34}px,${jy * 34}px)`;
-  } else if (p.mode === 'look') {
-    const k = (TOUCH ? 0.0050 : 0.0032) * (camera.fov / 58);
-    player.yaw -= dx * k; player.pitch = clamp(player.pitch - dy * k, -1.35, 1.2);
+  if (p.mode === 'joy') joyMove(e);
+  else if (p.mode === 'look') {
+    if (e.pointerType === 'touch' || (TOUCH && e.pointerType !== 'mouse')) {
+      // a thumb: a full sweep across the glass is a bit over a quarter turn held upright, a third lying down; up-down is gentler; the eye follows with a very short ease
+      const k = portrait() ? 0.0038 : 0.0034;
+      look.yaw -= dx * k; look.pitch -= dy * k * 0.8; look.t = S.t;
+    } else {
+      const k = 0.0032 * (camera.fov / 58);
+      player.yaw -= dx * k; player.pitch = clamp(player.pitch - dy * k, -1.35, 1.2);
+    }
   } else if (p.mode === 'turn') {
     turnStone(dx * (TOUCH ? 0.006 : 0.004));
   } else if (p.mode === 'comb') {
@@ -156,13 +205,43 @@ canvas.addEventListener('pointermove', e => {
 });
 function endPtr(e) {
   const p = ptr.get(e.pointerId); if (!p) return; ptr.delete(e.pointerId);
-  if (p.mode === 'joy') { joy.id = null; joy.x = joy.y = 0; joyK.style.transform = ''; return; }
+  if (p.mode === 'comb') combing = Math.max(0, combing - 1);
+  if (p.mode === 'joy') { joy.id = null; joy.x = joy.y = 0; joyK.style.transform = ''; joyEl.style.transform = ''; joyEl.classList.remove('act'); return; }
   if (Math.hypot(e.clientX - p.sx, e.clientY - p.sy) < 9 && performance.now() - p.t < 400) tap(e.clientX, e.clientY);
 }
 canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
 canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('lostpointercapture', endPtr);
+function dropPointers() { ptr.clear(); combing = 0; joy.id = null; joy.x = joy.y = joy.sx = joy.sy = 0; joyK.style.transform = ''; joyEl.style.transform = ''; joyEl.classList.remove('act'); }
+
+// ---- iOS Safari: the page must never scroll, bounce, zoom or select; the only thing that may pan is the chat log
+const np = { passive: false };
+for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, e => e.preventDefault(), np);
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 || !(e.target.closest && e.target.closest('#chat-log'))) e.preventDefault(); }, np);
+document.addEventListener('dblclick', e => e.preventDefault(), np);
+document.addEventListener('selectstart', e => { if (e.target.id !== 'chat-input') e.preventDefault(); });
+document.addEventListener('contextmenu', e => { if (TOUCH && e.target.id !== 'chat-input') e.preventDefault(); });
+addEventListener('scroll', () => { if (!document.body.classList.contains('kb') && (scrollX || scrollY)) scrollTo(0, 0); });
+// sound and touches across the app switcher / a call / a locked screen
+document.addEventListener('visibilitychange', () => { if (document.hidden) { AU.suspend(); dropPointers(); for (const k in keys) keys[k] = false; } else { AU.resume(); last = performance.now(); } });
+addEventListener('pageshow', () => AU.resume());
+document.addEventListener('touchend', () => AU.resume(), { passive: true });
+// the keyboard: iOS lays it over the page without telling the layout. Keep the chat sitting on top of it.
+const vv = window.visualViewport;
+if (vv) {
+  const onVV = () => {
+    const kb = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)), up = kb > 80 && document.activeElement === $('chat-input');
+    document.documentElement.style.setProperty('--kb', (up ? kb : 0) + 'px'); document.documentElement.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+    document.body.classList.toggle('kb', up);
+    if (up) { const l = $('chat-log'); l.scrollTop = l.scrollHeight; }
+  };
+  vv.addEventListener('resize', onVV); vv.addEventListener('scroll', onVV);
+  $('chat-input').addEventListener('focus', () => setTimeout(onVV, 60)); $('chat-input').addEventListener('blur', () => { setTimeout(onVV, 60); setTimeout(() => scrollTo(0, 0), 80); });
+}
 
 function tap(cx, cy) {
+  // on a phone the talk button sits where the right thumb rests, so it doesn't swallow touches: a drag that starts on it still turns the head, a tap on it talks
+  if (TOUCH && talkTarget && $('talk').classList.contains('on')) { const r = $('talk').getBoundingClientRect(); if (cx > r.left - 6 && cx < r.right + 6 && cy > r.top - 6 && cy < r.bottom + 6) { openChat(talkTarget); return; } }
   setRay(cx, cy);
   let best = null, bt = 1e9;
   for (const n of npcs) { if (n.visible === false) continue; const t = sphereHit(n.pos, n.r + 0.4); if (t > 0 && t < bt) { bt = t; best = n; } }
@@ -210,10 +289,11 @@ function turnStone(d) {
   G.uRot.value = clamp(G.uRot.value + d, -1.75, 0.5); S.shadowDirty = 2; S.alignT = 0;
   if (Math.abs(d) > 0.004 && Math.random() < 0.4) AU.clink(2, 0.02);
 }
-function openChat(n) { if (S.mode !== 'play' && S.mode !== 'after') return; CHAT.open(n); $('talk').classList.remove('on'); for (const k in keys) keys[k] = false; }
+function openChat(n) { if (S.mode !== 'play' && S.mode !== 'after') return; CHAT.open(n); $('talk').classList.remove('on'); for (const k in keys) keys[k] = false; dropPointers(); document.body.classList.add('chat'); }
 CHAT.init();
 CHAT.configure({
   getState: () => ({ gates: S.gatesDone, arc: S.arcDone, summit: S.onSummit, climax: S.mode === 'after' }),
+  onClose: () => document.body.classList.remove('chat'),
   onSpeak: (n, dur) => { n.speak(dur); AU.voice(n.voice); },
 });
 let talkTarget = null, chatNpc = null;
@@ -224,7 +304,7 @@ $('mute').onclick = () => { AU.setMuted(!AU.isMuted()); $('mute').textContent = 
 const CL_P1 = new THREE.Vector3(46, 58, 118), CL_P2 = new THREE.Vector3(30, 38, 122), CL_LOOK = new THREE.Vector3(0, 3, 6);
 const qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), mLook = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), pA = new THREE.Vector3();
 function startClimax() {
-  S.mode = 'climax'; S.climaxT = 0; S.turned = true; CHAT.close(); ptr.clear(); joy.x = joy.y = 0;
+  S.mode = 'climax'; S.climaxT = 0; S.turned = true; CHAT.close(); dropPointers(); look.yaw = look.pitch = 0; document.body.classList.add('cine');
   $('talk').classList.remove('on'); $('hint').classList.remove('on'); $('gates').classList.remove('on');
   S.cine = { from: camera.position.clone(), q0: camera.quaternion.clone() };
   G.uRot.value = ROT_TARGET; G.uFinger.value.w = 0; S.fingerDemo = 0; swipeEl.classList.remove('on');
@@ -282,7 +362,7 @@ function buildReveal() {
     if (!$('key-deep').classList.contains('on')) { $('key-deep').textContent = cur[2]; $('key-deep').classList.add('on'); $('key-more').textContent = '再 往 下 · 还 没 开'; $('key-more').disabled = true; }
   };
   $('back').onclick = () => {
-    $('reveal').classList.remove('on'); S.mode = 'after';
+    $('reveal').classList.remove('on'); S.mode = 'after'; S.revealOpen = false; look.yaw = look.pitch = 0; document.body.classList.remove('cine');
     [player.x, player.z] = roadPt(0.4, 112); player.y = EYE; player.yaw = Math.atan2(player.x, player.z); player.pitch = 0.08;
     gui.show(); hint('路通了，从盘沿一直到山顶。', 7);
   };
@@ -293,12 +373,23 @@ function buildReveal() {
   };
 }
 buildReveal();
-function showReveal() { S.revealShown = true; caption(''); $('reveal').classList.add('on'); }
+function showReveal() { S.revealShown = true; S.revealOpen = true; caption(''); $('reveal').classList.add('on'); }
 
 // ------------------------------------------------------------ per-frame
+const SLIDE = [0, 0.45, -0.45, 0.9, -0.9, 1.3, -1.3, 1.5708, -1.5708];
 function movePlayer(dt) {
-  let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x;
-  let mz = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - joy.y;
+  // the eye catches up with the thumb (a 35 ms ease: takes the grain out of touch samples without feeling late)
+  if (look.yaw || look.pitch) {
+    const a = 1 - Math.exp(-dt * 28), dy = Math.abs(look.yaw) < 1e-4 ? look.yaw : look.yaw * a, dp = Math.abs(look.pitch) < 1e-4 ? look.pitch : look.pitch * a;
+    player.yaw += dy; look.yaw -= dy; player.pitch = clamp(player.pitch + dp, -1.35, 1.2); look.pitch -= dp;
+  }
+  // the stick eases in and out, so a step doesn't start or stop with a jolt
+  const jk = Math.min(1, dt * 14); joy.sx += (joy.x - joy.sx) * jk; joy.sy += (joy.y - joy.sy) * jk;
+  if (Math.abs(joy.sx) < 0.002 && joy.x === 0) joy.sx = 0; if (Math.abs(joy.sy) < 0.002 && joy.y === 0) joy.sy = 0;
+  // walking with the head left staring at the floor or the ceiling: bring it back towards level, slowly
+  if (joy.id !== null && S.t - look.t > 1.2) { const lim = player.pitch > 0.6 ? 0.6 : player.pitch < -0.5 ? -0.5 : player.pitch; player.pitch += (lim - player.pitch) * Math.min(1, dt * 1.1); }
+  let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.sx;
+  let mz = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - joy.sy;
   const l = Math.hypot(mx, mz);
   if (CHAT.isOpen() && l > 0.3) CHAT.close();
   if (l > 0.05) {
@@ -327,7 +418,7 @@ function movePlayer(dt) {
     };
     // straight on if possible; otherwise slide along whatever is in the way (try turning a little, then more, keeping to the side that worked last)
     let moved = false;
-    for (const a of [0, 0.45, -0.45, 0.9, -0.9, 1.3, -1.3, 1.5708, -1.5708]) {
+    for (const a of SLIDE) {
       const an = a * player.slide, ca = Math.cos(an), sa = Math.sin(an), k = Math.max(Math.cos(a), 0.4);
       const tx = (vx * ca - vz * sa) * k, tz = (vx * sa + vz * ca) * k;
       if (ok(player.x + tx, player.z + tz)) { player.x += tx; player.z += tz; moved = true; if (a) player.slide = Math.sign(an); break; }
@@ -335,7 +426,8 @@ function movePlayer(dt) {
     if (!moved) { player.stuckT += dt; return; }
     player.stuckT = 0;
     // wading through tall filings is slower going and it rustles
-    const tall = !after && stoneH(player.x, player.z) < 0.2 ? spikeLen(...roadPtInv(player.x, player.z)) : 0;
+    let tall = 0;
+    if (!after && stoneH(player.x, player.z) < 0.2) { const ra = -G.uRot.value, rc = Math.cos(ra), rs = Math.sin(ra); tall = spikeLen(player.x * rc + player.z * rs, -player.x * rs + player.z * rc); }
     player.wade += (clamp((tall - 1.6) / 2.2, 0, 1) - player.wade) * Math.min(1, dt * 4);
     if (player.wade > 0.3 && Math.random() < dt * 2.2 * player.wade) AU.rustle();
     player.bob += dt * sp * 1.3; player.stepAcc += dt * sp;
@@ -375,7 +467,7 @@ function updateTalk() {
 const swipeEl = $('swipe'); let swipeOn = false, swipeT = 0;
 function swipeDemo(dt) {
   let show = false;
-  if (!S.hinted.gate && !CHAT.isOpen() && ![...ptr.values()].some(p => p.mode === 'comb')) {
+  if (!S.hinted.gate && !CHAT.isOpen() && !combing) {
     let bi = -1, bd = 25;
     for (let i = 0; i < 3; i++) { if (G.uGate.value[i].w >= 1) continue; const c = gatePos(i), d = Math.hypot(c[0] - player.x, c[1] - player.z); if (d < bd) { bd = d; bi = i; } }
     if (bi >= 0) {
@@ -429,9 +521,11 @@ function updateAudio(dt) {
   AU.update(dt);
 }
 
+// ---- quality that follows the machine
+// desktop: only the pixel ratio breathes (as before).
 let frames = 0, acc = 0, lastAdj = 0;
-function adaptive(dt, now) {
-  if (SHOT) return; frames++; acc += dt;
+function adaptiveDesktop(dt, now) {
+  frames++; acc += dt;
   if (frames < 40) return;
   const avg = acc / frames; frames = 0; acc = 0;
   if (now - lastAdj < 1500) return;
@@ -439,8 +533,46 @@ function adaptive(dt, now) {
   if (avg > 0.034) np = Math.max(PR_MIN, pr * 0.8); else if (avg > 0.024) np = Math.max(PR_MIN, pr * 0.92); else if (avg < 0.0145) np = Math.min(PR_MAX, pr * 1.08);
   if (Math.abs(np - pr) > 0.02) { pr = np; lastAdj = now; resize(); }
 }
+// phone: a ladder. Each rung gives up something the eye misses least: pixels first, then lens samples, then some of the far tufts, then shadow detail.
+// It watches ~1.5 s of frames at a time, steps down when they run long, and only climbs back one careful rung at a time.
+const TIERS = [
+  { pr: 1.5, taps: 22, dens: 1, sh: 1024 },
+  { pr: 1.3, taps: 22, dens: 1, sh: 1024 },
+  { pr: 1.15, taps: 14, dens: 0.88, sh: 1024 },
+  { pr: 1.0, taps: 14, dens: 0.8, sh: 768 },
+  { pr: 0.85, taps: 10, dens: 0.72, sh: 512 },
+];
+const Q = { tier: 0, ceil: 0, n: 0, sum: 0, sq: 0, skip: 0.8, good: 0, sinceUp: 99, long: 0, locked: QUERY.has('tier'), cap30: false };
+function setTier(i) {
+  i = clamp(i, 0, TIERS.length - 1); const t = TIERS[i]; Q.tier = i;
+  pr = Math.min(PR_MAX, t.pr); if (post) post.setQuality(t.taps); filings.setDensity(t.dens); world.setShadowSize(t.sh);
+  S.shadowDirty = Math.max(S.shadowDirty, 2); Q.skip = 0.5; Q.n = Q.sum = Q.sq = Q.long = 0; resize();
+}
+function adaptivePhone(dt) {
+  if (Q.locked || document.hidden) return;
+  if (dt > 0.09) {
+    // one long frame is a hitch (app switch, a shader compiling); a run of them is a machine far out of its depth: drop two rungs now, don't wait for a full window
+    if (++Q.long < 4) return;
+    Q.good = 0; if (Q.tier < TIERS.length - 1) setTier(Q.tier + 2); else Q.long = 0;
+    return;
+  }
+  Q.long = 0;
+  if (Q.skip > 0) { Q.skip -= dt; return; }                // let a change settle before judging it
+  Q.n++; Q.sum += dt; Q.sq += dt * dt;
+  if (Q.n < 90 && Q.sum < 2) return;
+  const avg = Q.sum / Q.n, sd = Math.sqrt(Math.max(0, Q.sq / Q.n - avg * avg)); Q.n = Q.sum = Q.sq = 0; Q.sinceUp++;
+  // Low Power Mode pins Safari to 30 fps whatever is drawn: dead-steady 33 ms frames. Giving up quality buys nothing there.
+  if (avg > 0.031 && avg < 0.036 && sd < 0.0022 && Q.tier >= 2) { Q.cap30 = Q.locked = true; setTier(1); return; }
+  if (avg > 0.0192) {
+    if (Q.sinceUp <= 3) Q.ceil = Q.tier + 1;              // the rung just tried didn't hold: never try it again
+    Q.good = 0; if (Q.tier < TIERS.length - 1) setTier(Q.tier + (avg > 0.028 ? 2 : 1));
+  } else if (avg < 0.0176) {
+    if (++Q.good >= 14 && Q.tier > Q.ceil) { Q.good = 0; Q.sinceUp = 0; setTier(Q.tier - 1); }
+  } else Q.good = 0;
+}
 
-let timeScale = 1;
+let timeScale = 1, frameNo = 0;
+const npcState = { chat: null, mode: '' }, COVER_PL = { x: 22, z: 104, y: EYE };
 function update(dt) {
   dt *= timeScale;
   S.t += dt; G.uTime.value = S.t;
@@ -455,13 +587,13 @@ function update(dt) {
   }
   // the finger's pull fades when it lifts
   S.fingerT += dt;
-  const fw = G.uFinger.value.w, ft = S.fingerT < 0.25 && [...ptr.values()].some(p => p.mode === 'comb') ? 1 : S.fingerDemo ? 0.8 : 0;
+  const fw = G.uFinger.value.w, ft = S.fingerT < 0.25 && combing ? 1 : S.fingerDemo ? 0.8 : 0;
   if (fw !== ft) { G.uFinger.value.w = fw + (ft - fw) * Math.min(1, dt * (ft ? 9 : 2.2)); if (Math.abs(G.uFinger.value.w - ft) < 0.004) G.uFinger.value.w = ft; S.shadowDirty = 2; }
   comb.update(dt);
   stations(dt);
   if (S.mode === 'after') { S.spin += dt * 0.085; G.uSpin.value = S.spin; S.shadowDirty = Math.max(S.shadowDirty, 1); }
-  const st = { chat: chatNpc, mode: S.mode };
-  const pl = S.mode === 'cover' ? { x: 22, z: 104, y: EYE } : player;
+  const st = npcState; st.chat = chatNpc; st.mode = S.mode;
+  const pl = S.mode === 'cover' ? COVER_PL : player;
   chatNpc = CHAT.isOpen() ? chatNpc || talkTarget : null;
   for (const n of npcs) n.update(dt, S.t, pl, st);
   if (S.mode !== 'cover') updateTalk();
@@ -470,7 +602,8 @@ function update(dt) {
     const cx = camera.position.x + fwd.x * 22, cz = camera.position.z + fwd.z * 22, half = S.mode === 'after' ? 110 : camera.position.y > 12 ? 120 : 64;
     if (Math.hypot(cx - S.shadowC[0], cz - S.shadowC[1]) > 14 || half !== S.shadowC[2]) { S.shadowC = S.mode === 'after' ? [0, 0, half] : [cx, cz, half]; S.shadowDirty = 2; }
   }
-  if (S.shadowDirty > 0) { S.shadowDirty--; world.aimShadow(S.shadowC[0], S.shadowC[1], S.shadowC[2]); renderer.shadowMap.needsUpdate = true; }
+  // (a phone redraws the shadow map on every other frame at most: it is the whole forest drawn a second time)
+  if (S.shadowDirty > 0 && (!LOW || SHOT || (++frameNo & 1))) { S.shadowDirty--; world.aimShadow(S.shadowC[0], S.shadowC[1], S.shadowC[2]); renderer.shadowMap.needsUpdate = true; }
   G.uWalker.value.set(player.x, player.z, S.mode === 'play' ? 1 : 0);
   world.dust.U.uC.value.copy(camera.position); world.dust.U.uFocus.value = S.focus;
   updateAudio(dt);
@@ -484,16 +617,23 @@ function render() {
 
 let last = performance.now();
 const SPEED = +QUERY.get('speed') || 1;
+const CAP60 = TOUCH && !NORENDER;                       // a 120 Hz phone screen gains nothing here from 120 fps but heat
 function loop(now) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  update(dt * SPEED); render(); adaptive(dt, now);
   requestAnimationFrame(loop);
+  const raw = now - last;
+  if (CAP60 && raw < 13.5) return;
+  // behind the closing words nothing moves fast: half rate is plenty, and the phone cools
+  if (CAP60 && S.revealOpen && raw < 30) return;
+  const dt = Math.min(0.1, raw / 1000); last = now;
+  update(dt * SPEED); render();
+  if (!LOW) adaptiveDesktop(dt, now); else if (!S.revealOpen) adaptivePhone(raw / 1000);
 }
 
 // ------------------------------------------------------------ enter
 function enter() {
   if (S.mode !== 'cover') return;
   S.mode = 'play'; AU.start();
+  player.pitch = PITCH0();
   $('cover').classList.add('off'); $('hud').classList.add('on');
   setTimeout(() => hint(TOUCH ? '左下摇杆走路，拖画面转头。' : 'W A S D 走路，拖画面转头。', 6), 500);
 }
@@ -542,9 +682,9 @@ function runShot() {
     gui: () => { afterState(); gui.px = 1.2; gui.pz = 86; gui.th = Math.PI / 2; gui.phase = 0.38; gui.pause = 0; const [x, z] = roadPt(-6.5, 100), [tx, tz] = roadPt(1.6, 86); look(x, 1.7, z, tx, 4.6, tz, 16, 4.8); },
     chat: () => { xie.pos.set(12.4, 0.6, 105.6); look(11.2, 1.5, 110.6, 12.6, 0.8, 105.4, 5.4, 6); xie.spike = 1; CHAT.open(xie, true); xie.talkT = 9; },
     pan: () => { look(14, 1.7, 112, pan.pos.x, pan.pos.y + 0.6, pan.pos.z, 26, 4.8); CHAT.open(pan, true); },
-    mobile: () => { const v = VIEWS.hero; look(...v.p, 0, 21, 0, v.f, v.a); $('hint').style.transition = 'none'; hint('左下摇杆走路，拖画面转头。', 99); },
-    cover: () => { $('cover').style.display = ''; $('hud').classList.remove('on'); $('enter').disabled = false; $('enter').textContent = '进入'; const v = VIEWS.hero; look(...v.p, ...v.l, v.f, v.a); },
-    reveal: () => { afterState(); look(20, 24, 124, 0, 3, 6, 108, 16); $('reveal').style.transition = 'none'; $('reveal').classList.add('on'); document.querySelectorAll('#keys button')[3].click(); $('key-more').click(); },
+    mobile: () => { const v = VIEWS.hero; look(...v.p, 0, v.p[1] + Math.hypot(v.p[0], v.p[2]) * Math.tan(PITCH0()), 0, v.f, v.a); $('hint').style.transition = 'none'; hint('左下摇杆走路，拖画面转头。', 99); },
+    cover: () => { $('cover').style.display = ''; $('load').classList.add('done'); $('hud').classList.remove('on'); $('enter').disabled = false; $('enter').textContent = '进入'; const v = VIEWS.hero; look(...v.p, ...v.l, v.f, v.a); },
+    reveal: () => { afterState(); document.body.classList.add('cine'); look(20, 24, 124, 0, 3, 6, 108, 16); $('reveal').style.transition = 'none'; $('reveal').classList.add('on'); document.querySelectorAll('#keys button')[3].click(); $('key-more').click(); },
   };
   S.t = 41.3; G.uTime.value = S.t;
   const cv = QUERY.get('view');
@@ -574,11 +714,25 @@ function runShot() {
 }
 
 resize();
-if (SHOT) runShot();
+if (LOW && !SHOT) setTier(QUERY.has('tier') ? +QUERY.get('tier') : 0);
+else if (SHOT && QUERY.has('tier')) { const t = TIERS[clamp(+QUERY.get('tier'), 0, TIERS.length - 1)]; if (post) post.setQuality(t.taps); filings.setDensity(t.dens); world.setShadowSize(t.sh); }
+if (SHOT) { canvas.classList.add('on'); runShot(); }
 else {
   if (CAM && setView(CAM)) { $('cover').style.display = 'none'; }
+  // compile every shader before the first frame, off the main thread where the browser can (the ring too: it only shows at the climax, and would hitch there)
+  await progress(0.9);
+  if (!NORENDER) {
+    world.ring.visible = true;
+    try { await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 4000))]); } catch (e) { /* falls back to compiling on first draw */ }
+    world.ring.visible = false;
+  }
+  await progress(1);
+  last = performance.now();
   requestAnimationFrame(loop);
-  setTimeout(() => { $('enter').disabled = false; $('enter').textContent = '进入'; }, 400);
+  requestAnimationFrame(() => {
+    canvas.classList.add('on'); $('enter').disabled = false; $('enter').textContent = '进入'; $('load').classList.add('done');
+    console.log('ready in', Math.round(performance.now() - T0), 'ms');
+  });
 }
-window.__innerscape = { S, G, player, world, comb, npcs, startClimax, combAt, turnStone, setView };
+window.__innerscape = { S, G, player, world, comb, npcs, startClimax, combAt, turnStone, setView, Q, TIERS, setTier, joy, look, renderer };
 window.__openChat = openChat;

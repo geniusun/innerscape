@@ -9,9 +9,13 @@ function filt(type, f, q = 0.7) { const b = ctx.createBiquadFilter(); b.type = t
 function gain(v) { const g = ctx.createGain(); g.gain.value = v; return g; }
 
 export function start() {
-  if (ctx) { ctx.resume(); return; }
+  if (ctx) { resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-  ctx = new AC(); master = gain(muted ? 0 : 0.9);
+  // iOS: play as "ambient" — obeys the ring/silent switch and doesn't cut off the owner's own music
+  try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) { /* older Safari */ }
+  try { ctx = new AC({ latencyHint: 'interactive' }); } catch (e) { ctx = new AC(); }
+  master = gain(0); master.gain.setTargetAtTime(muted ? 0 : 0.9, ctx.currentTime + 0.05, 0.3);   // fade in: no click when the context wakes
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
   chain(master, comp, ctx.destination);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
@@ -34,6 +38,9 @@ export function start() {
   // the record after the ring: even, with dust in the groove
   N.rec = gain(0); chain(noise(), filt('bandpass', 2600, 0.4), N.rec, master);
 }
+// iOS suspends or "interrupts" the context (a call, the app switcher, a locked screen); any later touch brings it back
+export function resume() { if (ctx && ctx.state !== 'running' && !document.hidden) { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } }
+export function suspend() { if (ctx && ctx.state === 'running') { const p = ctx.suspend(); if (p && p.catch) p.catch(() => {}); } }
 export function setMuted(m) { muted = m; if (ctx) master.gain.setTargetAtTime(m ? 0 : 0.9, ctx.currentTime, 0.2); }
 export const isMuted = () => muted;
 export function set(k, v) { T[k] = v; }

@@ -1,8 +1,8 @@
 // can a stranger walk? node tools/walk-test.cjs   (phone: real touch events on the joystick; desktop: real keys)
-const {chromium}=require('/tmp/pw/node_modules/playwright');
+const {chromium,devices}=require('/tmp/pw/node_modules/playwright');
 (async()=>{const b=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
 let errs=[],fail=0;const port=process.env.PORT||8766;
-const open=async(touch,speed)=>{const c=await b.newContext(touch?{viewport:{width:390,height:844},hasTouch:true,isMobile:true}:{viewport:{width:1280,height:720}});const p=await c.newPage();
+const open=async(touch,speed)=>{const c=await b.newContext(touch?{...devices['iPhone 15 Pro'],viewport:{width:390,height:844},deviceScaleFactor:2}:{viewport:{width:1280,height:720}});const p=await c.newPage();
  p.on('console',m=>{if(m.type()==='error')errs.push(m.text().slice(0,200));});p.on('pageerror',e=>errs.push('PAGEERR '+e.message.slice(0,300)));
  await p.goto(`http://127.0.0.1:${port}/index.html?norender&speed=${speed}`);
  await p.waitForFunction('window.__innerscape && !document.getElementById("enter").disabled',null,{timeout:120000});
@@ -20,7 +20,7 @@ const D=(a,c)=>Math.hypot(c[0]-a[0],c[1]-a[1]);
  for(let k=0;k<8;k++){await reset(p);const a=await pos(p);await push(k*Math.PI/4,3000);const c=await pos(p);const d=D(a,c);if(d>2)good++;console.log(' joystick dir',k*45,'deg  moved',d.toFixed(1));}
  console.log('phone: directions with >2 moved in 3s:',good,'/ 8');if(good<7)fail++;
  // look by dragging the right side, low on the screen (used to comb instead of turning)
- await reset(p);const y0=await p.evaluate(()=>__innerscape.player.yaw);await touch('touchStart',300,560);for(let i=1;i<=8;i++)await touch('touchMove',300-i*12,560);await touch('touchEnd');
+ await reset(p);const y0=await p.evaluate(()=>__innerscape.player.yaw);await touch('touchStart',300,560);for(let i=1;i<=8;i++)await touch('touchMove',300-i*12,560);await touch('touchEnd');await p.waitForTimeout(300);
  const y1=await p.evaluate(()=>__innerscape.player.yaw);console.log('phone: drag turns head by',(y1-y0).toFixed(2),'rad');if(Math.abs(y1-y0)<0.2)fail++;
  // the swipe ring appears at the first thicket, and a real finger drag there combs it
  await p.evaluate(()=>{const P=__innerscape.player;P.x=3;P.z=100;P.yaw=Math.atan2(3,16);P.pitch=0;});await p.waitForTimeout(1200);

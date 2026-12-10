@@ -291,16 +291,18 @@ export function buildFilings(scene) {
   const big = [], small = [];
   for (let i = 0; i < n; i++) { const o = i * 8, dst = inst[o + 4] >= 2.1 && inst[o + 6] < 0.5 ? big : small; for (let k = 0; k < 8; k++) dst.push(inst[o + k]); }
   const { m, dm } = spikeMaterial();
-  const group = new THREE.Group(); let tris = 0;
+  const group = new THREE.Group(), geos = []; let tris = 0;
   for (const [arr, isSmall] of [[big, false], [small, true]]) {
     const geo = new THREE.InstancedBufferGeometry().copy(makeTuft(isSmall));
     const ib = new THREE.InstancedInterleavedBuffer(new Float32Array(arr), 8);
     geo.setAttribute('aBase', new THREE.InterleavedBufferAttribute(ib, 4, 0)); geo.setAttribute('aDim', new THREE.InterleavedBufferAttribute(ib, 4, 4));
-    geo.instanceCount = arr.length / 8; tris += geo.instanceCount * geo.index.count / 3;
+    geo.instanceCount = arr.length / 8; tris += geo.instanceCount * geo.index.count / 3; geos.push([geo, arr.length / 8]);
     const mesh = new THREE.Mesh(geo, m); mesh.customDepthMaterial = dm; mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
     group.add(mesh);
   }
   scene.add(group);
   console.log('tufts', big.length / 8, small.length / 8, 'tris', Math.round(tris));
-  return { mesh: group, count: n, tris };
+  // the tufts were scattered in random order, so drawing only the first part of the list thins the forest evenly (phones that run hot)
+  const setDensity = f => { for (const [g, full] of geos) g.instanceCount = Math.max(1, Math.round(full * f)); };
+  return { mesh: group, count: n, tris, setDensity };
 }

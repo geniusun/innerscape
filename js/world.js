@@ -445,6 +445,7 @@ export function buildWorld(scene, renderer) {
     lamp.target.position.set(cx, 0, cz); lamp.position.set(cx, 0, cz).addScaledVector(LAMP, 350); lamp.target.updateMatrixWorld();
   }
   aimShadow(0, 60, 70);
+  const setShadowSize = n => { if (lamp.shadow.mapSize.x === n) return; lamp.shadow.mapSize.set(n, n); if (lamp.shadow.map) { lamp.shadow.map.dispose(); lamp.shadow.map = null; } };
   const d = buildDish(scene), stone = buildStone(scene), ring = buildRing(scene), dust = buildDust(scene);
-  return { ...d, stone, ring, dust, lamp, aimShadow };
+  return { ...d, stone, ring, dust, lamp, aimShadow, setShadowSize };
 }
