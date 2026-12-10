@@ -21,8 +21,8 @@ vec3 room(vec3 d, float soft){
   float e = 0.06 + soft*0.10;
   float rect = smoothstep(0.50+e, 0.50-e, abs(w.x)) * smoothstep(0.68+e, 0.68-e, abs(w.y-0.12)) * step(0.0, wd);
   float bars = 1.0 - 0.75*smoothstep(0.045+e*0.4, 0.015, abs(w.x)) - 0.6*smoothstep(0.04+e*0.4, 0.012, abs(w.y-0.2));
-  c += vec3(0.36,0.52,0.86) * rect * max(bars, 0.15) * (2.0 + 0.9*w.y);
-  c += vec3(0.10,0.15,0.26) * pow(max(wd,0.0), 5.0) * 0.5;
+  c += vec3(0.36,0.52,0.86) * rect * max(bars, 0.15) * (3.4 + 1.2*w.y);
+  c += vec3(0.10,0.15,0.26) * (pow(max(wd,0.0), 3.0) * 1.0 + pow(wd*0.5+0.5, 2.0)*0.10);
   // the table top below the horizon: dark wood catching the lamp
   float dn = smoothstep(0.02, -0.25, d.y);
   vec3 wood = vec3(0.070,0.040,0.022) + vec3(0.42,0.22,0.08)*pow(max(dot(normalize(vec3(d.x,0.0,d.z)), normalize(vec3(LAMP.x,0.0,LAMP.z))),0.0), 3.0)*0.35;
@@ -243,13 +243,14 @@ const DISH_FRAG = /* glsl */`
     vec2 rdw = rot2(rdg, uRot + uSpin);
     vec3 Nfil = normalize(vec3(0.0,1.0,0.0) + fn * (0.62*(1.0 - lie*0.55)) * fade + vec3(dh.x, 0.0, dh.y) * (1.0-lie) + vec3(rdw.x, 0.0, rdw.y) + vec3(er.x, 0.0, er.y) * gw * 0.58 * lie);
     Nfil = normalize(mix(Ng, Nfil, 1.0 - wall));
-    float flake = step(0.84, gr2.y);
-    vec3 fcol = mix(vec3(0.048,0.043,0.040)*(0.6+0.8*gr.y), vec3(0.56,0.47,0.38), flake*fade);
+    float flake = step(0.88, gr2.y);
+    vec3 fcol = mix(vec3(0.070,0.072,0.080)*(0.5+0.9*gr.y), vec3(0.60,0.61,0.65), flake*fade);
     fn += vec3(gf.x - 0.5, 0.0, gf.y - 0.5) * 1.8;
     fcol *= mix(1.0, smoothstep(0.62, 0.30, grainD), fade*cover);
     N = normalize(mix(N, Nfil, filings));
     col = mix(col, fcol, filings);
-    rough = mix(rough, mix(mix(0.64, 0.18, flake*fade), 0.27, lie) + (1.0-fade)*0.04, filings);
+    rough = mix(rough, mix(mix(0.58, 0.18, flake*fade), 0.27, lie) + (1.0-fade)*0.04, filings);
+    metal = mix(metal, mix(0.80, 1.0, max(flake*fade, lie)), filings);
   }
   diffuseColor.rgb = col;
   roughnessFactor = clamp(rough, 0.05, 1.0);
@@ -313,43 +314,65 @@ function buildStone(scene) {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0.4 });
   mat.onBeforeCompile = sh => {
     sh.uniforms.uNoise = G.uNoise;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP; varying vec3 vON;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position; vON = normal;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP; varying vec3 vON; varying vec3 vTX; varying vec3 vTY; varying vec3 vTZ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position; vON = normal; vTX = normalMatrix[0]; vTY = normalMatrix[1]; vTZ = normalMatrix[2];');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vOP; varying vec3 vON; uniform sampler2D uNoise;
+      varying vec3 vOP; varying vec3 vON; varying vec3 vTX; varying vec3 vTY; varying vec3 vTZ; uniform sampler2D uNoise; float sDim = 1.0;
       vec4 tri(vec3 p, vec3 w, float s){ return texture2D(uNoise, p.zy*s)*w.x + texture2D(uNoise, p.xz*s)*w.y + texture2D(uNoise, p.xy*s)*w.z; }
-      float h31(vec3 p){ p = fract(p*vec3(0.1031,0.1030,0.0973)); p += dot(p, p.yzx+33.33); return fract((p.x+p.y)*p.z); }`)
+      vec3 h33(vec3 c){ return fract(sin(vec3(dot(c, vec3(127.1,311.7,74.7)), dot(c, vec3(269.5,183.3,246.1)), dot(c, vec3(113.5,271.9,124.6))))*43758.5453); }
+      // nearest of the scattered points round p: xyz = that point's own random numbers, w = how far inside its cell we are (0 on the border)
+      vec4 vor(vec3 p){
+        vec3 b = floor(p - 0.5), f = p - b, id = vec3(0.0); float d1 = 9.0, d2 = 9.0;
+        for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) for (int k = 0; k < 2; k++) {
+          vec3 o = vec3(float(i), float(j), float(k)), h = h33(b + o), r = o + 0.15 + 0.7*h - f; float d = dot(r, r);
+          if (d < d1) { d2 = d1; d1 = d; id = h; } else if (d < d2) d2 = d;
+        }
+        return vec4(id, sqrt(d2) - sqrt(d1));
+      }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       {
         vec3 P = vOP; vec3 on = normalize(vON);
         vec3 w = pow(abs(on), vec3(4.0)); w /= (w.x+w.y+w.z);
-        vec4 a = tri(P, w, 1.0/93.0), b = tri(P + 7.0, w, 1.0/41.0), c = tri(P + 3.0, w, 1.0/13.0), d = tri(P, w, 1.0/4.3);
-        // height for bump: blocks, pits, grain
-        float hgt = a.r*1.0 + b.g*0.7 + c.r*0.34 - smoothstep(0.58, 0.72, c.g)*0.16 + d.g*0.14 + d.b*0.05;
+        vec4 a = tri(P, w, 1.0/93.0), b = tri(P + 7.0, w, 1.0/41.0), c = tri(P + 3.0, w, 1.0/17.0);
+        float px = length(fwidth(P));
+        // only the broad swell of the surface is bumped; everything finer is done with whole crystal faces below
+        float hgt = a.r*1.0 + b.g*0.55;
         vec3 dpx = dFdx(vViewPosition), dpy = dFdy(vViewPosition);
         float hx = dFdx(hgt), hy = dFdy(hgt);
         vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
-        float px = length(fwidth(P));
-        normal = normalize(abs(det)*normal - sign(det)*(hx*r1 + hy*r2) * 1.15 / (1.0 + px*2.0));
-        // magnetite: iron black with a grey metal sheen, brown rust in the hollows, pale gangue here and there
-        vec3 col = mix(vec3(0.016,0.016,0.018), vec3(0.052,0.051,0.052), b.g*0.7 + c.r*0.5);
-        float rust = smoothstep(0.56, 0.78, a.g*0.6 + b.r*0.5 + (1.0-on.y)*0.08);
-        col = mix(col, vec3(0.070,0.038,0.020), rust*0.5);
-        col = mix(col, vec3(0.11,0.10,0.09), smoothstep(0.72, 0.84, c.g*0.7 + a.r*0.4)*0.4);
-        float crack = smoothstep(0.60, 0.74, c.g) * 0.5;
-        col *= 1.0 - crack;
-        // crystal faces that flash
-        float flash = smoothstep(0.71, 0.76, d.b) * (1.0 - rust) / (1.0 + px*px*30.0);
-        float rough = mix(0.74, 0.92, rust) - b.g*0.12;
-        rough = mix(rough, 0.22, flash); col = mix(col, vec3(0.38,0.37,0.37), flash*0.8);
-        // the foot is furred with fine filings
-        float foot = smoothstep(5.0, 0.4, P.y) ;
-        col = mix(col, vec3(0.045,0.042,0.040), foot*0.8); rough = mix(rough, 0.7, foot*0.6);
-        float ao = mix(0.35, 1.0, smoothstep(0.0, 4.0, P.y));
+        normal = normalize(abs(det)*normal - sign(det)*(hx*r1 + hy*r2) * 0.9);
+        // magnetite breaks along flat faces: big planes first, then smaller ones on the fresh breaks, then crystal glints
+        vec3 q = vec3(P.x + 0.41*P.y, P.y + 0.63*P.z, P.z + 0.47*P.x - 0.3*P.y);
+        vec4 k1 = vor(q*0.13), k2 = vor(q*0.55 + 5.0), k3 = vor(q*2.6 + 9.0);
+        float f1 = 1.0/(1.0 + px*px*0.13*0.13*4.0), f2 = 1.0/(1.0 + px*px*0.55*0.55*4.0), f3 = 1.0/(1.0 + px*px*2.6*2.6*5.0);
+        // most of it is fresh fracture (iron black, grey sheen); patches of older weathered skin
+        float fresh = smoothstep(0.34, 0.50, a.r*0.62 + b.g*0.50 + (k1.x - 0.5)*0.22);
+        vec3 tl = (k1.xyz - 0.5)*0.62*f1 + (k2.xyz - 0.5)*0.42*f2*mix(0.4, 1.0, fresh) + (k3.xyz - 0.5)*0.22*f3*fresh;
+        normal = normalize(normal + vTX*tl.x + vTY*tl.y + vTZ*tl.z);
+        vec3 col = mix(vec3(0.020,0.020,0.023), vec3(0.060,0.062,0.070), k1.y*0.5*f1 + k2.x*0.5*f2);
+        col = mix(col, vec3(0.030,0.029,0.028), (1.0 - fresh)*0.6);
+        // cracks run where two faces meet; rust sits only in them and in the pits of the old skin
+        float w1 = fwidth(k1.w) + 0.012, w2 = fwidth(k2.w) + 0.03;
+        float open1 = smoothstep(0.38, 0.62, b.r + (a.g - 0.5)*0.6);                 // a crack opens along some edges, not round every face
+        float seam = max((1.0 - smoothstep(0.0, 0.03 + w1, k1.w)) * f1 * open1, (1.0 - smoothstep(0.0, 0.05 + w2, k2.w)) * 0.30 * f2 * (1.0 - fresh*0.6));
+        float pit = smoothstep(0.66, 0.78, c.g) * (1.0 - fresh) * 0.6;
+        float crev = clamp(max(seam, pit), 0.0, 1.0);
+        float rusty = crev * smoothstep(0.35, 0.6, b.r + (k1.z - 0.5)*0.3);
+        col = mix(col * (1.0 - crev*0.75), vec3(0.090,0.040,0.016), rusty*0.75);
+        // the few faces that happen to mirror the lamp or the window
+        float spark = min((step(0.86, k3.y)*f3 + step(0.80, k2.y)*f2*0.5) * fresh * (1.0 - crev), 1.0);
+        float rough = mix(0.84, 0.46, fresh) - k2.z*0.14*f2 - k1.z*0.10*f1 + crev*0.3;
+        rough = mix(rough, 0.16, spark); col = mix(col, vec3(0.40,0.41,0.46), spark*0.6);
+        // the foot stands in filings
+        float foot = smoothstep(4.5, 0.3, P.y + (b.r - 0.5)*3.0);
+        col = mix(col, vec3(0.034,0.035,0.040), foot*0.85); rough = mix(rough, 0.62, foot*0.7);
+        float ao = mix(0.30, 1.0, smoothstep(0.0, 3.5, P.y)) * (1.0 - seam*0.5);
         diffuseColor.rgb = col * ao;
         roughnessFactor = clamp(rough, 0.08, 1.0);
-        metalnessFactor = mix(0.16, 0.03, rust) + flash*0.7;
-      }`);
+        metalnessFactor = mix(0.70, 0.92, fresh) * (1.0 - rusty*0.7) + spark*0.08;
+        sDim = mix(0.38, 1.0, max(fresh*0.8, spark));       // weathered skin has no glaze: it must not flare when the lamp grazes it
+      }`)
+      .replace('#include <opaque_fragment>', 'outgoingLight *= sDim;\n#include <opaque_fragment>');
   };
   const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = true; mesh.receiveShadow = true;
   scene.add(mesh);
@@ -411,10 +434,10 @@ export function buildWorld(scene, renderer) {
   scene.fog = new THREE.FogExp2(0x191009, 0.0012);
   const lamp = new THREE.DirectionalLight(0xffbe7c, 3.4);
   lamp.castShadow = true; lamp.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
-  lamp.shadow.bias = -0.0006; lamp.shadow.normalBias = 0.05; lamp.shadow.radius = 2.2;
+  lamp.shadow.bias = -0.0009; lamp.shadow.normalBias = 0.11; lamp.shadow.radius = 2.2;
   scene.add(lamp, lamp.target);
-  const win = new THREE.DirectionalLight(0x8fa9c9, 0.5); win.position.copy(WINDOW).multiplyScalar(300); scene.add(win);
-  scene.add(new THREE.HemisphereLight(0x55627a, 0x5a3d1c, 0.3));
+  const win = new THREE.DirectionalLight(0x86a8e0, 1.15); win.position.copy(WINDOW).multiplyScalar(300); scene.add(win);
+  scene.add(new THREE.HemisphereLight(0x4f6a96, 0x4a3520, 0.42));
   function aimShadow(cx, cz, half) {
     const c = lamp.shadow.camera; if (c.right !== half) { c.left = c.bottom = -half; c.right = c.top = half; c.near = 10; c.far = 700; c.updateProjectionMatrix(); }
     // snap to texels so the shadow edge doesn't swim while walking

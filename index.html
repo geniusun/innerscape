@@ -53,6 +53,8 @@ background:rgba(13,9,6,.5);-webkit-backdrop-filter:blur(8px);backdrop-filter:blu
 #gates.on{opacity:1}
 #gates i{width:18px;height:9px;border:1px solid var(--paper);border-bottom:0;border-radius:9px 9px 0 0;opacity:.7;position:relative;overflow:hidden}
 #gates i b{position:absolute;inset:0;background:var(--paper);transform-origin:bottom;transform:scaleY(0)}
+#swipe{position:absolute;left:-23px;top:-23px;width:46px;height:46px;border-radius:50%;border:1.5px solid rgba(241,233,218,.85);background:rgba(241,233,218,.14);box-shadow:0 0 18px rgba(255,214,150,.35);opacity:0;transition:opacity .5s;will-change:transform}
+#swipe.on{opacity:1}
 #joy{position:absolute;left:26px;bottom:calc(30px + env(safe-area-inset-bottom));width:112px;height:112px;border-radius:50%;border:1px solid var(--hair);background:rgba(13,9,6,.16);display:none}
 #joy b{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:rgba(241,233,218,.3);border:1px solid rgba(241,233,218,.5)}
 body.touch #joy{display:block}
@@ -117,6 +119,7 @@ opacity:0;transition:opacity 2.4s ease;visibility:hidden}
   <div id="hint"></div>
   <button id="talk"></button>
   <div id="joy"><b></b></div>
+  <div id="swipe"></div>
 </div>
 
 <section id="chat">

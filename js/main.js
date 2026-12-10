@@ -1,7 +1,7 @@
 // Innerscape · sample world 001 · 铁砂桌
 import { THREE, G, SHOT, CAM, HUD, TOUCH, LOW, QUERY, EYE, DISH_R, WALK_R, STONE, GATES, ARC_R, ARC_W, ARC_HALF, RING_R, RING_TUBE, ROT_TARGET, PATH_W, clamp, ss, stoneH, groundH as baseH } from './core.js';
 import { buildWorld, INSCRIPTION } from './world.js';
-import { buildFilings, makeComb, blocked } from './filings.js';
+import { buildFilings, makeComb, spikeLen } from './filings.js';
 import { makePost } from './post.js';
 import { buildNPCs } from './npc.js';
 import * as AU from './audio.js';
@@ -55,7 +55,7 @@ const S = {
   t: 0, gatesDone: 0, arcDone: false, arcFrac: 0, onSummit: false, alignT: 0, turned: false,
   climaxT: 0, revealShown: false, spin: 0, hinted: {}, focus: 60, aperture: 7, fingerT: 9, shadowDirty: 3, shadowC: [0, 60, 70],
 };
-const player = { x: 22, z: 104, yaw: Math.atan2(22, 104), pitch: innerWidth < innerHeight * 0.8 ? 0.18 : 0.115, bob: 0, y: EYE, stepAcc: 0 };
+const player = { x: 22, z: 104, yaw: Math.atan2(22, 104), pitch: innerWidth < innerHeight * 0.8 ? 0.18 : 0.115, bob: 0, y: EYE, stepAcc: 0, slide: 1, stuckT: 0, wade: 0 };
 const keys = {};
 const joy = { x: 0, y: 0, id: null };
 
@@ -69,6 +69,11 @@ function groundH(x, z) {
 
 // a point given along the stone's own axis (the road, the gully), in world coordinates
 function roadPt(x, z) { const a = G.uRot.value, c = Math.cos(a), s = Math.sin(a); return [x * c + z * s, -x * s + z * c]; }
+function roadPtInv(x, z) { const a = -G.uRot.value, c = Math.cos(a), s = Math.sin(a); return [x * c + z * s, -x * s + z * c]; }
+
+// the three thickets stand in the filings' frame: they turn with the stone
+function gatePos(i) { return roadPt(0, GATES[i].z); }
+const THICKET_R = 4.7;
 
 // ------------------------------------------------------------ hud helpers
 let hintTimer = 0;
@@ -96,9 +101,24 @@ function floorHit(max = 34) {
   return { x, z, t };
 }
 const tmp = new THREE.Vector3();
+// what the finger lands on: a standing thicket (pressed anywhere on it), else the floor
+function aimHit(max) {
+  if (S.mode === 'play') for (let i = 0; i < 3; i++) {
+    if (G.uGate.value[i].w >= 1) continue;
+    const c = gatePos(i), t = sphereHit(tmp2.set(c[0], 2.4, c[1]), GATES[i].r + 0.5);
+    if (t > 0 && t < 26) { const f = floorHit(max); if (f && f.t < t) return f; return { x: ray.o.x + ray.d.x * t, z: ray.o.z + ray.d.z * t, t, thicket: true }; }
+  }
+  return floorHit(max);
+}
+const tmp2 = new THREE.Vector3();
 function sphereHit(c, r) { tmp.subVectors(c, ray.o); const b = tmp.dot(ray.d); if (b < 0) return -1; const d2 = tmp.lengthSq() - b * b; return d2 < r * r ? b : -1; }
 const inArc = (x, z, pad = 0) => Math.abs(Math.hypot(x, z) - ARC_R) < ARC_W + 3.5 + pad && Math.abs(Math.atan2(x, z)) < ARC_HALF + 0.14 + pad * 0.03;
 
+function combable(g) {
+  if (g.t < 9 || g.thicket) return true;
+  for (let i = 0; i < 3; i++) { const c = gatePos(i); if (Math.hypot(g.x - c[0], g.z - c[1]) < GATES[i].r + 3 && g.t < 30) return true; }
+  return inArc(g.x, g.z, 2) && !S.arcDone && g.t < 24;
+}
 const ptr = new Map();
 const joyEl = $('joy'), joyK = joyEl.firstElementChild;
 canvas.addEventListener('pointerdown', e => {
@@ -110,8 +130,8 @@ canvas.addEventListener('pointerdown', e => {
   else if (S.onSummit && S.mode === 'play' && e.clientY > innerHeight * 0.45) p.mode = 'turn';
   else if (S.mode === 'play') {
     setRay(e.clientX, e.clientY);
-    const g = floorHit();
-    if (g) { p.mode = 'comb'; p.last = g; G.uFinger.value.set(g.x, 2.4, g.z, G.uFinger.value.w); S.fingerT = 0; }
+    const g = aimHit();
+    if (g && combable(g)) { p.mode = 'comb'; p.last = g; G.uFinger.value.set(g.x, 2.4, g.z, G.uFinger.value.w); S.fingerT = 0; }
   }
   ptr.set(e.pointerId, p);
 });
@@ -128,7 +148,7 @@ canvas.addEventListener('pointermove', e => {
     turnStone(dx * (TOUCH ? 0.006 : 0.004));
   } else if (p.mode === 'comb') {
     setRay(e.clientX, e.clientY);
-    const g = floorHit(46); if (!g) return;
+    const g = aimHit(46); if (!g) return;
     const sx = g.x - p.last.x, sz = g.z - p.last.z, l = Math.hypot(sx, sz);
     G.uFinger.value.set(g.x, 2.4, g.z, G.uFinger.value.w); S.fingerT = 0;
     if (l > 0.35) { combAt(g, sx / l, sz / l, Math.min(l, 6)); p.last = g; }
@@ -159,15 +179,16 @@ function combAt(g, dx, dz, len) {
   let inGate = false;
   for (let i = 0; i < 3; i++) {
     const gt = G.uGate.value[i]; if (gt.w >= 1) continue;
-    if (Math.hypot(g.x - gt.x, g.z - gt.y) < gt.z + 1.5) {
-      inGate = true; gt.w = Math.min(1, gt.w + len * 0.03); gt.hold = 2.2;
+    const gc = gatePos(i);
+    if (Math.hypot(g.x - gc[0], g.z - gc[1]) < gt.z + 1.5) {
+      inGate = true; gt.w = Math.min(1, gt.w + len * 0.045); gt.hold = 2.2;
       if (gt.w >= 1) { S.gatesDone++; AU.chime(); AU.rustle(); hint(S.gatesDone < 3 ? '立住了，是一道拱门。从底下穿过去。' : '三道门都立住了。山脚就在前面。', 6); }
       setGates();
     }
   }
-  if (inGate) hintOnce('gate', '它们跟着你的手倒过来了。多梳几下，别停。', 5);
+  if (inGate) { S.hinted.thicket = 1; hintOnce('gate', '它们跟着手倒了。再梳几下。', 4); }
   // at the foot of the stone the same stroke pushes the sand aside
-  if (inArc(g.x, g.z, 2) && S.gatesDone >= 3) {
+  if (inArc(g.x, g.z, 2)) {
     comb.clear(g.x, g.z, 3.4); AU.set('rub', 1);
     hintOnce('brush', '砂被拨开了。底下是铜，有一道比别处都亮。', 6);
     measureArc();
@@ -206,7 +227,7 @@ function startClimax() {
   S.mode = 'climax'; S.climaxT = 0; S.turned = true; CHAT.close(); ptr.clear(); joy.x = joy.y = 0;
   $('talk').classList.remove('on'); $('hint').classList.remove('on'); $('gates').classList.remove('on');
   S.cine = { from: camera.position.clone(), q0: camera.quaternion.clone() };
-  G.uRot.value = ROT_TARGET; G.uFinger.value.w = 0;
+  G.uRot.value = ROT_TARGET; G.uFinger.value.w = 0; S.fingerDemo = 0; swipeEl.classList.remove('on');
   AU.set('hum', 0.9); AU.set('detune', 0);
 }
 function setClimaxVisual(t) {
@@ -283,22 +304,40 @@ function movePlayer(dt) {
   if (l > 0.05) {
     if (l > 1) { mx /= l; mz /= l; }
     const onStone = player.y - EYE > 0.6;
-    const sp = (keys.ShiftLeft || keys.ShiftRight ? 9.5 : 5.6) * (onStone ? 0.72 : 1);
+    const sp = (keys.ShiftLeft || keys.ShiftRight ? 9.5 : 5.6) * (onStone ? 0.72 : 1) * (1 - 0.3 * player.wade);
     const s = Math.sin(player.yaw), c = Math.cos(player.yaw);
     const vx = (-s * mz + c * mx) * sp * dt, vz = (-c * mz - s * mx) * sp * dt;
     const after = S.mode === 'after';
+    const r0 = Math.hypot(player.x, player.z), h0 = groundH(player.x, player.z);
+    // what stops the walker is only what he can see: the rim, a standing thicket, the rock face, a sprite. Stepping away from any of them is always allowed.
     const ok = (x, z) => {
-      if (Math.hypot(x, z) > WALK_R || blocked(x, z, after)) return false;
-      const h0 = groundH(player.x, player.z), h1 = groundH(x, z), run = Math.hypot(x - player.x, z - player.z) || 1e-4;
-      const onRing = after && Math.abs(Math.hypot(x, z) - RING_R) < RING_TUBE + 0.8;
-      if (!onRing && ((h1 - h0) / run > 2.3 || (h0 - h1) / run > 2.6)) return false;                    // too steep to climb; go round to the gully
-      for (const n of npcs) if (n.solid && n.visible !== false && Math.hypot(x - n.pos.x, z - n.pos.z) < n.solid) return false;
+      const r1 = Math.hypot(x, z);
+      if (r1 > WALK_R && (r1 > r0 + 1e-3 || r1 > WALK_R + 1.5)) return false;
+      if (!after) for (let i = 0; i < 3; i++) {
+        if (G.uGate.value[i].w >= 0.97) continue;
+        const c = gatePos(i), d1 = Math.hypot(x - c[0], z - c[1]);
+        if (d1 < THICKET_R && d1 < Math.hypot(player.x - c[0], player.z - c[1]) - 1e-3) return false;
+      }
+      const h1 = groundH(x, z), run = Math.hypot(x - player.x, z - player.z) || 1e-4;
+      const onRing = after && Math.abs(r1 - RING_R) < RING_TUBE + 0.8;
+      if (!onRing && (h1 - h0) / run > 2.3) return false;                                              // a rock face: slide along its foot to the gully
+      if (!onRing && (h0 - h1) / run > 3.2 && h0 > 9 && player.stuckT < 0.5) return false;                // don't step off a cliff by accident; lean on it and you go down
+      for (const n of npcs) if (n.solid && n.visible !== false) { const d1 = Math.hypot(x - n.pos.x, z - n.pos.z); if (d1 < n.solid && d1 < Math.hypot(player.x - n.pos.x, player.z - n.pos.z)) return false; }
       return true;
     };
-    if (ok(player.x + vx, player.z + vz)) { player.x += vx; player.z += vz; }
-    else if (ok(player.x + vx, player.z)) player.x += vx;
-    else if (ok(player.x, player.z + vz)) player.z += vz;
-    else return;
+    // straight on if possible; otherwise slide along whatever is in the way (try turning a little, then more, keeping to the side that worked last)
+    let moved = false;
+    for (const a of [0, 0.45, -0.45, 0.9, -0.9, 1.3, -1.3, 1.5708, -1.5708]) {
+      const an = a * player.slide, ca = Math.cos(an), sa = Math.sin(an), k = Math.max(Math.cos(a), 0.4);
+      const tx = (vx * ca - vz * sa) * k, tz = (vx * sa + vz * ca) * k;
+      if (ok(player.x + tx, player.z + tz)) { player.x += tx; player.z += tz; moved = true; if (a) player.slide = Math.sign(an); break; }
+    }
+    if (!moved) { player.stuckT += dt; return; }
+    player.stuckT = 0;
+    // wading through tall filings is slower going and it rustles
+    const tall = !after && stoneH(player.x, player.z) < 0.2 ? spikeLen(...roadPtInv(player.x, player.z)) : 0;
+    player.wade += (clamp((tall - 1.6) / 2.2, 0, 1) - player.wade) * Math.min(1, dt * 4);
+    if (player.wade > 0.3 && Math.random() < dt * 2.2 * player.wade) AU.rustle();
     player.bob += dt * sp * 1.3; player.stepAcc += dt * sp;
     if (player.stepAcc > 2.3) { player.stepAcc = 0; AU.step(stoneH(player.x, player.z) < 0.2 && Math.hypot(player.x, player.z) < 100 && !(Math.abs(player.x) < PATH_W)); }
   }
@@ -319,7 +358,7 @@ function autoFocus(dt) {
     if (y < groundH(x, z) + 0.6 || Math.hypot(x, z) > DISH_R + 12) { d = t; break; }
   }
   let ap = 4.8;
-  if (S.fingerT < 0.5 && G.uFinger.value.w > 0.3) d = Math.min(d, camera.position.distanceTo(tmp.set(G.uFinger.value.x, 1.5, G.uFinger.value.z)));
+  if (S.fingerT < 0.5 && G.uFinger.value.w > 0.3 && !S.fingerDemo) d = Math.min(d, camera.position.distanceTo(tmp.set(G.uFinger.value.x, 1.5, G.uFinger.value.z)));
   if (chatNpc) { d = camera.position.distanceTo(chatNpc.pos); ap = 9; }
   d = clamp(d * 0.9, 5, 120);
   S.focus += (d - S.focus) * Math.min(1, dt * 2.2); S.aperture += (ap - S.aperture) * Math.min(1, dt * 2);
@@ -332,6 +371,29 @@ function updateTalk() {
   if (best !== talkTarget) { talkTarget = best; if (best) $('talk').textContent = `和${best.name}说话`; }
   $('talk').classList.toggle('on', !!best);
 }
+// the first thicket shows what a hand does to it: a ring sweeps across, and the spires lean after it. No words needed.
+const swipeEl = $('swipe'); let swipeOn = false, swipeT = 0;
+function swipeDemo(dt) {
+  let show = false;
+  if (!S.hinted.gate && !CHAT.isOpen() && ![...ptr.values()].some(p => p.mode === 'comb')) {
+    let bi = -1, bd = 25;
+    for (let i = 0; i < 3; i++) { if (G.uGate.value[i].w >= 1) continue; const c = gatePos(i), d = Math.hypot(c[0] - player.x, c[1] - player.z); if (d < bd) { bd = d; bi = i; } }
+    if (bi >= 0) {
+      const c = gatePos(bi); swipeT += dt;
+      camera.getWorldDirection(fwd); const rl = Math.hypot(fwd.x, fwd.z) || 1, rx = -fwd.z / rl, rz = fwd.x / rl, k = Math.sin(swipeT * 2.4) * 3.6;
+      const x = c[0] + rx * k, z = c[1] + rz * k;
+      tmp.set(x, 1.4, z).project(camera);
+      if (tmp.z < 1 && Math.abs(tmp.x) < 0.92 && Math.abs(tmp.y) < 0.9) {
+        show = true;
+        swipeEl.style.transform = `translate(${((tmp.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px,${((-tmp.y * 0.5 + 0.5) * innerHeight).toFixed(1)}px)`;
+        G.uFinger.value.set(x, 2.4, z, G.uFinger.value.w); S.fingerDemo = 1;
+        hintOnce('thicket', TOUCH ? '按住乱刺，来回拖。' : '按住乱刺，来回拖。', 6);
+      }
+    }
+  }
+  if (!show) S.fingerDemo = 0;
+  if (show !== swipeOn) { swipeOn = show; swipeEl.classList.toggle('on', show); }
+}
 function stations(dt) {
   if (S.mode !== 'play') return;
   const r = Math.hypot(player.x, player.z);
@@ -340,9 +402,9 @@ function stations(dt) {
     const g = G.uGate.value[i]; if (g.w <= 0 || g.w >= 1) continue;
     g.hold = (g.hold || 0) - dt; if (g.hold < 0) { g.w = Math.max(0, g.w - dt * 0.07); setGates(); S.shadowDirty = 2; }
   }
-  if (r < 100 && S.gatesDone < 3) { $('gates').classList.add('on'); hintOnce('thicket', TOUCH ? '前面堵住了。手指按在乱刺上，来回拖。' : '前面堵住了。按住乱刺，来回拖。', 7); }
-  else if (S.gatesDone >= 3) $('gates').classList.remove('on');
-  if (S.gatesDone >= 3 && !S.arcDone && r < 54 && player.z > 0) hintOnce('foot', '山脚的砂最厚。低头，在地上来回拨。', 7);
+  swipeDemo(dt);
+  if (S.gatesDone > 0 && S.gatesDone < 3) $('gates').classList.add('on'); else $('gates').classList.remove('on');
+  if (!S.arcDone && inArc(player.x, player.z, 9)) hintOnce('foot', '山脚的砂最厚。在地上来回拨。', 7);
   // once most of the arc shows, the rest slides off by itself
   if (S.arcDone && S.arcFrac < 1.5) { S.arcFrac += dt * 0.5; const a = (Math.random() * 2 - 1) * ARC_HALF, rr = ARC_R + (Math.random() * 2 - 1) * ARC_W; comb.clear(Math.sin(a) * rr, Math.cos(a) * rr, 3); G.uArcGlow.value = Math.max(0, 1 - Math.abs(S.arcFrac - 0.75) * 1.6); }
   // summit
@@ -393,7 +455,7 @@ function update(dt) {
   }
   // the finger's pull fades when it lifts
   S.fingerT += dt;
-  const fw = G.uFinger.value.w, ft = S.fingerT < 0.25 && [...ptr.values()].some(p => p.mode === 'comb') ? 1 : 0;
+  const fw = G.uFinger.value.w, ft = S.fingerT < 0.25 && [...ptr.values()].some(p => p.mode === 'comb') ? 1 : S.fingerDemo ? 0.8 : 0;
   if (fw !== ft) { G.uFinger.value.w = fw + (ft - fw) * Math.min(1, dt * (ft ? 9 : 2.2)); if (Math.abs(G.uFinger.value.w - ft) < 0.004) G.uFinger.value.w = ft; S.shadowDirty = 2; }
   comb.update(dt);
   stations(dt);
@@ -409,6 +471,7 @@ function update(dt) {
     if (Math.hypot(cx - S.shadowC[0], cz - S.shadowC[1]) > 14 || half !== S.shadowC[2]) { S.shadowC = S.mode === 'after' ? [0, 0, half] : [cx, cz, half]; S.shadowDirty = 2; }
   }
   if (S.shadowDirty > 0) { S.shadowDirty--; world.aimShadow(S.shadowC[0], S.shadowC[1], S.shadowC[2]); renderer.shadowMap.needsUpdate = true; }
+  G.uWalker.value.set(player.x, player.z, S.mode === 'play' ? 1 : 0);
   world.dust.U.uC.value.copy(camera.position); world.dust.U.uFocus.value = S.focus;
   updateAudio(dt);
 }
@@ -422,7 +485,7 @@ function render() {
 let last = performance.now();
 const SPEED = +QUERY.get('speed') || 1;
 function loop(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
   update(dt * SPEED); render(); adaptive(dt, now);
   requestAnimationFrame(loop);
 }
@@ -432,9 +495,7 @@ function enter() {
   if (S.mode !== 'cover') return;
   S.mode = 'play'; AU.start();
   $('cover').classList.add('off'); $('hud').classList.add('on');
-  setTimeout(() => hint(TOUCH ? '左下摇杆走路。拖上半屏转头。' : '拖动画面上半边转头，W A S D 走路，Shift 快走。', 7), 1800);
-  setTimeout(() => hintOnce('finger', TOUCH ? '手指按在脚边的铁砂上，拖一下。' : '按住脚边的铁砂，拖一下。', 7), 10500);
-  setTimeout(() => hintOnce('go', '左前方有一道缝，通到那块石头脚下。', 7), 22000);
+  setTimeout(() => hint(TOUCH ? '左下摇杆走路，拖画面转头。' : 'W A S D 走路，拖画面转头。', 6), 500);
 }
 $('enter').onclick = enter;
 
@@ -442,6 +503,8 @@ $('enter').onclick = enter;
 const VIEWS = {
   hero: { p: [22, 1.7, 104], l: [0, 14, 0], f: 62, a: 4.6 },
   forest: { p: [30, 1.7, 72], l: [22, 5, 52], f: 20, a: 4.2 },
+  spikes: { p: [15, 2.1, 62], l: [7, 2.4, 50], f: 11, a: 5 },
+  stone: { p: [30, 5, 60], l: [1, 15, 4], f: 52, a: 3.2 },
   dish: { p: [22, 1.1, 116], l: [16, 0.2, 109], f: 6.5, a: 6 },
   away: { p: [30, 1.7, 100], l: [-40, 4, 118], f: 30, a: 4.8 },
   summit: { p: [0, STONE.h + EYE, 0], l: [40, 0, 70], f: 80, a: 4 },
@@ -479,7 +542,7 @@ function runShot() {
     gui: () => { afterState(); gui.px = 1.2; gui.pz = 86; gui.th = Math.PI / 2; gui.phase = 0.38; gui.pause = 0; const [x, z] = roadPt(-6.5, 100), [tx, tz] = roadPt(1.6, 86); look(x, 1.7, z, tx, 4.6, tz, 16, 4.8); },
     chat: () => { xie.pos.set(12.4, 0.6, 105.6); look(11.2, 1.5, 110.6, 12.6, 0.8, 105.4, 5.4, 6); xie.spike = 1; CHAT.open(xie, true); xie.talkT = 9; },
     pan: () => { look(14, 1.7, 112, pan.pos.x, pan.pos.y + 0.6, pan.pos.z, 26, 4.8); CHAT.open(pan, true); },
-    mobile: () => { const v = VIEWS.hero; look(...v.p, 0, 21, 0, v.f, v.a); $('hint').style.transition = 'none'; hint('左下摇杆走路。拖上半屏转头。', 99); },
+    mobile: () => { const v = VIEWS.hero; look(...v.p, 0, 21, 0, v.f, v.a); $('hint').style.transition = 'none'; hint('左下摇杆走路，拖画面转头。', 99); },
     cover: () => { $('cover').style.display = ''; $('hud').classList.remove('on'); $('enter').disabled = false; $('enter').textContent = '进入'; const v = VIEWS.hero; look(...v.p, ...v.l, v.f, v.a); },
     reveal: () => { afterState(); look(20, 24, 124, 0, 3, 6, 108, 16); $('reveal').style.transition = 'none'; $('reveal').classList.add('on'); document.querySelectorAll('#keys button')[3].click(); $('key-more').click(); },
   };

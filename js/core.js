@@ -37,6 +37,7 @@ export const G = {
   uSpin: { value: 0 },                              // record rotation
   uRoad: { value: 0 },
   uArcGlow: { value: 0 },
+  uWalker: { value: new THREE.Vector3(0, 0, 0) },      // x, z of the walker, strength: tufts part round his feet
 };
 
 // ---- rng / noise (JS side)
@@ -105,7 +106,8 @@ G.uNoise.value = makeNoiseTexture();
 
 // ---- the lodestone as a height field (in its own frame). Walkable, so it has to be a function.
 // A rounded lump, broken along a few flat planes the way a struck rock breaks, with a gully up its +z end.
-const CUTS = [[0.026, 0.005, 1.16], [-0.030, 0.008, 1.22], [0.010, -0.021, 1.20], [-0.007, 0.017, 1.30], [0.034, -0.012, 1.42], [-0.022, -0.018, 1.26]];
+const CUTS = [[0.026, 0.005, 1.16], [-0.030, 0.008, 1.22], [0.010, -0.021, 1.20], [-0.007, 0.017, 1.30], [0.034, -0.012, 1.42], [-0.022, -0.018, 1.26],
+  [0.050, 0.022, 1.62], [-0.046, -0.030, 1.60], [0.018, -0.052, 1.70], [-0.052, 0.012, 1.68], [0.036, 0.040, 1.85]];
 export function stoneLocalH(x, z) {
   if (Math.abs(x) > STONE.ax + 5 || Math.abs(z) > STONE.az + 5) return 0;
   const wx = x + (fbm(z * 0.06 + 1.3, x * 0.03, 3, 21) - 0.5) * 6, wz = z + (fbm(x * 0.055 - 2.1, z * 0.03, 3, 22) - 0.5) * 5;
@@ -116,7 +118,7 @@ export function stoneLocalH(x, z) {
   h = Math.min(h, 0.84 + 0.06 * (1 - e));
   const n1 = fbm(x * 0.11 + 3.1, z * 0.11 - 1.7, 4, 5), n2 = vnoise(x * 0.45, z * 0.45, 8);
   const edge = ss(0.0, 0.3, h) * (1 - ss(0.80, 0.88, h));
-  h += edge * ((n1 - 0.5) * 0.16 + (n2 - 0.5) * 0.03);
+  h += edge * ((n1 - 0.5) * 0.07 + (n2 - 0.5) * 0.012);
   h -= ss(0.80, 0.88, h) * 0.025 * vnoise(x * 0.21 + 4, z * 0.21, 14);
   // the way up: a gully worn into the near end
   const rx = x - 2.0 * Math.sin(z * 0.2 + 0.5), mask = ss(7.0, 3.6, Math.abs(rx)) * ss(1, 5, z);

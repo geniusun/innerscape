@@ -3,7 +3,6 @@
 //   盘叔 one raised hammer mark on the dish wall
 //   规  a small pair of brass dividers; arrives with the ring, walks by stepping off distances
 import { THREE, G, LOW, DISH_R, WALK_R, rng, dishY, clamp, ss } from './core.js';
-import { blocked } from './filings.js';
 
 const brass = (rough = 0.2) => new THREE.MeshStandardMaterial({ color: new THREE.Color(0.86, 0.60, 0.24), metalness: 1, roughness: rough });
 
