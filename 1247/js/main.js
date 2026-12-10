@@ -144,9 +144,9 @@ scene.environment = envDay;
 await progress(0.88);
 
 // ------------------------------------------------------------ state
-const NIGHT_HOUR = (() => { const h = new Date().getHours(); return h >= 22 || h < 4; })();
+const NIGHT_HOUR = QUERY.has('night') || (() => { const h = new Date().getHours(); return h >= 22 || h < 4; })();
 const S = {
-  mode: 'cover', t: 0, flip: ST.flipped || (NIGHT_HOUR && !SHOT && !QUERY.has('day')) ? 1 : 0, flipDir: 0, flipT: 0, under: false,
+  mode: 'cover', t: 0, flip: NIGHT_HOUR && (ST.visits > 0 || QUERY.has('night')) && !SHOT && !QUERY.has('day') ? 1 : 0, flipDir: 0, flipT: 0, under: false,
   stillT: 0, sit: 0, sitT: 0, sinceFound: 0, nudges: 0, pending: [], moonEl: -9, moonBob: 0, shake: 0, swingT: 99, swingA: 0, vineT: 99,
   rot: 0.4, rotV: 0, stir: 0, stepT: 0, tellT: 4, noonDone: false, seedNear: -1, seedT: 0, bundle: null, underSaid: 0, underT: 0, lineQ: [], lineT: 0, inbellT: 0,
 };
@@ -176,12 +176,14 @@ function syncGlints() {
 
 // ------------------------------------------------------------ words: only ever after something is found; the thing's own half-sentence
 const lineEl = $('line'), lineQ = []; let lineOn = false, lineShown = -9, lineUntil = 0, lineGap = 0;
+// the last few characters stay together, so a dash is never left alone on a line
+function setLine(text) { lineEl.textContent = text.slice(0, -5); const tail = document.createElement('span'); tail.style.whiteSpace = 'nowrap'; tail.textContent = text.slice(-5); lineEl.appendChild(tail); }
 function say(text, dur = 5.2) { if (!text) return; lineQ.push([text, dur]); if (lineQ.length > 3) lineQ.splice(0, lineQ.length - 3); }
 // one line at a time; a line that has just come up is given three seconds before the next may replace it
 function lineStep() {
   const now = performance.now() / 1000;
   if (lineOn) { if (now >= lineUntil || (lineQ.length && now - lineShown >= 3)) { lineEl.classList.remove('on'); lineOn = false; lineGap = now + 0.9; } }
-  else if (lineQ.length && now >= lineGap) { const l = lineQ.shift(); lineEl.textContent = l[0]; lineEl.classList.add('on'); lineOn = true; lineShown = now; lineUntil = now + l[1]; }
+  else if (lineQ.length && now >= lineGap) { const l = lineQ.shift(); setLine(l[0]); lineEl.classList.add('on'); lineOn = true; lineShown = now; lineUntil = now + l[1]; }
 }
 function moonTarget() { const n = foundN(); return n <= 0 ? -9 : n === 1 ? 11 : n === 2 ? 15.5 : 20; }
 const moonReady = () => foundN() >= 3 && S.moonEl > 19.2;
@@ -209,7 +211,7 @@ function applyLook() {
   const dayK = Math.pow(1 - f, 1.6), nk = ss(0.3, 1, f);
   if (u) {
     G.uL1.value.set(0.1, 0.99, -0.1).normalize(); G.uL1c.value.set(0.16, 0.36, 0.38); G.uL2c.value.set(0, 0, 0);
-    G.uAmbT.value.set(0.02, 0.06, 0.08); G.uAmbB.value.set(0.003, 0.012, 0.018); G.uFogC.value.set(0.008, 0.03, 0.045); G.uFogD.value = 0.008;
+    G.uAmbT.value.set(0.02, 0.06, 0.08); G.uAmbB.value.set(0.003, 0.012, 0.018); G.uFogC.value.set(0.008, 0.03, 0.045); G.uFogD.value = 0.014;
     sun.intensity = 0.7; sun.color.setRGB(0.35, 0.8, 1.0); sunB.intensity = 0; glow.intensity = 0; hemi.intensity = 0.3; hemi.color.setRGB(0.2, 0.6, 0.7); hemi.groundColor.setRGB(0.01, 0.03, 0.04);
     scene.environmentIntensity = 0.1; renderer.toneMappingExposure = 1.15;
   } else {
@@ -321,7 +323,7 @@ function showLink(title, link, note) {
 $('share').onclick = () => showLink('带人来', friendLink(), '链接已复制。发给谁，谁就能进这片田；他们插的秧，会跟着回执链接回到你这里。');
 function carvePanel() {
   openPanel({ title: '在这块石头上刻一行', a: { ph: '不超过二十四个字', max: 24, value: ST.carve }, ok: '刻下', onOk: a => {
-    ST.carve = str(a, 24); save(); bell.setCarve(ST.carve); AU.click(); closePanel();
+    ST.carve = str(a, 24); save(); bell.setCarve(ST.carve); AU.click(); closePanel(); if (ST.carve) copy(friendLink());
     if (ST.carve) setTimeout(() => showLink('刻好了', friendLink(), '这行字已经铸在上面那口钟的背面。链接已复制，拿到的人绕到钟后面看得见。'), 500);
   } });
 }
@@ -331,7 +333,7 @@ function plantPanel() {
     let x = player.x, z = player.z; if (groundH(x, z) > -0.05) { x = S.bundle.x; z = S.bundle.z; }
     ST.mine = { n: str(a, 8), x: +x.toFixed(2), z: +z.toFixed(2), m: str(b, 20), t: Date.now() }; save();
     SEEDS.push(ST.mine); seedlings.set(SEEDS); S.bundle = null; seedlings.bundle.visible = false; syncGlints();
-    water.ring(x, z, 0.16, 1.8); AU.plop(); closePanel();
+    water.ring(x, z, 0.16, 1.8); AU.plop(); closePanel(); copy(BASE + '#r=' + enc(ST.mine));
     setTimeout(() => showLink('插下了', BASE + '#r=' + enc(ST.mine), `把这蔸秧带给${OWNER_NAME || '他'}：链接已复制，发给他，这蔸秧就长进他的田里。`), 900);
   } });
 }
@@ -457,9 +459,8 @@ function travel(down) {
 function setUnder(on) {
   S.under = on;
   plants.flowers.visible = !on; tree.leaves.visible = !on; bell.pivot.visible = !on; under.group.visible = on; seedlings.mesh.visible = !on; well.hung.visible = !on && S.flip > 0.99; well.coil.visible = !on;
-  for (const p of well.pebbles) p.userData.keep = p.userData.keep == null ? p.visible : p.userData.keep;
   glints.truncate(GL_BASE);
-  if (on) SEEDS.forEach(s => glints.add(s.x, 12.5, s.z, [1, 0.93, 0.7], 30, 0.35));
+  if (on) SEEDS.forEach(s => glints.add(s.x, 12.5, s.z, [1.8, 1.5, 0.9], 150, 0.25));
   AU.set('insects', on ? 0 : S.flip > 0.5 ? 1 : 0); AU.set('wind', on ? 0.25 : 1);
   syncGlints(); applyLook(); renderer.shadowMap.needsUpdate = true;
 }
@@ -603,7 +604,7 @@ function worldStep(dt) {
     S.tellT -= dt;
     if (S.tellT <= 0 && !S.under) { S.tellT = 6 + Math.random() * 5; if (!ST.found.bell && Math.hypot(player.x - BELL.x, player.z - BELL.z) < 16) AU.bellHint(); else if (!ST.found.well && Math.hypot(player.x - WELL.x, player.z - WELL.z) < 9) AU.drip(); }
     // 12:47 on the clock: the cord touches the bell by itself
-    if (!S.noonDone && S.t > 3) { const d = new Date(); if (d.getHours() === 12 && d.getMinutes() === 47) { S.noonDone = true; AU.bell(0.09); S.swingT = 0; S.swingA = 0.02; S.shake = 0.6; water.ring(BELL.x, BELL.z, 0.16, 7); say(LINES.noon, 7); } }
+    if (!S.noonDone && S.t > 3) { const d = new Date(); if ((d.getHours() === 12 && d.getMinutes() === 47) || QUERY.has('noon')) { S.noonDone = true; AU.bell(0.09); S.swingT = 0; S.swingA = 0.02; S.shake = 0.6; water.ring(BELL.x, BELL.z, 0.16, 7); say(LINES.noon, 7); } }
   }
   AU.set('wind', S.under ? 0.25 : 0.6 + 0.4 * ss(12, 2, Math.abs(rimU(player.x, player.z) - 2)));
   parts.update(dt, S.t);
@@ -654,7 +655,9 @@ function render() {
   if (!S.under) {
     // in the water the bell is seen swinging, slowly, though the one above hangs still
     const rx = bell.pivot.rotation.x; bell.pivot.rotation.x = 0; bell.pivot.rotation.z = Math.sin(S.t * 1.26) * 0.15; bell.pivot.updateMatrixWorld(true);
+    const fc = plants.flowers.geometry.instanceCount; plants.flowers.geometry.instanceCount = Math.round(fc * 0.45);      // shapes only: fewer will do
     mirror.render(scene, camera);
+    plants.flowers.geometry.instanceCount = fc;
     bell.pivot.rotation.z = 0; bell.pivot.rotation.x = rx; bell.pivot.updateMatrixWorld(true);
   }
   renderer.setRenderTarget(null); renderer.render(scene, camera);
@@ -675,6 +678,7 @@ function enter() {
   player.pitch = PITCH0();
   $('cover').classList.add('off'); $('hud').classList.add('on');
   ST.visits++; save();
+  if (S.flip > 0.99 && !OWNER && !ST.mine) { placeBundle(); syncGlints(); }
   if (arrived) setTimeout(() => say(arrived.m ? `${arrived.n} 插了一蔸秧：${arrived.m}` : `${arrived.n} 来插了一蔸秧。`, 7), 1500);
   else if (!OWNER) setTimeout(() => say(OWNER_NAME ? `这是 ${OWNER_NAME} 的田。` : '这是他的田。', 3.2), 900);
 }
@@ -692,9 +696,14 @@ renderer.shadowMap.needsUpdate = true;
 // ------------------------------------------------------------ stills (?shot=...)
 function runShot() {
   $('cover').style.display = 'none'; if (QUERY.has('ui')) $('hud').classList.add('on');
+  if (QUERY.has('cover')) { $('cover').style.display = ''; $('load').classList.add('done'); $('enter').disabled = false; $('enter').textContent = '进去'; $('hud').classList.remove('on'); }
+  if (QUERY.has('say')) { lineEl.style.transition = 'none'; setLine(LINES[QUERY.get('say')] || QUERY.get('say')); lineEl.classList.add('on'); }
+  const pn = QUERY.get('panel'); if (pn) { $('panel').style.transition = 'none'; if (pn === 'plant') plantPanel(); else if (pn === 'carve') carvePanel(); else showLink('插下了', BASE + '#r=' + enc({ n: '阿青', x: 6, z: 20, m: '你田里的水真凉', t: 1 }), '把这蔸秧带给他：链接已复制，发给他，这蔸秧就长进他的田里。'); }
   const lookAt = (px, py, pz, tx, ty, tz) => { camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz); };
   const nfound = +QUERY.get('found') || 0; CORE.slice(0, nfound).forEach(id => { ST.found[id] = 1; });
   if (QUERY.has('flip')) { S.flip = +QUERY.get('flip'); well.hung.visible = S.flip > 0.99; }
+  for (let i = 0; i < (+QUERY.get('seeds') || 0); i++) { const a = i * 2.4, r = 5 + (i * 7.3) % 26; SEEDS.push({ n: ['阿青', '小满', '老周', '禾', '阿树', '三三', '北北'][i % 7], x: Math.sin(a) * r, z: Math.cos(a) * r + 4, m: i % 2 ? '' : '来过了', t: 0 }); }
+  if (QUERY.has('seeds')) seedlings.set(SEEDS);
   S.moonEl = moonTarget(); S.t = 20; S.rot = 0.4;
   let cam = null;
   const shots = {
@@ -707,7 +716,8 @@ function runShot() {
     wellfar: () => { cam = [WELL.x + 2.2, 1.8, WELL.z + 4.2, WELL.x, 0.6, WELL.z]; },
     flip: () => { S.flip = 1; well.hung.visible = true; cam = [1.5, 1.45, 30, 0.5, 5.6, 0]; },
     flipmid: () => { S.flip = 0.5; cam = [1.5, 1.45, 30, 0.5, 5.6, 0]; },
-    under: () => { setUnder(true); cam = [BELL.x + 3.4, 2.0, BELL.z + 4.6, BELL.x - 1.5, 4.4, BELL.z - 3]; },
+    under: () => { setUnder(true); cam = [BELL.x + 4.4, 2.0, BELL.z + 6.6, BELL.x - 1.2, 5.6, BELL.z - 3]; },
+    seeds: () => { S.flip = 1; cam = [SEEDS[0].x + 1.2, 1.3, SEEDS[0].z + 2.4, SEEDS[0].x, 0.1, SEEDS[0].z]; },
     bench: () => { cam = [BENCH.x - 1.2, 1.45, BENCH.z + 0.9, 0, 4, 0]; },
     star: () => { cam = [STAR.x + 2.5, 1.42, STAR.z + 5, STAR.x, 0, STAR.z]; },
     east: () => { cam = [-20, 1.42, 24, 0, 5, 0]; },
@@ -741,7 +751,7 @@ if (SHOT) { canvas.classList.add('on'); runShot(); }
 else {
   await progress(0.92);
   placeCamera(1);
-  if (!NORENDER) { try { await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 5000))]); } catch (e) { /* compiles on first draw instead */ } }
+  if (!NORENDER) { try { if (renderer.extensions.has('KHR_parallel_shader_compile')) await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 5000))]); else renderer.compile(scene, camera); } catch (e) { /* compiles on first draw instead */ } }
   await progress(1);
   last = performance.now();
   requestAnimationFrame(loop);

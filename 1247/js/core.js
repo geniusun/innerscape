@@ -54,6 +54,7 @@ export const RIDGES = [
   [-44, -8, 1.4, -17.5],     // across the south-east
   [20, 37.2, 22, 4],         // north-west
 ];
+const WELL_H = BED - 0.06 + 0.92 * (1 - ss(3.5, 8.6, Math.hypot(WELL.x, WELL.z)));
 const RL = RIDGES.map(r => Math.hypot(r[2] - r[0], r[3] - r[1]));
 // signed offset from ridge i's wobbling centre line, and distance along it
 export function ridgeCoord(i, x, z, out) {
@@ -82,6 +83,8 @@ export function groundH(x, z) {
     h = Math.max(h, top - (top - BED + 0.08) * ss(w, w + 0.46, _rc[0]));
   }
   if (r < 9.2) h = Math.max(h, BED - 0.06 + 0.92 * (1 - ss(3.5, 8.6, r)));       // the tree's mound
+  const dw = Math.hypot(x - WELL.x, z - WELL.z);
+  if (dw < 2.2) h = lerp(WELL_H, h, ss(1.4, 2.2, dw));                             // a level pad built up round the well
   const u = rimU(x, z);
   if (u > 0) {
     let s;
@@ -215,13 +218,13 @@ vec3 nightSky(vec3 d, float gate){
 }
 vec3 daySky(vec3 d, vec3 sd, float gk){
   float up = clamp(d.y, 0., 1.);
-  vec3 col = mix(vec3(.80, .93, 1.10), vec3(.07, .30, .98), pow(up, .52));
+  vec3 col = mix(vec3(.70, .84, 1.02), vec3(.06, .27, .90), pow(up, .55));
   float mu = max(dot(d, sd), 0.);
   col += vec3(1., .92, .76) * (pow(mu, 5.) * .34 * gk + pow(mu, 36.) * .7 * gk + pow(mu, 420.) * 4.);
   col += vec3(1., .96, .88) * smoothstep(.99962, .9998, mu) * 40.;
   vec2 uv = d.xz / (d.y + .2) * .10 + uTime * vec2(.0011, .0004);
   float c = texture2D(uNoise, uv).r * .62 + texture2D(uNoise, uv * 2.9 + .3).g * .38;
-  float cl = smoothstep(.56, .82, c) * smoothstep(.015, .2, d.y);
+  float cl = smoothstep(.60, .84, c) * smoothstep(.015, .2, d.y);
   col = mix(col, vec3(1., .985, .95) * (1.4 + .6 * pow(mu, 3.) * gk), cl * .85);
   return col;
 }

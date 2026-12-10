@@ -1,6 +1,6 @@
 // the whole loop, both people. May jump about and call inner functions: it proves the mechanism, not the walk.  node tools/loop-test.cjs
 const {chromium,devices}=require('/tmp/pw/node_modules/playwright');const fs=require('fs');
-(async()=>{const key=fs.readFileSync('/home/ubuntu/clawd/tmp/innerscape/w3-owner-key.txt','utf8').trim();
+(async()=>{const key=fs.readFileSync('/home/ubuntu/clawd/tmp/innerscape/owner-key-1247.txt','utf8').trim();
 const b=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});let errs=[],fail=0;const port=process.env.PORT||8771,base=`http://127.0.0.1:${port}/1247/index.html`;
 const ok=(c,msg)=>{console.log((c?'  ok   ':'  FAIL ')+msg);if(!c)fail++;};
 const open=async(ctx,url)=>{const p=await ctx.newPage();p.on('console',m=>{if(m.type()==='error')errs.push(m.text().slice(0,200));});p.on('pageerror',e=>errs.push('PAGEERR '+e.message.slice(0,300)));
@@ -29,7 +29,7 @@ await p.fill('#p-a','阿青');await p.fill('#p-b','你田里的水真凉');await
 const txt=await p.evaluate(()=>document.getElementById('p-text').textContent);const ret=(txt.match(/http\S+#r=\S+/)||[''])[0];
 ok(!!ret,'return link made: …'+ret.slice(-40));ok(!/1995|k=/.test(ret),'return link carries no birthday and no owner key');
 ok(await p.evaluate(()=>__w.SEEDS.length)===1,'the friend sees their own seedling');
-await p.reload();await p.waitForFunction('window.__ready');ok(await p.evaluate(()=>__w.SEEDS.length===1&&__w.S.flip===1&&Object.keys(__w.ST.found).length>=3),'coming back: seedling, turned sky and finds are all still there');
+await p.reload();await p.waitForFunction('window.__ready');ok(await p.evaluate(()=>__w.SEEDS.length===1&&__w.S.flip===0&&Object.keys(__w.ST.found).length>=3&&__w.moonReady()),'coming back by day: the seedling and the finds are still there, the moon is still up, noon is overhead again');
 await fc.close();
 // ---- the owner, key link + the return link
 console.log('owner (key link, opening the return link)');

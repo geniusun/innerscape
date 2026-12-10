@@ -18,9 +18,10 @@ const ringText = (text, size, color) => (x, w, h) => {
   chars.forEach((ch, i) => { const px = w / 2 + (i - (chars.length - 1) / 2) * step; x.fillStyle = 'rgba(0,0,0,.55)'; x.fillText(ch, px + 1.5, h / 2 + 2); x.fillStyle = color; x.fillText(ch, px, h / 2); });
 };
 
-const stoneMat = () => patch(new THREE.MeshStandardMaterial({ color: 0x8f8a80, roughness: 0.93, metalness: 0 }), {
-  albedo: `float sn = texture2D(uNoiseT, vWorld.xz * .9 + vWorld.y * .7).g, sn2 = texture2D(uNoiseT, vWorld.xy * 2.3 + vWorld.z).b;
-    diffuseColor.rgb *= (.6 + .7 * sn) * (.86 + .28 * sn2); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.10, .15, .06), smoothstep(.56, .8, texture2D(uNoiseT, vWorld.xz * .31 + vWorld.y * .4).r) * .5);`, key: 'stone',
+const stoneMat = (joints = 0, cx = 0, cz = 0, off = 0) => patch(new THREE.MeshStandardMaterial({ color: joints ? 0xcbbfa6 : 0xa39a86, roughness: 0.95, metalness: 0 }), {
+  albedo: `float sn = texture2D(uNoiseT, vWorld.xz * 2.6 + vWorld.y * 1.9).g, sn2 = texture2D(uNoiseT, vWorld.xy * 5.3 + vWorld.z * 3.1).b;
+    diffuseColor.rgb *= (.62 + .6 * sn) * (.6 + .8 * sn2) * (.7 + .6 * texture2D(uNoiseT, vWorld.xz * 13.1 + vWorld.y * 11.3).b); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.10, .15, .06), smoothstep(.56, .8, texture2D(uNoiseT, vWorld.xz * .31 + vWorld.y * .4).r) * .5);` + (joints ? `
+    { float jn = abs(fract(atan(vWorld.x - ${cx.toFixed(2)}, vWorld.z - ${cz.toFixed(2)}) * ${(joints / 6.2832).toFixed(4)} + ${off.toFixed(2)}) - .5) * length(vWorld.xz - vec2(${cx.toFixed(2)}, ${cz.toFixed(2)})); diffuseColor.rgb *= mix(.38, 1., smoothstep(.0, .018, jn)); }` : ''), key: 'stone' + joints + '_' + off,
 });
 const ropeMat = () => patch(new THREE.MeshStandardMaterial({ color: 0x7a6440, roughness: 1 }), { albedo: `diffuseColor.rgb *= .6 + .7 * texture2D(uNoiseT, vec2(vWorld.y * 3. + atan(vWorld.x, vWorld.z), vWorld.y * .4)).b;`, key: 'rope' });
 
@@ -103,7 +104,7 @@ export function buildBell(scene, branchY) {
 // ------------------------------------------------------------ well
 export function buildWell(scene) {
   const g = new THREE.Group(), y0 = groundH(WELL.x, WELL.z) - 0.05; g.position.set(WELL.x, y0, WELL.z);
-  const sm = stoneMat(), R = WELL.r;
+  const sm = stoneMat(7, WELL.x, WELL.z, 0.13), R = WELL.r;
   const prof = [[R + 0.05, 0], [R + 0.04, 0.1], [R, 0.16], [R - 0.01, 0.5], [R - 0.03, 0.57], [R - 0.08, 0.6], [0.56, 0.6], [0.515, 0.585], [0.5, 0.54], [0.5, -0.2]].map(p => new THREE.Vector2(p[0], p[1]));
   const ringG = new THREE.LatheGeometry(prof, 48), pa = ringG.getAttribute('position');
   for (let i = 0; i < pa.count; i++) {      // grooves the rope has worn into the lip, and a hand-cut unevenness
@@ -112,18 +113,21 @@ export function buildWell(scene) {
   }
   ringG.computeVertexNormals();
   const ring = new THREE.Mesh(ringG, sm); ring.castShadow = ring.receiveShadow = true; g.add(ring);
-  // a few flat stones laid round the foot
+  // a ring of flat slabs laid round the foot
   const r = rng(8);
-  for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283 + r() * 0.3, s = new THREE.Mesh(new THREE.CylinderGeometry(0.2 + r() * 0.12, 0.24 + r() * 0.1, 0.07, 5 + Math.floor(r() * 4)), sm); s.position.set(Math.sin(a) * (R + 0.3 + r() * 0.12), -0.015, Math.cos(a) * (R + 0.3 + r() * 0.12)); s.rotation.y = r() * 3; s.scale.z = 0.7 + r() * 0.3; s.receiveShadow = true; g.add(s); }
+  { const pg = new THREE.LatheGeometry([[R + 0.66, -0.2], [R + 0.66, 0.0], [R + 0.6, 0.045], [0.6, 0.045]].map(p => new THREE.Vector2(p[0], p[1])), 40), pp = pg.getAttribute('position');
+    for (let i = 0; i < pp.count; i++) { const x = pp.getX(i), z = pp.getZ(i), a = Math.atan2(x, z), k = 1 + (vnoise(a * 2.2, 3, 92) - 0.5) * 0.16; if (Math.hypot(x, z) > 0.7) { pp.setX(i, x * k); pp.setZ(i, z * k); } if (pp.getY(i) > 0.03) pp.setY(i, pp.getY(i) + (vnoise(x * 3, z * 3, 93) - 0.5) * 0.02); }
+    pg.computeVertexNormals();
+    const pave = new THREE.Mesh(pg, stoneMat(11, WELL.x, WELL.z, 0.4)); pave.position.y = 0.04; pave.receiveShadow = true; g.add(pave); }
   // shaft: lit from the bottom by whatever sky is down there
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 2.6, 28, 1, true), new THREE.ShaderMaterial({
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1.0, 28, 1, true), new THREE.ShaderMaterial({
     uniforms: commonUniforms({}), side: THREE.BackSide,
     vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-    fragmentShader: GLSL_COMMON + `varying vec3 vP; void main(){ float d = (1.3 - vP.y) / 2.6; float cr = texture2D(uNoise, vec2(atan(vP.x, vP.z) * .32, vP.y * .9)).r * .7 + step(.82, fract(vP.y * 3.1 + .2)) * -.25 + .3;
+    fragmentShader: GLSL_COMMON + `varying vec3 vP; void main(){ float d = (.5 - vP.y) / 1.0; float cr = texture2D(uNoise, vec2(atan(vP.x, vP.z) * .32, vP.y * .9)).r * .7 + step(.82, fract(vP.y * 3.1 + .2)) * -.25 + .3;
       vec3 glow = mix(vec3(.30, .50, .85), vec3(.012, .02, .05), uFlip) * (1. - uUnder);
       vec3 col = vec3(.05, .055, .06) * (.3 + cr) * (uAmbT + uAmbB) * (1. - d * .8) + glow * pow(d, 2.2) * (.35 + .4 * cr);
       gl_FragColor = vec4(col, 1.);` + END + `}`,
-  })); shaft.position.y = -1.5; g.add(shaft);
+  })); shaft.position.y = -0.7; g.add(shaft);
   const sky = new THREE.Mesh(new THREE.CircleGeometry(0.5, 28).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     uniforms: commonUniforms({}),
     vertexShader: `varying vec3 vWorld; varying vec2 vL; void main(){ vL = position.xz; vec4 w = modelMatrix * vec4(position, 1.); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
@@ -135,15 +139,15 @@ export function buildWell(scene) {
       if (uFlip > .001) col += (nightSky(d, 1.) * 5. + vec3(.004, .008, .02)) * uFlip;
       col *= (1. - uUnder) * smoothstep(.5, .36, length(vL)) * 1.25;
       gl_FragColor = vec4(col, 1.);` + END + `}`,
-  })); sky.position.y = -2.55; g.add(sky);
+  })); sky.position.y = 0.06; g.add(sky);
   // pebbles on the lip
   const pm = new THREE.MeshStandardMaterial({ color: 0x6f6a62, roughness: 0.8 }), pebbles = [];
   for (let i = 0; i < 4; i++) { const a = -0.7 + i * 0.34, p = new THREE.Mesh(new THREE.IcosahedronGeometry(0.036 + r() * 0.018, 1), pm); p.scale.set(1.25, 0.55, 0.85 + r() * 0.3); p.position.set(Math.sin(a) * 0.63, 0.625, Math.cos(a) * 0.63); p.rotation.y = r() * 3; p.castShadow = true; g.add(p); pebbles.push(p); }
   // rope: coiled beside the well; after the turn it is found hanging down the shaft
   const rm = ropeMat(), cp = [];
-  for (let i = 0; i <= 90; i++) { const t = i / 90, a = t * 6.283 * 4.6, rr = 0.17 + Math.sin(t * 40) * 0.012 + t * 0.03; cp.push(new THREE.Vector3(Math.sin(a) * rr, 0.02 + t * 0.11 + Math.sin(a * 1.3) * 0.008, Math.cos(a) * rr * 0.9)); }
-  const coil = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cp), 220, 0.014, 5), rm); coil.position.set(R + 0.48, 0.02, 0.46); coil.castShadow = true; g.add(coil);
-  const hp = [new THREE.Vector3(R + 0.42, 0.06, 0.4), new THREE.Vector3(R * 0.9, 0.52, 0.3), new THREE.Vector3(0.56, 0.635, 0.22), new THREE.Vector3(0.42, 0.5, 0.17), new THREE.Vector3(0.38, -0.6, 0.15), new THREE.Vector3(0.38, -2.4, 0.15)];
+  for (let i = 0; i <= 90; i++) { const t = i / 90, a = t * 6.283 * 6.4, rr = 0.17 + Math.sin(t * 40) * 0.012 + t * 0.03; cp.push(new THREE.Vector3(Math.sin(a) * rr, 0.02 + t * 0.11 + Math.sin(a * 1.3) * 0.008, Math.cos(a) * rr * 0.9)); }
+  const coil = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cp), 260, 0.011, 5), rm); coil.position.set(R + 0.48, 0.02, 0.46); coil.castShadow = true; g.add(coil);
+  const hp = [new THREE.Vector3(R + 0.42, 0.06, 0.4), new THREE.Vector3(R * 0.9, 0.52, 0.3), new THREE.Vector3(0.56, 0.635, 0.22), new THREE.Vector3(0.42, 0.5, 0.17), new THREE.Vector3(0.38, 0.3, 0.15), new THREE.Vector3(0.38, 0.05, 0.15)];
   const hung = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hp), 40, 0.022, 5), rm); hung.visible = false; g.add(hung);
   ring.layers.enable(MIRROR_LAYER);
   scene.add(g);
@@ -175,10 +179,10 @@ export function buildStakes(scene) {
 // ------------------------------------------------------------ seedlings: one small clump of rice shoots each
 export function buildSeedlings(scene, max = 160) {
   const pos = [], r = rng(13);
-  for (let b = 0; b < 9; b++) { const a = r() * 6.283, lean = 0.05 + r() * 0.09, h = 0.22 + r() * 0.14, w = 0.012; const c = Math.sin(a), s = Math.cos(a), bx = c * 0.02, bz = s * 0.02;
+  for (let b = 0; b < 9; b++) { const a = r() * 6.283, lean = 0.05 + r() * 0.09, h = 0.3 + r() * 0.2, w = 0.016; const c = Math.sin(a), s = Math.cos(a), bx = c * 0.02, bz = s * 0.02;
     pos.push(bx - s * w, 0, bz + c * w, bx + s * w, 0, bz - c * w, bx + c * lean, h, bz + s * lean); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-  const m = new THREE.InstancedMesh(g, patch(new THREE.MeshStandardMaterial({ color: 0x86c23c, roughness: 0.8, side: THREE.DoubleSide, emissive: 0x1c3a08, emissiveIntensity: 0.5 }), { key: 'seed' }), max);
+  const m = new THREE.InstancedMesh(g, patch(new THREE.MeshStandardMaterial({ color: 0x8fd03a, roughness: 0.8, side: THREE.DoubleSide, emissive: 0x2c5a0c, emissiveIntensity: 0.6 }), { key: 'seed' }), max);
   m.count = 0; m.frustumCulled = false; scene.add(m);
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3();
   // the bundle a visitor finds floating by their feet after the turn
@@ -215,6 +219,7 @@ export function buildUnder(scene, bell) {
   const proto = bell.parts(); proto.children[1].material = inner;
   proto.rotation.x = Math.PI; proto.position.y = BELL.h; b.add(proto);
   b.position.set(BELL.x, gy + 0.32, BELL.z); g.add(b);
+  const bl = new THREE.PointLight(0xfff0c8, 2.2, 7, 1.4); bl.position.set(BELL.x + 0.5, gy + 1.9, BELL.z + 0.6); g.add(bl);
   const rm = ropeMat(), rp = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 6), rm); rp.position.set(BELL.x, gy + 0.1, BELL.z); g.add(rp);
   // a flat stone to cut a line into
   const st = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.16, 7), stoneMat()); st.scale.z = 0.72; st.position.set(BELL.x + 1.25, gy - 0.02, BELL.z + 0.5); st.rotation.y = 0.5; g.add(st);

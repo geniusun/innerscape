@@ -17,8 +17,8 @@ void main(){
     // the same water, from the other side: noon comes through it
     vec2 p = d.xz / (d.y + .1) * 13.;
     float c = caustic(p * 3.), win = smoothstep(.12, .85, d.y);
-    col = mix(vec3(.006, .022, .036), vec3(.05, .20, .27) + vec3(.6, .9, .85) * c * .7, win);
-    col += vec3(.75, .95, .88) * pow(max(dot(d, uSunTop), 0.), 7.) * (.7 + c);
+    col = mix(vec3(.005, .018, .030), vec3(.016, .075, .11) + vec3(.45, .80, .78) * c * .30, win);
+    col += vec3(.65, .92, .86) * pow(max(dot(d, uSunTop), 0.), 10.) * (.35 + c);
   } else col = skyTop(d);
   gl_FragColor = vec4(col, 1.);` + END + `}`,
   });

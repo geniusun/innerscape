@@ -26,7 +26,7 @@ function leafTexture() {
     // twigs first
     x.strokeStyle = '#3b2f20'; x.lineWidth = 2.2; x.lineCap = 'round';
     const tw = [];
-    for (let i = 0; i < 13; i++) { const a = r() * 6.283, l = 90 + r() * 135; const p = [256 + Math.cos(a) * l, 256 + Math.sin(a) * l, a]; tw.push(p); x.beginPath(); x.moveTo(256 + Math.cos(a) * 16, 256 + Math.sin(a) * 16); x.quadraticCurveTo(256 + Math.cos(a + 0.3) * l * 0.5, 256 + Math.sin(a + 0.3) * l * 0.5, p[0], p[1]); x.stroke(); }
+    for (let i = 0; i < 13; i++) { const a = r() * 6.283, l = 90 + r() * 135; const p = [256 + Math.cos(a) * l, 256 + Math.sin(a) * l, a]; tw.push(p); }
     for (let i = 0; i < 1000; i++) {
       const t = tw[i % tw.length], k = 0.12 + r() * 0.95, px = 256 + (t[0] - 256) * k + (r() - 0.5) * 60, py = 256 + (t[1] - 256) * k + (r() - 0.5) * 60;
       if (Math.hypot(px - 256, py - 256) > 232) continue;
@@ -86,7 +86,7 @@ export function buildTree(scene) {
         for (let k = 0; k < kids; k++) grow(p.clone(), az + (k ? -1 : 1) * (0.6 + r() * 0.7), 0.15 + r() * 0.7, len * (0.52 + r() * 0.16), r0 * (1 - i / n * 0.72) * 0.62, depth + 1, 0.16);
       }
     }
-    path.seed = paths.length; path.rough = 0.15; paths.push(path);
+    path.seed = paths.length; path.rough = 0.15; if (depth < 2) paths.push(path);       // the thinnest twigs are left to the leaves
     puffs.push({ c: p.clone(), R: depth === 0 ? 3.3 : 2.5 + r() * 0.9 });
     if (depth < 2) puffs.push({ c: path[n - 1].p.clone().lerp(path[n - 2].p, 0.4), R: 2.3 + r() * 0.7 });
     return path;
@@ -176,7 +176,6 @@ void main(){
   leaves.frustumCulled = false; leaves.castShadow = true;
   leaves.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafMat.uniforms.uMap.value, alphaTest: 0.42 });
   scene.add(leaves);
-  let ty = 0; for (const c of cards) ty = Math.max(ty, c.p.y); console.log('tree top', ty.toFixed(1), 'cards', cards.length);
   return { wood, leaves, puffs, bellBranchY: BELL.y + BELL.h + 2.15 };
 }
 
@@ -282,6 +281,7 @@ void main(){
   });
   mat.alphaToCoverage = true;
   const fm = cardMesh(flowers, mat), gm = cardMesh(grass, mat);
+  gm.layers.set(0);                                  // grass is too small to matter in the mirror
   scene.add(fm, gm);
   return { flowers: fm, grass: gm, setDensity(k) { fm.geometry.instanceCount = Math.round(fm.userData.full * k); } };
 }
