@@ -53,7 +53,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(parseFloat(Q.get('fov') || '64'), W / H, 0.2, 9000);
 const CAM = new THREE.Vector3(parseFloat(Q.get('cx') || '1.2'), 0, parseFloat(Q.get('cz') || '10.2'));
 CAM.y = groundH(CAM.x, CAM.z) + parseFloat(Q.get('cy') || '0.8');
-const LOOK = new THREE.Vector3(parseFloat(Q.get('lx') || '2.0'), parseFloat(Q.get('ly') || '3.7'), 0);
+const LOOK = new THREE.Vector3(parseFloat(Q.get('lx') || '1.65'), parseFloat(Q.get('ly') || '3.7'), 0);
 const FOCUS = new THREE.Vector3(1.5, 2.0, 3.0);
 camera.position.copy(CAM); camera.lookAt(LOOK); camera.updateMatrixWorld();
 const BASEQ = camera.quaternion.clone();
@@ -159,7 +159,7 @@ function hullDraw(x, b, w, h) { // 22 strakes; rows run sheer -> keel -> sheer. 
     x.save(); b.save(); both(c => { c.beginPath(); c.rect(0, y0, w, sh); c.clip(); });
     let px = -R() * 1200;
     while (px < w) {
-      const len = 1500 + R() * 1700, hue = raw ? 33 + R() * 5 : 17 + R() * 11, sat = raw ? 44 + R() * 8 : 30 + R() * 16, li = raw ? 45 + R() * 7 : (half ? 19 : 10.5 + k * 0.55) + R() * 6, gv = 118 + R() * 18 | 0, sk = rr(-22, 22);
+      const len = 1500 + R() * 1700, hue = raw ? 33 + R() * 5 : 17 + R() * 11, sat = raw ? 44 + R() * 8 : 30 + R() * 16, li = raw ? 45 + R() * 7 : (half ? 25 : 15 + k * 0.9) + R() * 6, gv = 118 + R() * 18 | 0, sk = rr(-22, 22);
       x.fillStyle = `hsl(${hue},${sat}%,${li}%)`; b.fillStyle = `rgb(${gv},${gv},${gv})`;
       both(c => { c.beginPath(); c.moveTo(px, y0); c.lineTo(px + len, y0); c.lineTo(px + len + sk, y0 + sh); c.lineTo(px + sk, y0 + sh); c.fill(); });
       both((c, m) => { c.strokeStyle = m ? '#181818' : 'rgba(5,2,1,0.9)'; c.lineWidth = 3; c.beginPath(); c.moveTo(px, y0); c.lineTo(px + sk, y0 + sh); c.stroke(); });
@@ -190,8 +190,13 @@ function hullDraw(x, b, w, h) { // 22 strakes; rows run sheer -> keel -> sheer. 
   // plank edges: worn arris with chips; shadow and old tar in the land beneath
   for (let i = 0; i < N; i++) {
     const up = i < 11, ye = up ? (i + 1) * sh : i * sh, dir = up ? 1 : -1; if (i === 10 || i === 11) continue;
-    x.fillStyle = 'rgba(2,1,0,0.82)'; x.fillRect(0, Math.min(ye, ye + dir * sh * 0.13), w, sh * 0.13);
-    for (let px = 0; px < w;) { const len = 20 + R() * 160; if (R() < 0.8) { x.fillStyle = `rgba(${180 + R() * 50},${120 + R() * 40},${70 + R() * 30},${0.10 + R() * 0.30})`; x.fillRect(px, Math.min(ye, ye - dir * (2 + R() * 3)), len, 2 + R() * 3); } else both((c, m) => { c.fillStyle = m ? '#303030' : 'rgba(3,1,0,0.9)'; c.beginPath(); c.ellipse(px + len / 2, ye - dir * 2, 4 + R() * 12, 3 + R() * 5, 0, 0, 7); c.fill(); }); px += len; }
+    x.fillStyle = 'rgba(2,1,0,0.88)'; x.fillRect(0, Math.min(ye, ye + dir * sh * 0.11), w, sh * 0.11); x.fillStyle = 'rgba(2,1,0,0.42)'; x.fillRect(0, Math.min(ye + dir * sh * 0.11, ye + dir * sh * 0.27), w, sh * 0.16);
+    { const yr = ye - dir * sh * 0.12, rawRow = i === 0 || i === N - 1;
+      for (let px = rr(0, 60); px < w; px += 112 + rr(-9, 9)) { const ry = yr + rr(-2.5, 2.5), dl = 12 + R() * 34, ga = 0.10 + R() * 0.22;
+        if (!rawRow) { x.fillStyle = `rgba(64,116,96,${ga})`; x.fillRect(px - 2.5, Math.min(ry, ry + dir * dl), 5, dl); }
+        both((c, m) => { c.fillStyle = m ? '#f6f6f6' : (rawRow ? 'rgb(206,122,74)' : 'rgb(128,74,46)'); c.beginPath(); c.arc(px, ry, 6.5, 0, 7); c.fill(); c.strokeStyle = m ? '#2a2a2a' : 'rgba(4,2,1,0.85)'; c.lineWidth = 1.6; c.stroke(); });
+        x.fillStyle = 'rgba(255,196,150,0.55)'; x.beginPath(); x.arc(px - 1.6, ry - 1.6, 2.2, 0, 7); x.fill(); } }
+    for (let px = 0; px < w;) { const len = 50 + R() * 380; if (R() < 0.86) { x.fillStyle = `rgba(${180 + R() * 50},${120 + R() * 40},${70 + R() * 30},${0.18 + R() * 0.34})`; x.fillRect(px, Math.min(ye, ye - dir * (2 + R() * 3)), len, 2 + R() * 3); } else both((c, m) => { c.fillStyle = m ? '#303030' : 'rgba(3,1,0,0.9)'; c.beginPath(); c.ellipse(px + len / 2, ye - dir * 2, 4 + R() * 12, 3 + R() * 5, 0, 0, 7); c.fill(); }); px += len; }
   }
 }
 // ---------- ground ----------
@@ -418,7 +423,7 @@ const KEEL_Y = 0.62;
   const pt = (s, u) => { const au = Math.abs(u), th = au * Math.PI / 2, w = wS(s), k = keel(s), sh = sheer(s), as = Math.abs(s), e1 = 0.62 + 0.4 * s * s + (s > 0 ? 0.6 * s * s * s : 0); const yf = 1 - Math.pow(Math.max(0, Math.cos(th)), 1.7); const z = Math.sign(u) * w * Math.pow(Math.sin(th), e1), y = k + (sh - k) * yf; const x = s * L / 2 + (s > 0 ? RAKE * Math.pow(yf, 1.1) * Math.pow(as, 6) : -0.95 * au * au * Math.pow(as, 10)); return [x, y, z]; };
   const nrm = (s, u) => { const e = 2e-3, a = pt(Math.min(.9995, s + e), u), b = pt(Math.max(-.9995, s - e), u), c = pt(s, Math.min(1, u + e)), d = pt(s, Math.max(-1, u - e)); const A = [a[0] - b[0], a[1] - b[1], a[2] - b[2]], B = [c[0] - d[0], c[1] - d[1], c[2] - d[2]]; let n = [A[1] * B[2] - A[2] * B[1], A[2] * B[0] - A[0] * B[2], A[0] * B[1] - A[1] * B[0]]; const l = Math.hypot(n[0], n[1], n[2]) || 1; n = n.map(v => v / l); if (n[2] * Math.sign(u) * Math.abs(u) - n[1] * (1 - Math.abs(u)) < 0) n = n.map(v => -v); return n; };
   // the planking is not finished: the last strake is hung only forward, the one below stops a little further aft
-  const CUT10 = parseFloat(Q.get('c10') || '0.52'), CUT9 = parseFloat(Q.get('c9') || '0.30');
+  const CUT10 = parseFloat(Q.get('c10') || '0.84'), CUT9 = parseFloat(Q.get('c9') || '0.75');
   const has = (s, k) => k < 9 || (k === 9 ? s > CUT9 : s > CUT10);
   const grid = (off, flip, lap) => {
     const pos = [], uv = [], idx = [], cols = 2 * NG + 1, per = NG / NSTR;
@@ -458,7 +463,7 @@ const KEEL_Y = 0.62;
     rail(-0.9995, CUT10 - 0.02, [[-0.035, 0.0], [0.035, 0.0], [0.035, -0.06], [-0.035, -0.06]], mOld, sd, 6);
   }
   // sawn frames; where the planking stops they stand untrimmed above the sheer
-  for (let s = -0.9; s < 0.9; s += 0.085) {
+  for (let s = -0.9; s < 0.93; s += 0.05) {
     const pts = [], open = s < CUT10 - 0.03;
     for (let k = -20; k <= 20; k++) { const u = k / 20, p = pt(s, u), n = nrm(s, u || 1e-4), o = 0.085; pts.push(new THREE.Vector3(p[0] - n[0] * o, p[1] - n[1] * o * 0.5, p[2] - n[2] * o)); }
     if (open) { const a = pts[0], b = pts[pts.length - 1], h = 0.16 + 0.14 * hash2(s * 31, 2); pts.unshift(new THREE.Vector3(a.x, a.y + h, a.z * 1.01)); pts.push(new THREE.Vector3(b.x, b.y + h * 0.8, b.z * 1.01)); }
@@ -467,7 +472,7 @@ const KEEL_Y = 0.62;
   // copper rivets along every lap
   {
     const list = [];
-    for (let k = 1; k < NSTR; k++) for (const sd of [-1, 1]) for (let x = -L / 2 * 0.97; x < L / 2 * 0.985; x += 0.165) { const s = x / (L / 2) + rr(-0.003, 0.003); if (!has(s, k)) continue; const u = sd * (k + 0.085) / NSTR, p = pt(s, u), n = nrm(s, u); list.push([p[0] + n[0] * 0.001, p[1] + n[1] * 0.001, p[2] + n[2] * 0.001]); }
+    for (let k = 1; k < NSTR && Q.has('riv'); k++) for (const sd of [-1, 1]) for (let x = -L / 2 * 0.97; x < L / 2 * 0.985; x += 0.165) { const s = x / (L / 2) + rr(-0.003, 0.003); if (!has(s, k)) continue; const u = sd * (k + 0.085) / NSTR, p = pt(s, u), n = nrm(s, u); list.push([p[0] + n[0] * 0.001, p[1] + n[1] * 0.001, p[2] + n[2] * 0.001]); }
     const im = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0115, 7, 5), mCu, list.length), M = new THREE.Matrix4();
     list.forEach((p, i) => { M.makeTranslation(p[0], p[1], p[2]); im.setMatrixAt(i, M); }); im.frustumCulled = false; boat.add(im);
   }
@@ -484,7 +489,7 @@ const KEEL_Y = 0.62;
   {
     const sp = u => { const p = pt(0.9995, u); return [p[0], p[1]]; };
     const M = 28, lead = [], trail = [], cuIn = [], cuOut = []; let T = [0, 1], N = [1, 0], top;
-    for (let k = 0; k <= M; k++) { const u = 0.06 + 0.94 * k / M, a = sp(Math.max(0, u - 0.01)), b = sp(Math.min(1, u + 0.01)), p = sp(u), l = Math.hypot(b[0] - a[0], b[1] - a[1]); T = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; N = [T[1], -T[0]]; const wl = 0.07 + 0.11 * u; lead.push([p[0] + N[0] * wl, p[1] + N[1] * wl]); trail.push([p[0] - N[0] * 0.07, p[1] - N[1] * 0.07]); if (u > 0.3) { cuOut.push([p[0] + N[0] * (wl + 0.004), p[1] + N[1] * (wl + 0.004)]); cuIn.push([p[0] + N[0] * (wl - 0.05), p[1] + N[1] * (wl - 0.05)]); } top = p; }
+    for (let k = 0; k <= M; k++) { const u = 0.06 + 0.94 * k / M, a = sp(Math.max(0, u - 0.01)), b = sp(Math.min(1, u + 0.01)), p = sp(u), l = Math.hypot(b[0] - a[0], b[1] - a[1]); T = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; N = [T[1], -T[0]]; const wl = 0.07 + 0.11 * u; lead.push([p[0] + N[0] * wl, p[1] + N[1] * wl]); trail.push([p[0] - N[0] * 0.07, p[1] - N[1] * 0.07]); if (u > 0.12) { cuOut.push([p[0] + N[0] * (wl + 0.004), p[1] + N[1] * (wl + 0.004)]); cuIn.push([p[0] + N[0] * (wl - 0.05), p[1] + N[1] * (wl - 0.05)]); } top = p; }
     const Hb = parseFloat(Q.get('hbl') || '1.9'), K = 24;
     for (let k = 1; k <= K; k++) { const t = k / K, c = [top[0] + T[0] * Hb * t, top[1] + T[1] * Hb * t], wl = 0.18 + 0.05 * t; lead.push([c[0] + N[0] * wl, c[1] + N[1] * wl]); if (t <= 0.78) { const tw = 0.07 + 0.52 * smooth(0, 0.2, t) * (1 - 0.62 * t / 0.78); trail.push([c[0] - N[0] * tw, c[1] - N[1] * tw]); } if (t < 0.97) { cuOut.push([c[0] + N[0] * (wl + 0.004), c[1] + N[1] * (wl + 0.004)]); cuIn.push([c[0] + N[0] * (wl - 0.05), c[1] + N[1] * (wl - 0.05)]); } }
     const mk = (a, b, depth, mat, bev) => { const shp = new THREE.Shape(); a.forEach((p, i) => i ? shp.lineTo(p[0], p[1]) : shp.moveTo(p[0], p[1])); for (let i = b.length - 1; i >= 0; i--) shp.lineTo(b[i][0], b[i][1]); const g = new THREE.ExtrudeGeometry(shp, { depth, bevelEnabled: bev > 0, bevelSize: bev, bevelThickness: bev, bevelSegments: 1 }); g.translate(0, 0, -depth / 2); const m = new THREE.Mesh(g, mat); boat.add(m); return m; };
@@ -504,7 +509,7 @@ const KEEL_Y = 0.62;
     beam([top[0] + rr(-0.1, 0.1), -KEEL_Y - 0.1, sd * (w + 1.15)], [top[0], top[1] - 0.02, sd * (w - 0.02)], 0.10, mOld);
   }
   {
-    const sd = parseFloat(Q.get('lad') || '1'), s = parseFloat(Q.get('ls') || '0.66'), top = pt(s, sd), w = Math.abs(top[2]);
+    const sd = parseFloat(Q.get('lad') || '1'), s = parseFloat(Q.get('ls') || '0.70'), top = pt(s, sd), w = Math.abs(top[2]);
     for (const o of [-0.21, 0.21]) beam([top[0] + o, -KEEL_Y - 0.05, sd * (w + 1.0)], [top[0] + o, top[1] + 0.55, sd * (w - 0.17)], 0.045, mAsh, 0.07);
     const f = [top[0], -KEEL_Y - 0.05, sd * (w + 1.0)], t = [top[0], top[1] + 0.55, sd * (w - 0.17)];
     for (let k = 1; k <= 8; k++) { const q = k / 9.2, y = f[1] + (t[1] - f[1]) * q, z = f[2] + (t[2] - f[2]) * q; const m = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.028, 0.04), mAsh); m.position.set(top[0], y, z); boat.add(m); }
@@ -513,7 +518,7 @@ const KEEL_Y = 0.62;
   const BX = parseFloat(Q.get('bx') || '-3.0'); boat.position.set(BCA * BX, KEEL_Y + groundH(0, 0), -BSA * BX); boat.rotation.y = CANOE_YAW;
   scene.add(boat);
   // bounce off the lit ground onto the shadow side
-  const fill = new THREE.DirectionalLight(new THREE.Color(1.0, 0.62, 0.38), parseFloat(Q.get('fill') || '1.0')); fill.position.set(-6, 0.5, 9); scene.add(fill);
+  const fill = new THREE.DirectionalLight(new THREE.Color(1.0, 0.62, 0.38), parseFloat(Q.get('fill') || '1.5')); fill.position.set(-6, 0.5, 9); scene.add(fill);
   // shavings on the ground under the boat
   const sg = new Geo(), turns = 1.3, n = 12, rad = 0.011, wd = 0.007, c = [0.36, 0.28, 0.17];
   for (let i = 0; i < n; i++) { const a0 = i / n * turns * 6.283, a1 = (i + 1) / n * turns * 6.283, x0 = i / n * 0.03, x1 = (i + 1) / n * 0.03; const A = [x0, rad + Math.cos(a0) * rad, Math.sin(a0) * rad], B = [x0 + wd, A[1], A[2]], C = [x1, rad + Math.cos(a1) * rad, Math.sin(a1) * rad], Dd = [x1 + wd, C[1], C[2]]; sg.tri(A, C, B, fN, c); sg.tri(B, C, Dd, fN, c); }
