@@ -10,7 +10,7 @@ export function buildStone(scene) {
   const cap = t => Math.pow(Math.max(0, 1 - Math.pow(Math.abs(2 * t - 1), 5)), 0.42), capT = t => Math.pow(Math.max(0, 1 - Math.pow(Math.abs(2 * t - 1), 9)), 0.3);
   for (let i = 0; i <= NT; i++) {
     const t = i / NT, a = -4.5 + 9 * t;
-    const top = (6.05 - 0.35 * ss(0.05, 0.36, t) - 2.0 * ss(0.36, 0.5, t) - 0.9 * ss(0.5, 0.72, t) - 1.65 * ss(0.72, 0.84, t) - 0.42) * capT(t);
+    const top = (6.05 - 0.35 * ss(0.05, 0.36, t) - 2.0 * ss(0.36, 0.5, t) - 0.9 * ss(0.5, 0.72, t) - 1.15 * ss(0.72, 0.84, t) - 0.42) * capT(t);
     const wn = lerp(3.35, 2.0, t) * cap(t), ws = lerp(2.7, 1.6, t) * cap(t);
     const under = ss(0.56, 0.64, t) * (1 - ss(0.78, 0.86, t));
     for (let j = 0; j < NP; j++) {
@@ -131,9 +131,9 @@ export function buildStone(scene) {
       float fres = .04 + .96 * pow(1. - max(dot(n, v), 0.), 5.);
       vec3 rd = reflect(-v, n);
       float run = texture2D(uNoise, vec2(vW.y * .7 + vW.x * .45 + vW.z * .3, flowS * .3 - uTime * .3)).g;
-      vec3 refl = skyCol(rd); refl = mix(refl, vec3(dot(refl, vec3(.3, .5, .2))), .6) * (.6 + .6 * run);
+      vec3 refl = skyCol(rd); refl = mix(refl, vec3(dot(refl, vec3(.3, .5, .2))), .6) * (.8 + .3 * run);
       float sp = pow(max(dot(rd, uSun), 0.), 90.) * lit;
-      c = mix(c, refl, clamp(wet * fres * 1.35 + damp * fres * .25, 0., 1.));
+      c = mix(c, refl, clamp(wet * (.035 + fres * 1.3) + damp * fres * .25, 0., 1.));
       c += uSunC * sp * (wet * 3. + damp * .3);
       c += vec3(.9, 1., 1.05) * wet * smoothstep(.5, .85, run) * .16 * (.4 + uFlow);
       // light thrown up from shallow water onto the shaded faces near it

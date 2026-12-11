@@ -19,11 +19,12 @@ const run=async(name,bot,limit=60)=>{const c=await b.newContext({...devices['iPh
 // A: does what most people do: walks at the stone until it stops him, then pokes at what is in front of him
 await run('walks to the stone and pokes it',async({push,note,p,touch})=>{await push(0,8500);await note();await touch('touchStart',196,300);await touch('touchEnd');await p.waitForTimeout(600);await touch('touchStart',196,230);await touch('touchEnd');for(let i=0;i<5;i++){await p.waitForTimeout(1000);await note();}});
 // B: stands doing nothing until the wind moves; turns his head the way it went (a real drag), walks that way, pokes at the middle of the screen
-await run('waits, then follows each breath of wind',async({push,note,p,el,touch})=>{let last=-1;
+await run('waits, then follows each breath of wind',async({push,note,p,el,touch,state})=>{let last=-1;
  while(el()<150){const s=await note();if(s.found.length>=2)break;
   if(s.n&&s.n.t!==last){last=s.n.t;await p.waitForTimeout(1200);
-   const want=Math.atan2(-s.n.x,-s.n.z);let dy=want-s.yaw;dy=Math.atan2(Math.sin(dy),Math.cos(dy));const px=-dy/0.0038;
-   await touch('touchStart',300,250);for(let i=1;i<=10;i++)await touch('touchMove',300+px*i/10,250);await touch('touchEnd');await p.waitForTimeout(400);
+   const want=Math.atan2(-s.n.x,-s.n.z);
+   for(let k=0;k<8;k++){const yw=(await state()).yaw;let dy=want-yw;dy=Math.atan2(Math.sin(dy),Math.cos(dy));if(Math.abs(dy)<0.06)break;const px=Math.max(-130,Math.min(130,-dy/0.0038));      // a few short drags, as a thumb does it
+    await touch('touchStart',250,250);for(let i=1;i<=8;i++)await touch('touchMove',250+px*i/8,250);await touch('touchEnd');await p.waitForTimeout(260);}
    await push(0,5200);await p.waitForTimeout(600);await touch('touchStart',196,330);await touch('touchEnd');await p.waitForTimeout(300);}
   await p.waitForTimeout(500);}},who==='owner'?90:60);      // the owner's wind is asked to hold off 45 s, so his first find comes later
 // C: wanders at random, pausing now and then

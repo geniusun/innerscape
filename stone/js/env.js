@@ -56,8 +56,8 @@ export function buildRanges(scene) {
       float y = vW.y, far = vL / 4.;
       float ang = atan(dir.y, dir.x);
       float rid = texture2D(uNoise, vec2(ang * 2.2 + vL, y * .004)).r, gul = texture2D(uNoise, vec2(ang * 9. + vL * 3., y * .0015)).g;
-      vec3 shade = mix(vec3(.17, .26, .38), vec3(.44, .56, .72), far) * (.72 + .5 * gul);
-      vec3 lit = mix(vec3(1.25, .78, .38), vec3(1.15, .86, .62), far) * (.45 + .6 * rid + .5 * gul);
+      vec3 shade = mix(vec3(.17, .26, .38), vec3(.44, .56, .72), far) * (.86 + .22 * gul);
+      vec3 lit = mix(vec3(1.25, .78, .38), vec3(1.15, .86, .62), far) * (.6 + .6 * rid + .22 * gul);
       float line = mix(70., -140., uGlow) + (1. - west) * 240. + (rid - .5) * 90.;      // where the sunlight has got down to
       float s = smoothstep(line, line + 90., y) * smoothstep(-.25, .5, west);
       vec3 c = mix(shade, lit, s * (.92 - .2 * far));
@@ -91,7 +91,7 @@ export function buildHill(scene) {
       ${body}
       float ridge = smoothstep(0., 30., vW.y);
       vec3 amb = skyAmb(n) * .9;
-      vec3 c = alb * (amb + uSunC * max(dot(n, uSun), 0.) * .35 * uGlow);
+      vec3 c = alb * (amb * (1. - .3 * uGlow) + uSunC * max(dot(n, uSun), 0.) * .14 * uGlow);
       c += vec3(1.2, .82, .42) * rim * ridge * (.35 + .65 * uGlow);
       gl_FragColor = vec4(mix(c, fogged(c, vW), .34), 1.);` + END + `}`;
   const m = new THREE.ShaderMaterial({
@@ -127,26 +127,32 @@ export function buildHill(scene) {
 }
 
 // ------------------------------------------------------------ what the moss looks like: one function, used by the ground, the fur and the cushions
-export const MOSS = /* glsl */`
+export const PATCH = /* glsl */`
 uniform sampler2D uText;
 uniform vec4 uPatch[4]; uniform vec2 uPatchK[4];
-// x: how green (0 dry .. 1 soaked), y: a groove pressed in the ground, z: someone else's trace, w: a written stroke that has not been watered
-vec4 wetAt(vec2 p){
-  vec4 m = texture2D(uWet, p / 96. + .5);
-  float n = texture2D(uNoise, p * .37).g, c = texture2D(uNoise, p * 1.3).a;
-  float w = smoothstep(.44, .56, m.r + (n - .5) * .26 + (c - .5) * .1);
-  float dryStroke = 0.;
+// x: strokes that have come up green, y: strokes still dry
+vec2 strokes(vec2 p, float n){
+  vec2 o = vec2(0.);
   for (int i = 0; i < 4; i++) {
     vec2 q = p - uPatch[i].xy, cs = uPatch[i].zw;
     vec2 l = vec2(dot(q, cs), dot(q, vec2(cs.y, -cs.x)));
     if (abs(l.x) < 2.4 && abs(l.y) < .75) {
       float gl = texture2D(uText, vec2(l.x / 4.8 + .5, 1. - (float(i) + .5 - l.y / 1.5) / 5.)).r;
-      gl = smoothstep(.25, .6, gl + (n - .5) * .3) * uPatchK[i].y;
-      w = max(w, gl * uPatchK[i].x);
-      dryStroke = max(dryStroke, gl * (1. - uPatchK[i].x));
+      gl = smoothstep(.3, .6, gl + (n - .5) * .14) * uPatchK[i].y;
+      o = max(o, vec2(gl * uPatchK[i].x, gl * (1. - uPatchK[i].x)));
     }
   }
-  return vec4(w, m.g, m.b, dryStroke);
+  return o;
+}
+`;
+export const MOSS = PATCH + /* glsl */`
+// x: how green (0 dry .. 1 soaked), y: a groove pressed in the ground, z: someone else's trace, w: a written stroke that has not been watered
+vec4 wetAt(vec2 p){
+  vec4 m = texture2D(uWet, p / 96. + .5);
+  float n = texture2D(uNoise, p * .37).g, c = texture2D(uNoise, p * 1.3).a;
+  float w = smoothstep(.44, .56, m.r + (n - .5) * .26 + (c - .5) * .1);
+  vec2 st = strokes(p, n);
+  return vec4(max(w, st.x), m.g, m.b, st.y);
 }
 vec3 mossAlb(vec2 p, vec4 w, out float plush){
   float big = texture2D(uNoise, p * .021).r, mid = texture2D(uNoise, p * .17).g, cell = texture2D(uNoise, p * .62).a;
@@ -198,7 +204,7 @@ export function buildGround(scene) {
       float bumpK = .06 + .05 * plush, gloss = 0.;
       // the furrow someone drew: pressed earth, dark; shining when there is water in it
       float gr = smoothstep(.25, .7, w.y);
-      alb = mix(alb, vec3(.16, .12, .08), gr * .8); hb -= gr * 1.4;
+      alb = mix(alb, vec3(.10, .085, .06), gr * .9); hb -= gr * 1.4;
       // the mound: beaten earth, with palm prints all over it
       float md = moundD(p), earth = 0., press = 0.;
       if (r < 11.) {
@@ -214,13 +220,13 @@ export function buildGround(scene) {
         // under the overhang: a line someone wrote with a finger
         vec2 q = p - uEave.xy; vec2 l = vec2(dot(q, uEave.zw), dot(q, vec2(uEave.w, -uEave.z)));
         float wr = 0.;
-        if (abs(l.x) < 1.25 && abs(l.y) < .2) {
-          vec2 uv = vec2(l.x / 2.5 + .5, 1. - (4.5 - l.y / .4 * .62) / 5.);
+        if (abs(l.x) < 1.6 && abs(l.y) < .26) {
+          vec2 uv = vec2(l.x / 3.2 + .5, 1. - (4.5 - l.y / .52 * .62) / 5.);
           wr = texture2D(uText, uv).r;
           float sm = (texture2D(uText, uv + vec2(.012, .01)).r + texture2D(uText, uv - vec2(.014, .006)).r + texture2D(uText, uv + vec2(-.008, .014)).r + wr) * .25;
           wr = mix(wr, smoothstep(.12, .5, sm + (fine - .5) * .5) * .55, uEaveK.y) * uEaveK.x;
-          ea = mix(ea, vec3(.50, .40, .28), .35 * (1. - damp));              // this bit is never rained on: paler
-        }
+          }
+        ea = mix(ea, vec3(.50, .40, .28), .4 * (1. - damp) * smoothstep(1.5, .9, abs(l.x) + (mid - .5) * .5) * smoothstep(.36, .12, abs(l.y) + (fine - .5) * .2));      // this bit is never rained on: paler
         press = max(press, wr * .8);
         ea *= 1. - press * (.34 + .25 * uGlow * step(.01, wr));
         hb = mix(hb, fine * .5 + mid * .4 - press * 1.3, earth); bumpK = mix(bumpK, .06, earth);
@@ -232,7 +238,7 @@ export function buildGround(scene) {
       // bump
       vec3 dpx = dFdx(vW), dpy = dFdy(vW); float bx = dFdx(hb), by = dFdy(hb); vec3 r1 = cross(dpy, n), r2 = cross(n, dpx); float det = dot(dpx, r1);
       float dist = distance(vW, cameraPosition);
-      n = normalize(abs(det) * n - bumpK * (1. - smoothstep(10., 34., dist)) * sign(det) * (bx * r1 + by * r2));
+      n = normalize(abs(det) * n - bumpK * (1. - smoothstep(7., 20., dist)) * sign(det) * (bx * r1 + by * r2));
       vec4 sh = texture2D(uShade, p / 96. + .5);
       float lit = termLit(vW) * sh.r, ao = mix(1., sh.g, smoothstep(48., 44., r));
       float nl = max(dot(n, uSun), 0.);
@@ -265,22 +271,26 @@ export function buildShells(scene) {
     uniforms: U,
     vertexShader: GL + `attribute float aLay; uniform vec2 uC; varying vec3 vW; varying float vL;
       void main(){ vec2 p = position.xz + uC; vL = aLay; vW = vec3(p.x, groundH(p) + aLay * .062, p.y); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
-    fragmentShader: GL + MOSS + `varying vec3 vW; varying float vL; uniform vec2 uC;
-    void main(){
+    fragmentShader: GL + PATCH + `varying vec3 vW; varying float vL; uniform vec2 uC;
+    void main(){      // the pile: kept cheap, it is drawn several times over
       vec2 p = vW.xz; float r = length(p);
       if (r > ${(R_FENCE - 0.2).toFixed(1)}) discard;
-      float md = moundD(p); if (md < 5.5) discard;
-      vec4 w = wetAt(p); float plush;
-      vec3 alb = mossAlb(p, w, plush);
-      float tuft = texture2D(uNoise, p * .45).b, fib = texture2D(uNoise, p * 1.9).b, lump = texture2D(uNoise, p * .19).g;
-      float len = plush * (.55 + .6 * lump) * (1. - smoothstep(.3, .7, w.y)) * (1. - smoothstep(${(RAD * 0.6).toFixed(1)}, ${(RAD * 0.97).toFixed(1)}, distance(p, uC)));
-      if ((tuft * .55 + fib * .45) * len * 1.9 < vL) discard;
-      vec4 sh = texture2D(uShade, p / 96. + .5);
+      vec4 m = texture2D(uWet, p / 96. + .5);
+      vec4 n1 = texture2D(uNoise, p * .45), n2 = texture2D(uNoise, p * 1.9);
+      float wet = smoothstep(.44, .56, m.r + (n1.g - .5) * .3);
+      vec2 st = strokes(p, n1.g); wet = max(wet, st.x);
+      float len = mix(.5 + .3 * st.y, 1., wet) * (.55 + .6 * n1.r) * (1. - smoothstep(.3, .7, m.g)) * (1. - smoothstep(${(RAD * 0.6).toFixed(1)}, ${(RAD * 0.97).toFixed(1)}, distance(p, uC)));
+      if ((n1.b * .55 + n2.b * .45) * len * 1.9 < vL) discard;
+      if (moundD(p) < 5.5) discard;
+      vec3 dry = mix(vec3(.50, .47, .345), vec3(.60, .49, .27), n1.g) * (.8 + .4 * n2.g);
+      vec3 grn = mix(vec3(.055, .17, .030), vec3(.21, .36, .060), n1.g * .6 + n2.b * .4);
+      vec3 alb = mix(dry * (1. - .22 * st.y), grn, wet);
+      vec2 sh = texture2D(uShade, p / 96. + .5).rg;
       float lit = termLit(vW) * sh.r;
       vec3 v = normalize(cameraPosition - vW);
-      vec3 c = alb * (.55 + .75 * vL) * (mix(uAmbB, uAmbT, .82) * sh.g * (1. - .22 * lit * uGlow) + uSunC * lit * (.3 + .3 * vL) * max(uSun.y * 2.2, .3));
+      vec3 c = alb * (.5 + .8 * vL) * (mix(uAmbB, uAmbT, .82) * sh.g * (1. - .22 * lit * uGlow) + uSunC * lit * (.25 + .35 * vL) * max(uSun.y * 2.2, .3));
       float back = pow(max(dot(-v, uSun), 0.), 2.5);
-      c += vec3(.55, .62, .06) * w.x * lit * (.25 + .75 * back) * (.2 + .3 * vL);
+      c += vec3(.55, .62, .06) * wet * lit * (.25 + .75 * back) * (.2 + .3 * vL);
       gl_FragColor = vec4(fogged(c, vW), 1.);` + END + `}`,
   });
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 2; if (!QUERY.has('noshell')) scene.add(mesh);
@@ -309,7 +319,7 @@ export function buildCushions(scene, paths) {
       void main(){
         vec2 c = aI.xy; float wet = smoothstep(.44, .56, texture2D(uWet, c / 96. + .5).r + (aI.w - .5) * .2);
         float groove = texture2D(uWet, c / 96. + .5).g;
-        float s = aI.z * mix(2.3, 1.25, wet) * (1. - smoothstep(.2, .6, groove)), an = aI.w * 6.28;
+        float s = aI.z * wet * 1.25 * (1. - smoothstep(.08, .4, groove)), an = aI.w * 6.28;
         vec3 p = position; p.xz = mat2(cos(an), -sin(an), sin(an), cos(an)) * (p.xz * vec2(1., .72 + .5 * fract(aI.w * 5.)));
         vN = normalize(vec3(p.x, p.y * 1.6 + .25, p.z) * vec3(mix(.08, 1., wet), 1., mix(.08, 1., wet)) + vec3(0., mix(2., 0., wet), 0.)); vWet = wet;
         vT = p.y;
@@ -423,7 +433,7 @@ export function makeTextSheet() {
       const chars = Array.from(text), two = chars.length > 9 && row < 4, lines = two ? [chars.slice(0, Math.ceil(chars.length / 2)).join(''), chars.slice(Math.ceil(chars.length / 2)).join('')] : [text];
       if (by && row < 4) lines[lines.length - 1] += '  ' + by;
       const size = row === 4 ? 58 : two ? 54 : Math.min(92, 940 / Math.max(1, Array.from(lines[0]).length));
-      cx.font = `900 ${size}px ${FONT}`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = '#fff'; cx.strokeStyle = '#fff'; cx.lineWidth = row === 4 ? 2 : size * 0.07; cx.lineJoin = 'round';
+      cx.font = `900 ${size}px ${FONT}`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = '#fff'; cx.strokeStyle = '#fff'; cx.lineWidth = row === 4 ? 2 : size * 0.025; cx.lineJoin = 'round';
       lines.forEach((ln, i) => { const y = row * 128 + (two ? 34 + i * 60 : 64); cx.strokeText(ln, 512, y, 990); cx.fillText(ln, 512, y, 990); });
       tex.needsUpdate = true;
     },

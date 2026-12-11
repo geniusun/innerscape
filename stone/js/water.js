@@ -6,7 +6,7 @@ const WATER_FRAG = /* glsl */`
 vec4 waterCol(vec3 p, vec2 flow, float k){
   vec3 v = normalize(cameraPosition - p);
   vec2 uv = p.xz * 2.2 - flow * uTime * .55;
-  vec2 nn = (texture2D(uNoise, uv * .6).rg + texture2D(uNoise, uv * 1.4 + .4).gr - 1.) * .11 * k;
+  vec2 nn = (texture2D(uNoise, uv * .11).rg + texture2D(uNoise, uv * .27 + .4).gr - 1.) * .07 * k;
   vec3 n = normalize(vec3(nn.x, 1., nn.y));
   float fr = .03 + .97 * pow(1. - max(dot(n, v), 0.), 5.);
   vec3 rd = reflect(-v, n);
@@ -28,10 +28,10 @@ export function buildStreams(scene, n) {
     g.setAttribute('position', bp); g.setAttribute('aS', bs); g.setIndex(idx); g.setDrawRange(0, 0);
     const Us = U_({ uReach: { value: 0 }, uW: { value: 1 } });
     const m = new THREE.ShaderMaterial({
-      uniforms: Us, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      uniforms: Us, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -8,
       vertexShader: GL + `attribute vec4 aS; uniform float uReach, uW; varying vec3 vW; varying vec3 vS; varying vec2 vF;
-        void main(){ float w = (.105 - .05 * clamp(aS.x / 30., 0., 1.)) * uW * smoothstep(uReach + .05, uReach - .9, aS.x) + .012;
-          vec3 p = position; p.xz += aS.zw * aS.y * w; p.y = groundH(p.xz) + .014;
+        void main(){ float w = (.115 - .04 * clamp(aS.x / 30., 0., 1.)) * uW * smoothstep(uReach + .05, uReach - .9, aS.x) + .012;
+          vec3 p = position; p.xz += aS.zw * aS.y * w; p.y = groundH(p.xz) + .03;
           vW = p; vS = vec3(aS.x, aS.y, w); vF = vec2(aS.w, -aS.z); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
       fragmentShader: GL + WATER_FRAG + `varying vec3 vW; varying vec3 vS; varying vec2 vF; uniform float uReach;
         void main(){ if (vS.x > uReach) discard;
@@ -56,7 +56,7 @@ export function buildPool(scene, x, y, z, rad, wob, lie) {
   const g = new THREE.CircleGeometry(1, 28); g.rotateX(-Math.PI / 2);
   const p = g.attributes.position; for (let i = 1; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + wob * (Math.sin(a * 3 + 1) * 0.5 + Math.sin(a * 5 + 2) * 0.3); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
   const m = new THREE.ShaderMaterial({
-    uniforms: U_({ uLie: { value: lie ? 1 : 0 } }), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    uniforms: U_({ uLie: { value: lie ? 1 : 0 } }), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -8,
     vertexShader: GL + `varying vec3 vW; varying float vR; uniform float uLie; void main(){ vR = length(position.xz); vec4 w = modelMatrix * vec4(position, 1.); if (uLie > .5) w.y = groundH(w.xz) + .016; vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: GL + WATER_FRAG + `varying vec3 vW; varying float vR;
       void main(){ vec4 wc = waterCol(vW, vec2(.3, .2), .7 + uFlow * .6); gl_FragColor = vec4(fogged(wc.rgb, vW), smoothstep(1.15, .8, vR) * wc.a);` + END + `}`,

@@ -69,7 +69,7 @@ function mkPath(p0, h0, h1, len, seed, aim) {
 }
 const SP_A = toWorld(4.95, -0.12), SP_B = toWorld(4.15, 1.5), SP_C = toWorld(4.1, -1.55);
 export const STREAMS = [
-  { id: 'a', pts: mkPath(SP_A, 160 * D2R, 0, 42, 1.3, [SPAWN.x * 1.3 + 0.616 * 3.5, SPAWN.z * 1.3 - 0.788 * 3.5]), base: 37 },      // the long one: it comes to meet you
+  { id: 'a', pts: mkPath(SP_A, 160 * D2R, 0, 42, 1.3, [SPAWN.x * 1.3 + 0.616 * 3.5, SPAWN.z * 1.3 - 0.788 * 3.5]), base: 34.5 },      // the long one: it comes to meet you
   { id: 'b', pts: mkPath(SP_B, 236 * D2R, 272 * D2R, 26, 4.1), base: 22 },                          // north: half of it is lost in the washed-out earth
   { id: 'c', pts: mkPath(SP_C, 100 * D2R, 84 * D2R, 28, 2.6), base: 24 },                          // south
 ];

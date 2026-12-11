@@ -199,7 +199,7 @@ function paint() {
   wet.begin();
   for (const run of RUN) {
     if (run.reach > 0.3) wet.band(run.pts, 0, run.reach, bandW(0, 99), bandW(run.reach, 99) * 0.8, false);
-    wet.groove(run.pts, 0, run.furLen ? (run.pts.length - 1) * 0.5 : run.reach + 0.2, 0.15);
+    wet.groove(run.pts, 0, run.furLen ? (run.pts.length - 1) * 0.5 : run.reach + 0.2, 0.24);
   }
   wet.groove(STUB, 0, 1, 0.13);
   for (const f of FRIENDS) { if (f.f.length > 1) { wet.band(f.f, 0, (f.f.length - 1) * 0.5, 0.8, 0.5, true); wet.groove(f.f, 0, (f.f.length - 1) * 0.5, 0.12); } for (const p of f.r) wet.blob(p[0], p[1], 0.3, 0.42, true); }
@@ -281,7 +281,7 @@ canvas.addEventListener('pointerdown', e => {
   if (panelOpen) { closePanel(); return; }
   try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* pointer already gone */ }
   const p = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), mode: 'look' };
-  if (TOUCH && joy.id === null && inJoyZone(e.clientX, e.clientY) && !leadHit(e.clientX, e.clientY, true)) { p.mode = 'joy'; joy.id = e.pointerId; joyDown(e); }
+  if (TOUCH && joy.id === null && inJoyZone(e.clientX, e.clientY)) { p.mode = 'joy'; joy.id = e.pointerId; joyDown(e); }
   else if (!S.lead && leadHit(e.clientX, e.clientY, false)) p.mode = 'lead';      // a finger put down on the front of a run: the only drag that is not a turn of the head
   ptr.set(e.pointerId, p);
 });
@@ -474,7 +474,7 @@ function leadHit(cx, cy, peek) {
   setRay(cx, cy); const g = floorHit(14); if (!g) return false;
   for (const run of RUN) {
     at(run.pts, run.reach, _a);
-    if (Math.hypot(g.x - _a[0], g.z - _a[1]) < (TOUCH ? 1.15 : 0.85) && Math.hypot(_a[0] - player.x, _a[1] - player.z) < 8) {
+    if (Math.hypot(g.x - _a[0], g.z - _a[1]) < (TOUCH ? 0.8 : 0.6) && Math.hypot(_a[0] - player.x, _a[1] - player.z) < 6) {
       if (peek) return true;
       const i = run.i;
       if (!ST.fur[i].length) { ST.anchor[i] = clamp(Math.round(run.reach * 2), 4, STREAMS[i].pts.length - 1); const p = STREAMS[i].pts[ST.anchor[i]]; S.lead = { i, lx: p[0], lz: p[1] }; }
@@ -559,7 +559,7 @@ function footfall() {
     const s = Math.sin(player.yaw), c = Math.cos(player.yaw), side = (PRINTS.length % 2 ? 1 : -1) * 0.14;
     PRINTS.push([x + c * side, z - s * side, S.t]); if (PRINTS.length > 60) PRINTS.shift();
     S.feet -= 1 / 22; S.dirty = true;
-    if (++S.dryPrints >= 5) discover('steps');
+    if (++S.dryPrints >= 4) discover('steps');
   }
   S.routeD += 1.5; if (S.routeD >= 3) { S.routeD = 0; ROUTE.push([r1(x), r1(z)]); if (ROUTE.length > 160) ROUTE.splice(1, 2); }
 }
@@ -630,10 +630,11 @@ function nudgeTarget() {
   if (sunReady() && ST.cleared >= 3) return [BASIN_STAND.x, BASIN_STAND.z];
   let best = null, bd = 1e9;
   const see = (x, z) => { const d = Math.hypot(x - player.x, z - player.z); if (d < bd && d > 1.5) { bd = d; best = [x, z]; } };
-  if (!ST.found.steps) { at(RUN[0].pts, Math.max(2, RUN[0].reach - 3.5), _a); see(_a[0], _a[1]); }      // into the green, a little way up from its end: feet get wet there
+  // first the thing that needs no hands: into the green a little way up from its end, where feet get wet
+  if (!ST.found.steps) { at(RUN[0].pts, Math.max(2, RUN[0].reach - 3.5), _a); return [_a[0], _a[1]]; }
   at(RUN[0].pts, RUN[0].reach, _a);
-  if (!ST.found.lead && ST.found.steps) see(_a[0], _a[1]);
-  if (!ST.found.word) see(PATCH[0].x, PATCH[0].z);
+  if (!ST.found.lead) see(_a[0], _a[1]);
+  if (!ST.found.word && ST.found.lead) see(PATCH[0].x, PATCH[0].z);
   if (!ST.found.fill) see(LUMP.x, LUMP.z);
   if (!ST.found.clear || !ST.found.petal) see(BASIN_STAND.x, BASIN_STAND.z);
   if (!ST.found.knock) see(BASIN_STAND.x - 1, BASIN_STAND.z + 2.5);
@@ -694,11 +695,11 @@ function worldStep(dt) {
   if (glow > 0.25) {
     S.steamT -= dt;
     while (S.steamT <= 0) {
-      S.steamT += (LOW ? 0.09 : 0.055) / glow;
+      S.steamT += (LOW ? 0.07 : 0.04) / glow;
       const run = RUN[Math.floor(Math.random() * 3)], s = 2 + Math.random() * Math.max(1, run.reach - 2); at(run.pts, s, _a);
       const far = 0.5 + 0.9 * s / 28, x = _a[0] + (Math.random() - 0.5) * 1.4, z = _a[1] + (Math.random() - 0.5) * 1.4, gy = groundH(x, z);
       const lit = gy + 0.2 > G.uTermH.value + (x * AZ[0] + z * AZ[1]) * G.uTermK.value;
-      if (lit && Math.random() < far) { points.spawn(0, x, gy + 0.07, z, -AZ[0] * 0.12 + (Math.random() - 0.5) * 0.1, 0.07 + Math.random() * 0.06, -AZ[1] * 0.12 + (Math.random() - 0.5) * 0.1, 0.55 + Math.random() * 0.5, 4 + Math.random() * 3, 0.85); if (!ST.steamSaid && Math.hypot(x - player.x, z - player.z) < 7) { ST.steamSaid = true; say(LINES.steam, 4); } }
+      if (lit && Math.random() < far) { points.spawn(0, x, gy + 0.09, z, -AZ[0] * 0.12 + (Math.random() - 0.5) * 0.1, 0.06 + Math.random() * 0.05, -AZ[1] * 0.12 + (Math.random() - 0.5) * 0.1, 0.7 + Math.random() * 0.7, 4.5 + Math.random() * 3, 1); if (!ST.steamSaid && Math.hypot(x - player.x, z - player.z) < 7) { ST.steamSaid = true; say(LINES.steam, 4); } }
     }
     if (Math.random() < dt * 0.5) { const p = stone.surf(4.3 + Math.random() * 0.4, (Math.random() - 0.5) * 2.4, -0.3); points.spawn(2, p.x, p.y, p.z, 0, 0, 0, 0.03, 0.6, 1); AU.drip(); }
   }
@@ -806,6 +807,7 @@ function runShot() {
   if (QUERY.has('sun')) { S.el = +QUERY.get('sun') || 15; ST.sun = S.el >= 15; } else if (SHOT === 'climax') { S.el = 15; ST.sun = true; }
   if (QUERY.has('fur')) { ST.anchor[0] = Math.round(RUN[0].reach * 2); const a = PATCH[0], p0 = STREAMS[0].pts[ST.anchor[0]]; for (let k = 1; k <= 8; k++) ST.fur[0].push([lerp(p0[0], a.x, k / 8) + Math.sin(k) * 0.2, lerp(p0[1], a.z, k / 8)]); rebuildRun(0); S.shown[0] = 1; G.uPatchK.value[0].x = 1; }
   if (QUERY.has('prints')) for (let k = 0; k < 9; k++) { at(RUN[0].pts, RUN[0].reach - 2, _a); PRINTS.push([_a[0] - 0.9 - k * 0.42 + (k % 2) * 0.1, _a[1] - 0.6 - k * 0.62 + (k % 2 ? 0.16 : -0.16), -k * 2.5]); }
+  if (QUERY.has('eave')) { sheet.set(4, QUERY.get('eave')); ground.U.uEaveK.value.x = 1; }
   if (QUERY.has('sheet')) { ST.sun = true; openSheet(); $('reveal').style.transition = 'none'; }
   const pn = QUERY.get('panel'); if (pn) { $('panel').style.transition = 'none'; if (pn === 'write') writePanel(false); else if (pn === 'leave') { S.mode = 'sheet'; leavePanel(); } else showLink('带回去', BASE + '#r=' + enc({ n: '阿青', m: '你这块石头真沉', si: 0, f: [], r: [], h: 0, p: 1, t: 1 }), '链接已复制。发给他，他才看得到。'); }
   applyLook(); targets(); for (const r of RUN) { r.reach = r.target; ribbons[r.i].U.uReach.value = r.reach; }
@@ -824,7 +826,7 @@ function runShot() {
     top: () => { cam = [-9, 15, -11, 0.5, 2.5, 0.5]; },
     stone3: () => { const q = toWorld(1, 12); cam = [q[0], gy(q[0], q[1]), q[1], 0, 3.2, 0]; },
     basin: () => { cam = [BASIN_STAND.x, gy(BASIN_STAND.x, BASIN_STAND.z), BASIN_STAND.z, BASIN_POS.x, BASIN_POS.y - 0.25, BASIN_POS.z]; },
-    moss: () => { cam = [tip[0] - 2.6, gy(tip[0], tip[1]) - 0.35, tip[1] - 1.6, tip[0] + 1.2, groundH(tip[0], tip[1]), tip[1] + 0.9]; },
+    moss: () => { const q = at(RUN[0].pts, RUN[0].reach - 3.5, [0, 0, 0, 0]), l = Math.hypot(q[2], q[3]), nx = -q[3] / l, nz = q[2] / l; cam = [q[0] + nx * 2.3 + q[2] / l * 1.2, gy(q[0], q[1]) - 0.5, q[1] + nz * 2.3 + q[3] / l * 1.2, q[0] - q[2] / l * 2.5, groundH(q[0], q[1]) + 0.1, q[1] - q[3] / l * 2.5]; },
     trail: () => { cam = [tip[0] - 3.5, gy(tip[0], tip[1]), tip[1] - 2.6, mid[0], 1.2, mid[1]]; },
     climax: () => { if (!QUERY.has('sun')) { S.el = 15; ST.sun = true; } cam = [mid[0] - 0.5, gy(mid[0], mid[1]), mid[1] - 0.4, 0.3, 3.3, 0.2]; },
     gully: () => { cam = [LUMP.x - 1.9, gy(LUMP.x - 1.9, LUMP.z - 1.6) - 0.3, LUMP.z - 1.6, LUMP.x + 0.4, groundH(LUMP.x, LUMP.z), LUMP.z + 0.5]; },
