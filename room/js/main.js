@@ -62,7 +62,7 @@ function applyLight() {
   R.bounce.color.setRGB(L.s[0] * (0.5 + wc[0] * 0.5), L.s[1] * (0.5 + wc[1] * 0.5), L.s[2] * (0.5 + wc[2] * 0.5)); R.bounce.intensity = L.i * 0.55 * open[0]; R.bounce2.color.copy(R.bounce.color); R.bounce2.intensity = L.i * 1.0 * others;
   R.lamps.forEach((l, i) => { const on = (st.l >> i) & 1; l.pl.intensity = on ? 5.5 * L.lamp : 0; l.bulb.material.color.setRGB(on ? 9 * L.lamp + 1 : 0.05, on ? 5 * L.lamp + 0.6 : 0.05, on ? 2 * L.lamp + 0.2 : 0.05); l.gl.material.opacity = on ? 0.5 * L.lamp : 0; });
   R.readLamp.pl.intensity = 4 * L.lamp; R.readLamp.bulb.material.color.setRGB(8 * L.lamp + 1, 4.4 * L.lamp + 0.6, 1.8 * L.lamp + 0.2);
-  const u = fx.uni; u.uVolK.value = L.vol * 0.2 * rainy; u.uFog.value = L.fog * 0.35 * rainy; u.uFogCol.value.setRGB(L.he[0] * 0.5, L.he[1] * 0.5, L.he[2] * 0.5); u.uExp.value = L.exp * (1 - others * 0.22); R.dust.material.uniforms.uDustN.value = 1 - others * 0.6; u.uTint.value.setRGB(...L.tint);
+  const u = fx.uni; u.uVolK.value = L.vol * 0.115 * rainy; u.uFog.value = L.fog * 0.35 * rainy; u.uFogCol.value.setRGB(L.he[0] * 0.5, L.he[1] * 0.5, L.he[2] * 0.5); u.uExp.value = L.exp * (1 - others * 0.22); R.dust.material.uniforms.uDustN.value = 1 - others * 0.6; u.uTint.value.setRGB(...L.tint);
   fx.floorU.uReflK.value = R.reflBase * 1.3; scene.environmentIntensity = R.envK;
   if (R.praiseMesh) R.praiseMesh.material.color.setRGB(L.s[0] * L.i * 0.42, L.s[1] * L.i * 0.42, L.s[2] * L.i * 0.42);
   R.tick.material.color.setRGB(L.s[0] * 3 + 1, L.s[1] * 3 + 0.8, L.s[2] * 3 + 0.4);

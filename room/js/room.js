@@ -156,7 +156,7 @@ export function applyVariant(R, fx, a) {
   M.wall.normalScale.setScalar(V.wall === 'earth' ? 1.2 : 0.8); M.wall.needsUpdate = M.floor.needsUpdate = true;
   fx.floorU.uWater.value = V.water; R.rug.visible = !V.water; R.reflBase = V.refl; R.band.visible = !!V.band; R.leftShelf.visible = !!V.books; R.books.count = V.books ? R.bookData.length : R.nBooksR; R.envK = V.env;
 }
-const BOOKC = [[0.42, 0.36, 0.28], [0.2, 0.2, 0.22], [0.55, 0.5, 0.42], [0.3, 0.18, 0.14], [0.62, 0.58, 0.5], [0.16, 0.2, 0.24], [0.36, 0.3, 0.2]];
+const BOOKC = [[0.72, 0.66, 0.54], [0.26, 0.3, 0.36], [0.8, 0.76, 0.66], [0.5, 0.24, 0.16], [0.62, 0.6, 0.56], [0.2, 0.32, 0.4], [0.66, 0.52, 0.3]];
 export function applyAccent(R, e) {
   const A = ACCENTS[e], c = new THREE.Color(); R.accent = A; R.mat.cloth.color.setRGB(...A);
   R.bookData.forEach((b, i) => { if (b[7] < 0.22) c.setRGB(A[0] * (0.6 + b[8] * 0.7), A[1] * (0.6 + b[8] * 0.7), A[2] * (0.6 + b[8] * 0.7)); else { const k = BOOKC[Math.floor(b[8] * 7) % 7]; c.setRGB(k[0], k[1], k[2]); } R.books.setColorAt(i, c); }); R.books.instanceColor.needsUpdate = true;
@@ -195,7 +195,7 @@ export function setTexts(R, o) { // o: {wins:[...], name, praise, firstDay, home
     const s = plane(0.5, 0.14, textTex([{ t: o.name }], Object.assign({ w: 512, h: 144, size: 96, weight: 500 }, ink))); s.rotation.y = -Math.PI / 2; s.position.set(4.493, 0.82, 2.2); }
   if (o.praise) { const tx = textTex([{ t: o.praise }], { w: 1024, h: 320, size: 230, weight: 900 }), geo = new THREE.PlaneGeometry(2.3, 0.72); const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + p.getY(i) * 0.55); geo.rotateX(-Math.PI / 2);
     const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tx, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); m.position.set(-2.9, 0.006, -3.4); g.add(m); R.praiseMesh = m; }
-  { const m = plane(1.5, 0.16, textTex([{ t: o.firstDay || '' }], Object.assign({ w: 1024, h: 110, size: 64, weight: 500 }, ink))); m.rotation.y = Math.PI; m.position.set(0, 3.72, 10.993); }
+  { const m = plane(1.7, 0.18, null, new THREE.MeshBasicMaterial({ map: textTex([{ t: o.firstDay || '' }], { w: 1024, h: 110, size: 64, weight: 600 }), transparent: true, color: new THREE.Color(0.5, 0.34, 0.14), depthWrite: false })); m.rotation.y = Math.PI; m.position.set(0, 3.72, 10.99); }
   if (o.owner && o.home) { const m = plane(0.6, 0.09, textTex([{ t: o.home }], { w: 512, h: 80, size: 46, weight: 500, engrave: true })); m.rotation.x = -Math.PI / 2; m.rotation.z = Math.PI; m.position.set(0.55, 0.052, 11.05); }
   if (o.note) { const m = plane(0.2, 0.14, null, new THREE.MeshStandardMaterial({ map: textTex([{ t: o.note.slice(0, 10) }, { t: o.note.slice(10, 20) }], { w: 512, h: 360, size: 46, bg: '#ece6d6', color: '#241a10', weight: 500 }), roughness: 0.9 })); m.rotation.set(-Math.PI / 2, 0, -0.25); m.position.set(-0.22, 0.783, 0.75); m.castShadow = true; }
 }
