@@ -18,7 +18,7 @@ void main(){
   vec2 gr = vec2(texture2D(uNoise, q * .33 + vec2(.0025, 0.)).b - b0, texture2D(uNoise, q * .33 + vec2(0., .0025)).b - b0) * .8;
   n = normalize(n + vec3(gr.x, 0., gr.y) * 2.2 * near);
   vec3 alb = mix(vec3(.105, .075, .055), vec3(.24, .175, .115), n2 * .55 + n3 * .45);
-  alb *= mix(1., .62 + .6 * smoothstep(0., .3, lf.a), near) * (.8 + .4 * lf.r);
+  alb *= mix(1., (.84 + .22 * smoothstep(0., .3, lf.a)) * (.72 + .56 * b0), near) * (.8 + .4 * lf.r);
   alb = mix(alb, alb * vec3(1.25, 1.05, .8), near * smoothstep(.55, .8, lf.g) * .6);
   alb = mix(alb, vec3(.17, .15, .14), .4 * n1);
   float farK = smoothstep(110., 520., dcam), fz = texture2D(uNoise, p * .021).g, fz2 = texture2D(uNoise, p * .006).r;
@@ -214,7 +214,7 @@ export function buildBeam(scene) {
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, u: { uH: { value: H } },
     vs: `//GL
 uniform float uH; varying vec3 vW; varying vec3 vN; varying float vY;
-void main(){ float y = position.y * position.y * uH; float R = (uBeam.z + y * .02) * 1.5; vec3 wp = vec3(position.x * R + uBeam.x * y, y - .3, position.z * R + uBeam.y * y);
+void main(){ float y = position.y * position.y * uH; float R = (uBeam.z + y * .02) * 1.2; vec3 wp = vec3(position.x * R + uBeam.x * y, y - .3, position.z * R + uBeam.y * y);
   vW = wp; vN = normalize(vec3(position.x, -.02, position.z)); vY = y; gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.); }`,
     fs: `//GL
 uniform float uH; varying vec3 vW; varying vec3 vN; varying float vY;
@@ -238,7 +238,7 @@ export function buildVapour(scene, o) {
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3)); g.setIndex([0, 1, 2, 2, 1, 3]);
   g.setAttribute('iS', new THREE.InstancedBufferAttribute(seeds, 4)); g.instanceCount = n;
   if (o.along) g.setAttribute('iP', new THREE.InstancedBufferAttribute(o.along, 4));
-  const U = { uOrg: { value: new THREE.Vector3(o.x, o.y, o.z) }, uShape: { value: new THREE.Vector4(o.spread, o.height, o.size0, o.size1) }, uCol: { value: new THREE.Vector3(...o.col) }, uAmt: { value: o.amt == null ? 1 : o.amt }, uSpeed: { value: o.speed || 0.05 }, uPart: { value: 0 }, uBeamK: { value: o.beamK == null ? 1 : o.beamK }, uLow: { value: o.low == null ? 1 : o.low } };
+  const U = { uOrg: { value: new THREE.Vector3(o.x, o.y, o.z) }, uShape: { value: new THREE.Vector4(o.spread, o.height, o.size0, o.size1) }, uCol: { value: new THREE.Vector3(...o.col) }, uAmt: { value: o.amt == null ? 1 : o.amt }, uSpeed: { value: o.speed || 0.05 }, uPart: { value: 0 }, uBeamK: { value: o.beamK == null ? 1 : o.beamK }, uLow: { value: o.low == null ? 1 : o.low }, uNearK: { value: o.nearK == null ? 1 : o.nearK } };
   const m = mat({
     transparent: true, depthWrite: false, u: U,
     vs: `//GL
@@ -256,13 +256,13 @@ void main(){ float t = fract(uTime * uSpeed * (.7 + .6 * iS.y) + iS.x), a = iS.z
   vA = smoothstep(0., .1, t) * (1. - smoothstep(.45, 1., t)) * gate * mix(uLow, 1., smoothstep(3., 45., y)); vSz = s;
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.); }`,
     fs: `//GL
-uniform vec3 uCol; uniform float uAmt, uBeamK; varying vec2 vUv; varying float vA, vT, vS, vSz; varying vec3 vW;
+uniform vec3 uCol; uniform float uAmt, uBeamK, uNearK; varying vec2 vUv; varying float vA, vT, vS, vSz; varying vec3 vW;
 void main(){ float d = length(vUv); if (d > 1.) discard;
   float ca = cos(vS * 6.3 + uTime * .05), sa = sin(vS * 6.3 + uTime * .05); vec2 q = mat2(ca, -sa, sa, ca) * vUv;
   float n = texture2D(uNoise, q * .22 + vS * 3.1 + vec2(0., -uTime * .012)).r, n2 = texture2D(uNoise, q * .5 + vS).g;
   float a = smoothstep(1., .15, d) * smoothstep(.28, .75, n * .7 + n2 * .3 + (1. - d) * .35);
   float dcam = distance(vW, cameraPosition);
-  a *= vA * uAmt * smoothstep(vSz * .5, vSz * 2.6 + .5, dcam);
+  a *= vA * uAmt * smoothstep(vSz * .5, vSz * 2.6 + .5, dcam) * mix(uNearK, 1., smoothstep(50., 500., dcam));
   vec3 col = uCol * (mix(uGndC, uSkyC, .75) * 1.25 + uSunC * .35 + uBeamC * beamAt(vW) * 1.1 * uBeamK);
   col = fog(col, vW);
   gl_FragColor = vec4(col, a * (1. - clamp(uVeil * 40., 0., 1.))); }`,

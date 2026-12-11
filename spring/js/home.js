@@ -115,7 +115,7 @@ export function buildHome(scene, cfg) {
   // ---- loose rock and fallen wood
   for (let i = 0; i < 60; i++) {
     const a = R() * 6.283, rr = 9 + R() * 60, x = Math.cos(a) * rr, z = Math.sin(a) * rr, s = 0.25 + R() * R() * 1.3;
-    if (Math.hypot(x - CABIN.x, z - CABIN.z) < 6 || polyDist(PATH, x, z) < 2 || (Math.abs(x - RAMP.x) < 2.5 && z < -18 && z > -33) || Math.abs(Math.hypot(x - YARD.x, z - YARD.z) - yardR(Math.atan2(z - YARD.z, x - YARD.x))) < 1.6 || (Math.abs(x + 6) < 3 && z > 26)) continue;
+    if (Math.hypot(x - CABIN.x, z - CABIN.z) < 6 || polyDist(PATH, x, z) < 2 || (Math.abs(x - RAMP.x) < 2.5 && z < -18 && z > -33) || Math.abs(Math.hypot(x - YARD.x, z - YARD.z) - yardR(Math.atan2(z - YARD.z, x - YARD.x))) < 1.6 + s * 1.4 || (Math.abs(x + 6) < 3 && z > 26)) continue;
     mossy(x, z, s); if (s > 0.6) ROCKS.push([x, z, s * 0.95]);
   }
   for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283 + R() * 0.3, er = edgeR(Math.cos(a), Math.sin(a)) + 1 + R() * 3, x = Math.cos(a) * er, z = Math.sin(a) * er, L = 4 + R() * 5; kit.add(CYL, M4(x, groundH(x, z) + 0.25, z, R() * 3.14, 0.2 + R() * 0.12, L, 0.2 + R() * 0.1, 1.5 + (R() - 0.5) * 0.2), C.bark, 7.5, 0.3); }

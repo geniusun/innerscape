@@ -89,7 +89,7 @@ const slice = () => new Promise(r => setTimeout(r, 0));
 const STEPS = [
   () => { W.terrain = buildTerrain(scene, LOW); },
   () => { W.sky = buildSky(scene); W.ridges = buildRidges(scene); W.forest = buildForest(scene, LOW); },
-  () => { W.beam = buildBeam(scene); W.steam = buildVapour(scene, { n: 130, x: POOL.x, y: POOL.y, z: POOL.z, spread: 1.5, height: 150, size0: 0.4, size1: 19, col: [1, 1, 1], speed: 0.022, seed: 3, low: 0.3, amt: 0.8 }); W.water = buildWater(scene); },
+  () => { W.beam = buildBeam(scene); W.steam = buildVapour(scene, { n: 130, x: POOL.x, y: POOL.y, z: POOL.z, spread: 1.5, height: 150, size0: 0.4, size1: 19, col: [1, 1, 1], speed: 0.022, seed: 3, low: 0.3, amt: 0.8, nearK: 0.4 }); W.water = buildWater(scene); },
   () => { if (CFG.place === 'door') { CABIN.x = -7.6; CABIN.z = 9.4; CABIN.yaw = Math.atan2(-CABIN.x, -CABIN.z); } W.grove = buildGrove(scene, LOW); },
   () => { W.grass = buildGrass(scene, LOW); },
   () => { W.home = buildHome(scene, CFG); W.specks = buildSpecks(scene, W.home.tips, W.home.shoots, LOW); },

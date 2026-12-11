@@ -37,6 +37,7 @@ export function floorH(x, z) {
   if (Math.abs(_l[0]) < HOUSE.hw + 0.05 && _l[1] > 0 && _l[1] < HOUSE.porch + 1.1 && C && C.W.home) { const by = C.W.home.cabinY; if (_l[1] < HOUSE.porch) return Math.max(g, by + HOUSE.deck); if (Math.abs(_l[0] + 0.75) < 0.8) return Math.max(g, by + (_l[1] < HOUSE.porch + 0.55 ? 0.38 : 0.2)); }
   return g;
 }
+const SLIDE = [0.45, -0.45, 0.9, -0.9, 1.3, -1.3];      // blocked straight ahead: slip round it
 function tryMove(nx, nz) {
   if (blocked(nx, nz)) return false;
   const dh = groundH(nx, nz) - groundH(player.x, player.z), d = Math.hypot(nx - player.x, nz - player.z);
@@ -56,7 +57,7 @@ export function movePlayer(dt) {
   const tx = (fx * mz + rx * mx) * sp, tz = (fz * mz + rz * mx) * sp, e = 1 - Math.exp(-dt / 0.07);
   player.vx += (tx - player.vx) * e; player.vz += (tz - player.vz) * e;
   const sx = player.vx * dt, sz = player.vz * dt;
-  if (Math.abs(sx) + Math.abs(sz) > 1e-5) { const ox = player.x, oz = player.z; if (!tryMove(ox + sx, oz + sz)) { if (!tryMove(ox + sx, oz)) player.vx = 0; if (!tryMove(player.x, oz + sz)) player.vz = 0; } const moved = Math.hypot(player.x - ox, player.z - oz); player.speed = moved / Math.max(dt, 1e-4); player.stepAcc += moved; player.bob += moved; ST.walked += moved; }
+  if (Math.abs(sx) + Math.abs(sz) > 1e-5) { const ox = player.x, oz = player.z; if (!tryMove(ox + sx, oz + sz)) { let ok = false; for (let i = 0; i < SLIDE.length && !ok; i++) { const c = Math.cos(SLIDE[i]), sn = Math.sin(SLIDE[i]); ok = tryMove(ox + (sx * c - sz * sn) * c, oz + (sx * sn + sz * c) * c); } if (!ok) { player.vx *= 0.5; player.vz *= 0.5; } } const moved = Math.hypot(player.x - ox, player.z - oz); player.speed = moved / Math.max(dt, 1e-4); player.stepAcc += moved; player.bob += moved; ST.walked += moved; }
   else player.speed = 0;
   if (player.stepAcc > 0.78) { player.stepAcc = 0; AU.step(surface()); if (OWNER) { if (dyn.read(0, player.x, player.z) < 0.5 && Math.hypot(player.x, player.z) > POOL.r + 1) dyn.splat(0, player.x, player.z, 0.6, 0.035, 1); } const t = trail[trail.length - 1]; if (!OWNER && trail.length < 40 && (!t || Math.hypot(t[0] - player.x, t[1] - player.z) > 4)) trail.push([Math.round(player.x * 10) / 10, Math.round(player.z * 10) / 10]); }
 }
