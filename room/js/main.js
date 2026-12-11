@@ -59,10 +59,10 @@ function applyLight() {
   U.uSunCol.value.setRGB(L.s[0] * L.i, L.s[1] * L.i, L.s[2] * L.i); R.mat.sky.color.setRGB(...L.sky);
   R.hemi.color.setRGB(...L.he); R.hemi.groundColor.setRGB(L.he[0] * 0.35 + 0.05, L.he[1] * 0.3 + 0.04, L.he[2] * 0.25 + 0.03); R.hemi.intensity = L.hi * 1.8;
   const others = (open[1] + open[2] + open[3] + open[4] + open[5] + open[6]) / 6, wc = R.variant.wc;
-  R.bounce.color.setRGB(L.s[0] * (0.5 + wc[0] * 0.5), L.s[1] * (0.5 + wc[1] * 0.5), L.s[2] * (0.5 + wc[2] * 0.5)); R.bounce.intensity = L.i * 0.55 * open[0]; R.bounce2.color.copy(R.bounce.color); R.bounce2.intensity = L.i * 2.2 * others;
+  R.bounce.color.setRGB(L.s[0] * (0.5 + wc[0] * 0.5), L.s[1] * (0.5 + wc[1] * 0.5), L.s[2] * (0.5 + wc[2] * 0.5)); R.bounce.intensity = L.i * 0.55 * open[0]; R.bounce2.color.copy(R.bounce.color); R.bounce2.intensity = L.i * 1.0 * others;
   R.lamps.forEach((l, i) => { const on = (st.l >> i) & 1; l.pl.intensity = on ? 5.5 * L.lamp : 0; l.bulb.material.color.setRGB(on ? 9 * L.lamp + 1 : 0.05, on ? 5 * L.lamp + 0.6 : 0.05, on ? 2 * L.lamp + 0.2 : 0.05); l.gl.material.opacity = on ? 0.5 * L.lamp : 0; });
   R.readLamp.pl.intensity = 4 * L.lamp; R.readLamp.bulb.material.color.setRGB(8 * L.lamp + 1, 4.4 * L.lamp + 0.6, 1.8 * L.lamp + 0.2);
-  const u = fx.uni; u.uVolK.value = L.vol * 0.2 * (1 + others * 0.25) * rainy; u.uFog.value = L.fog * 0.35 * rainy; u.uFogCol.value.setRGB(L.he[0] * 0.5, L.he[1] * 0.5, L.he[2] * 0.5); u.uExp.value = L.exp * (1 - others * 0.12); u.uTint.value.setRGB(...L.tint);
+  const u = fx.uni; u.uVolK.value = L.vol * 0.2 * rainy; u.uFog.value = L.fog * 0.35 * rainy; u.uFogCol.value.setRGB(L.he[0] * 0.5, L.he[1] * 0.5, L.he[2] * 0.5); u.uExp.value = L.exp * (1 - others * 0.3); R.dust.material.uniforms.uDustN.value = 1 - others * 0.6; u.uTint.value.setRGB(...L.tint);
   fx.floorU.uReflK.value = R.reflBase * 1.3; scene.environmentIntensity = R.envK;
   if (R.praiseMesh) R.praiseMesh.material.color.setRGB(L.s[0] * L.i * 0.42, L.s[1] * L.i * 0.42, L.s[2] * L.i * 0.42);
   R.tick.material.color.setRGB(L.s[0] * 3 + 1, L.s[1] * 3 + 0.8, L.s[2] * 3 + 0.4);
@@ -84,9 +84,9 @@ const portrait = () => innerHeight > innerWidth * 1.05;
 const SHOTS = {
   poster: () => portrait() ? [0, 1.5, 9.9, 0, 4.7, -11, 67] : [0, 1.45, 9.9, 0, 3.5, -11, 47],
   far: () => portrait() ? [0, 1.5, 10.6, 0, 4.7, -11, 67] : [0, 1.45, 10.6, 0, 3.5, -11, 47],
-  b: () => { const p = R.thing.position; return [p.x + 0.62, 1.12, p.z + 0.95, p.x, 0.83, p.z, portrait() ? 40 : 30]; },
-  c: () => portrait() ? [2.2, 1.5, 2.1, 4.5, 1.45, 1.8, 60] : [2.0, 1.5, 2.0, 4.5, 1.5, 1.8, 44],
-  d: () => portrait() ? [-2.3, 2.5, 0.9, -2.9, 0, -3.2, 62] : [-1.6, 1.9, 0.4, -2.9, 0, -3.4, 44],
+  b: () => { const p = R.thing.position; return [p.x + 0.12, 1.17, p.z + 1.3, p.x, 0.86, p.z - 0.5, portrait() ? 40 : 28]; },
+  c: () => portrait() ? [1.25, 1.5, 2.3, 4.5, 1.4, 1.72, 56] : [2.0, 1.5, 2.0, 4.5, 1.5, 1.72, 44],
+  d: () => portrait() ? [-1.5, 2.3, -0.5, -2.9, 0, -3.3, 62] : [-1.5, 1.9, -0.6, -2.9, 0, -3.4, 44],
   climax: () => portrait() ? [2.9, 1.25, 9.6, -1.4, 5.6, -9, 74] : [3.2, 1.2, 9.6, -1.5, 4.2, -9, 50],
   sit: () => [0, 1.2, -9.0, 0, 1.75, 6, portrait() ? 74 : 52],
 };
@@ -101,7 +101,7 @@ function updateCam(dt) {
     if (cine.t < 1) { cine.t = Math.min(1, cine.t + dt / cine.dur); const e = ease(cine.t); cine.p.lerpVectors(cine.p0, cine.p1, e); cine.l.lerpVectors(cine.l0, cine.l1, e); cine.fov = lerp(cine.fov0, cine.fov1, e); }
     cam.fov = cine.fov; cam.position.copy(cine.p); cam.position.x += Math.sin(now * 0.23) * 0.012; cam.position.y += Math.sin(now * 0.31) * 0.008; cam.lookAt(cine.l);
     if (mode === 'sit') { cam.rotation.set(clamp(P.pitch, -0.6, 0.9), Math.PI + P.yaw, 0, 'YXZ'); }
-    const foc = cine.name === 'b' ? 1.2 : cine.name === 'c' ? 2.4 : cine.name === 'd' ? 4.5 : 17; fx.uni.uFocus.value = lerp(fx.uni.uFocus.value, foc, 1 - Math.exp(-dt * 3)); fx.uni.uAper.value = lerp(fx.uni.uAper.value, mode === 'sit' ? 0 : foc < 5 ? 1.6 : 3.2, 1 - Math.exp(-dt * 3));
+    const foc = cine.name === 'b' ? 1.35 : cine.name === 'c' ? 3.3 : cine.name === 'd' ? 3.8 : 17; fx.uni.uFocus.value = lerp(fx.uni.uFocus.value, foc, 1 - Math.exp(-dt * 3)); fx.uni.uAper.value = lerp(fx.uni.uAper.value, mode === 'sit' ? 0 : foc < 5 ? 0.9 : 3.2, 1 - Math.exp(-dt * 3));
   }
   cam.updateProjectionMatrix();
 }
@@ -238,7 +238,7 @@ function dip(fn) { fadeTo = 0; setTimeout(() => { fn(); fadeTo = 1; }, 320); }
 function ivDone() { clearTimeout(ivT); st.done = 1; st.dOff = 0; if (!st.fd) st.fd = cal.str; applyAll({ c: 1 }); persist(); show($('iv'), false); camTo('poster', 2.6); setTimeout(showPoster, 1500); }
 function showPoster(after) {
   mode = 'poster'; $('cap').textContent = after ? '七道窗，全开了。' : caption(); $('sub').textContent = st.n ? st.n + ' 的房间' : (owner ? '你的房间' : '她的房间');
-  $('enter').textContent = after ? '接着逛' : (st.days.length > 1 ? `走进去 · 第 ${st.days.length} 天` : '走进去'); $('mine').style.display = owner ? 'none' : ''; show($('poster'), true); show($('top'), true); show($('stick'), false);
+  $('enter').textContent = after ? '接着逛' : (st.days.length > 1 ? `走进去 · 第 ${st.days.length} 天` : '走进去'); $('mine').style.display = owner ? 'none' : ''; if (birthday() && !after) $('sub').textContent += ' · 今天七道窗自己全开了'; show($('poster'), true); show($('top'), true); show($('stick'), false);
   if (toastMsg) { toast(toastMsg, 5000); toastMsg = ''; }
 }
 function enter() {
@@ -296,7 +296,7 @@ async function boot() {
   R = buildRoom(scene, T, fx, low); R.baseCol = R.colliders.length; buildSpots(); pct.textContent = 88; await tick();
   if (birthday()) { open = [1, 1, 1, 1, 1, 1, 1]; openTo = open.slice(); }
   hourNow = hourTo = qs.get('hour0') ? +qs.get('hour0') : D.HOURS[st.e]; if (firstTime) st.dOff = 1; applyAll(); resize(); bindInput();
-  camTo('far', 0); camTo('poster', 5.5); mode = 'intro'; fx.uni.uAper.value = 3.2; fx.uni.uFocus.value = 17;
+  camTo('far', 0); camTo('poster', 5.5); mode = 'intro'; show($('top'), true); fx.uni.uAper.value = 3.2; fx.uni.uFocus.value = 17;
   if (!NOR) { try { await renderer.compileAsync(scene, cam); } catch (e) { } fx.captureEnv(); envDirty = 0; fx.render(); } pct.textContent = 100;
   $('share').onclick = share; $('share2').onclick = share; $('enter').onclick = () => (mode === 'poster2' ? afterClimax() : enter()); $('mine').onclick = () => { location.href = D.baseUrl() + '?new=1'; }; $('act').onclick = () => { if (actFn) actFn(); };
   $('skip').onclick = () => { snd.start(st.a); ivDone(); };

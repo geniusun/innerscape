@@ -43,14 +43,14 @@ function earth(N) {
   while (v < 1) { const th = 0.018 + r() * 0.04; bands.push({ v0: v, tone: r(), hue: r(), coarse: r() }); v += th; }
   const wob = fbm(3, 1, 3, 11), grain = fbm(48, 48, 4, 23, 0.6), mid = fbm(6, 10, 4, 31), peb = fbm(90, 90, 2, 41), stain = fbm(2, 2, 4, 53);
   return bake(N, (u, vv, o) => {
-    const w = vv + (wob(u, vv) - 0.5) * 0.03; let b = bands[0], edge = 1;
-    for (let i = bands.length - 1; i >= 0; i--) if (w >= bands[i].v0) { b = bands[i]; edge = Math.min(w - b.v0, (i + 1 < bands.length ? bands[i + 1].v0 : 1) - w); break; }
-    const g = grain(u, vv), m = mid(u, vv), p = Math.max(0, peb(u, vv) - 0.68) * 3.2 * (0.3 + b.coarse), st = stain(u, vv);
-    const line = Math.exp(-edge * edge * 90000), lift = Math.exp(-Math.pow(((vv * 5) % 1) - 0.5, 2) * 6000);
-    const tone = 0.76 + b.tone * 0.085 + (m - 0.5) * 0.2 + (g - 0.5) * 0.15 - line * 0.035 - lift * 0.05 + p * 0.25 - Math.max(0, st - 0.5) * 0.4 + (st - 0.5) * 0.16;
-    o[0] = b.tone * 0.12 + g * 0.55 * (0.5 + b.coarse) + p * 1.4 - line * 0.35 - lift * 0.5;
-    o[1] = tone * (1.0 + (b.hue - 0.5) * 0.10); o[2] = tone * (0.93 - (b.hue - 0.5) * 0.02); o[3] = tone * (0.84 - (b.hue - 0.5) * 0.12);
-    o[4] = 0.86 + g * 0.12 - p * 0.3;
+    const w = (vv + (wob(u, vv) - 0.5) * 0.035 + 1) % 1; let k = 0; for (let i = bands.length - 1; i >= 0; i--) if (w >= bands[i].v0) { k = i; break; }
+    const b = bands[k], pb = bands[(k + bands.length - 1) % bands.length], nx = k + 1 < bands.length ? bands[k + 1].v0 : 1, t = (w - b.v0) / (nx - b.v0), e = t * t * (3 - 2 * t) * 0.5 + 0.5, e2 = Math.min(1, t * 3);
+    const bt = pb.tone + (b.tone - pb.tone) * Math.min(1, e2 * e2 * (3 - 2 * e2)), bh = pb.hue + (b.hue - pb.hue) * e2, co = pb.coarse + (b.coarse - pb.coarse) * e2;
+    const g = grain(u, vv), m = mid(u, vv), p = Math.max(0, peb(u, vv) - 0.7) * 3.3 * (0.2 + co), st = stain(u, vv), lift = Math.exp(-Math.pow(((vv * 5 + 0.5) % 1) - 0.5, 2) * 9000);
+    const tone = 0.76 + (bt - 0.5) * 0.13 + (m - 0.5) * 0.2 + (g - 0.5) * (0.12 + co * 0.14) - lift * 0.05 + p * 0.16 - Math.max(0, st - 0.5) * 0.4 + (st - 0.5) * 0.16 - (1 - e) * 0.0;
+    o[0] = bt * 0.1 + g * (0.35 + co * 0.5) + p * 0.35 - lift * 0.45 + m * 0.3;
+    o[1] = tone * (1.0 + (bh - 0.5) * 0.08); o[2] = tone * (0.93 - (bh - 0.5) * 0.02); o[3] = tone * (0.84 - (bh - 0.5) * 0.10);
+    o[4] = 0.88 + g * 0.1 - p * 0.2;
   }, 2.6, 8);
 }
 // lime plaster: cloudy mottling + trowel sweeps. tile = 4m

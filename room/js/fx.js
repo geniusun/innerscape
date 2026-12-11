@@ -21,7 +21,7 @@ float shaft(vec3 p){
 const VS = `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`;
 const mkPass = (fs, uniforms, defines) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms, defines: defines || {}, depthTest: false, depthWrite: false });
 
-const VOL_FS = `precision highp float; varying vec2 vUv; uniform sampler2D tDepth; uniform mat4 uInvProj,uCamWorld; uniform vec3 uCamPos,uSunCol,uFogCol; uniform float uTime,uVolK,uFog;
+const VOL_FS = `precision highp float; varying vec2 vUv; uniform sampler2D tDepth; uniform mat4 uInvProj,uCamWorld; uniform vec3 uCamPos,uSunCol,uFogCol; uniform float uTime,uVolK,uFog,uOth;
 ${SHAFT}
 float h3(vec3 p){ return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); }
 float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
@@ -31,7 +31,7 @@ void main(){
   vec3 rd=wp-uCamPos; float len=length(rd); rd/=len; len=min(len,42.);
   float jit=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))));
   float st=len/float(STEPS), acc=0.;
-  for(int i=0;i<STEPS;i++){ vec3 p=uCamPos+rd*(float(i)+jit)*st; float s=shaft(p);
+  for(int i=0;i<STEPS;i++){ vec3 p=uCamPos+rd*(float(i)+jit)*st; float s=shaft(p); s*=mix(1.,uOth,step(-8.6,p.z-(p.x+4.75)*uSunDir.z/max(uSunDir.x,0.05)));
     if(s>0.001){ float n=n3(p*0.4+vec3(uTime*0.03,-uTime*0.05,uTime*0.02)); n=0.5+1.0*n*n3(p*1.1-vec3(0.,uTime*0.08,0.)); acc+=s*n; } }
   float c=dot(uSunDir,-rd), g=0.55, ph=mix(1.,(1.-g*g)/pow(1.+g*g-2.*g*c,1.5)*0.5,0.65);
   float tr=exp(-len*uFog);
@@ -78,7 +78,7 @@ export class FX {
     this.mcam = new THREE.PerspectiveCamera(); this.reflMat = new THREE.Matrix4(); this.hide = []; this.floor = null; this.shadowDirty = true; this.sun = null;
     this.uni = { tScene: { value: null }, tDepth: { value: null }, tVol: { value: null }, tBloom: { value: null }, tSrc: { value: null }, tAdd: { value: null }, uTx: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2() }, uVolTx: { value: new THREE.Vector2() },
       uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() }, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uOpen: U.uOpen, uTime: U.uTime,
-      uFogCol: { value: new THREE.Color(0.02, 0.03, 0.05) }, uVolK: { value: 0.15 }, uFog: { value: 0.012 }, uThr: { value: 1.1 }, uExp: { value: 1 }, uBloom: { value: 0.5 }, uFocus: { value: 12 }, uAper: { value: 0 }, uNear: { value: 0.1 }, uFar: { value: 80 }, uFade: { value: 1 }, uGrain: { value: 0.05 }, uVig: { value: 0.55 }, uTint: { value: new THREE.Color(0.9, 1.0, 1.1) } };
+      uFogCol: { value: new THREE.Color(0.02, 0.03, 0.05) }, uVolK: { value: 0.15 }, uOth: { value: 0.1 }, uFog: { value: 0.012 }, uThr: { value: 1.1 }, uExp: { value: 1 }, uBloom: { value: 0.5 }, uFocus: { value: 12 }, uAper: { value: 0 }, uNear: { value: 0.1 }, uFar: { value: 80 }, uFade: { value: 1 }, uGrain: { value: 0.05 }, uVig: { value: 0.55 }, uTint: { value: new THREE.Color(0.9, 1.0, 1.1) } };
     this.floorU = { tRefl: { value: null }, uReflMat: { value: this.reflMat }, uReflK: { value: 1 }, uWater: { value: 0 }, uTime: U.uTime };
     this.mats = {}; this.build();
     this.cube = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType }); this.cubeCam = new THREE.CubeCamera(0.2, 60, this.cube); this.cubeCam.position.set(0.6, 4.5, -1); this.pmrem = new THREE.PMREMGenerator(renderer); this.envRT = null;

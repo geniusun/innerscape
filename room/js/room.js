@@ -72,7 +72,7 @@ export function buildRoom(scene, T, fx, low) {
   for (let i = 0; i < 7; i++) { const g = new THREE.Group(); g.position.set(-4.86, 7.1, WIN_Z[i] - 0.35); const s = new Batch().box(0.05, 8.2, 0.7, 0, 0, 0.35, { tile: 2.4, sw: 1 }).mesh(M.beam); g.add(s); G.add(g); R.shutters.push(g); }
   const band = new Batch(); band.box(0.02, 0.05, 22, 4.49, 5.2, 0).box(9, 0.05, 0.02, 0, 5.2, -10.99).box(0.02, 0.05, 22, -4.49, 5.2, 0); R.band = band.mesh(M.brass, false); G.add(R.band);
   // ---- long table, chairs, lamps -----------------------------------------
-  const wd = new Batch(); wd.box(1.1, 0.07, 11, 0, 0.745, -2.8, { tile: 2.4, sw: 1 }); for (let k = 0; k < 5; k++) for (const sx of [-0.42, 0.42]) wd.box(0.07, 0.71, 0.07, sx, 0.355, -8.0 + k * 2.6, { tile: 2.4 });
+  const wd = new Batch(); wd.box(1.1, 0.07, 11, 0, 0.745, -2.8, { tile: 1.3, sw: 1 }); for (let k = 0; k < 5; k++) for (const sx of [-0.42, 0.42]) wd.box(0.07, 0.71, 0.07, sx, 0.355, -8.0 + k * 2.6, { tile: 2.4 });
   const cush = new Batch(), brs = new Batch();
   const chair = (x, z, ry, tall) => { const c = Math.cos(ry), s = Math.sin(ry), P = (ox, oz) => [x + ox * c + oz * s, z - ox * s + oz * c], bh = tall ? 1.25 : 0.46;
     let q = P(0, 0); wd.box(0.46, 0.045, 0.46, q[0], 0.45, q[1], { ry, tile: 1.2 }); cush.box(0.42, 0.045, 0.42, q[0], 0.495, q[1], { ry, tile: 0.5 });
@@ -136,11 +136,11 @@ export function buildRoom(scene, T, fx, low) {
   // ---- dust in the light --------------------------------------------------
   { const n = low ? 1400 : 2600, p = new Float32Array(n * 3), s = new Float32Array(n), r = rng(77); for (let i = 0; i < n; i++) { p[i * 3] = -4.4 + r() * 8.8; p[i * 3 + 1] = r() * 12.5; p[i * 3 + 2] = -10.9 + r() * 21.8; s[i] = r(); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aS', new THREE.BufferAttribute(s, 1));
-    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uSunDir: U.uSunDir, uOpen: U.uOpen, uTime: U.uTime, uSunCol: U.uSunCol, uSnow: U.uSnow, uPx: { value: 1 } },
-      vertexShader: `attribute float aS; uniform float uTime,uPx,uSnow; varying float vA; ${SHAFT}
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uSunDir: U.uSunDir, uOpen: U.uOpen, uTime: U.uTime, uSunCol: U.uSunCol, uSnow: U.uSnow, uPx: { value: 1 }, uDustN: { value: 1 } },
+      vertexShader: `attribute float aS; uniform float uTime,uPx,uSnow,uDustN; varying float vA; ${SHAFT}
         void main(){ vec3 p=position; float t=uTime; p.x+=sin(t*0.11+aS*40.)*0.5+sin(t*0.05+aS*13.)*0.4; p.z+=cos(t*0.09+aS*27.)*0.5; p.y=mod(p.y-t*(0.012+aS*0.02+uSnow*(0.35+aS*0.3))+sin(t*0.07+aS*90.)*0.3,12.5);
           float s=shaft(p); vec4 mv=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv; float tw=0.55+0.45*sin(t*(1.+aS*3.)+aS*100.);
-          vA=s*tw*smoothstep(0.3,1.2,-mv.z)*(0.5+aS*0.9); gl_PointSize=uPx*(1.1+aS*1.6+uSnow*2.2)*clamp(7./-mv.z,0.25,5.); if(s<0.01) gl_Position=vec4(2.,2.,2.,1.); }`,
+          vA=s*tw*smoothstep(0.3,1.2,-mv.z)*(0.25+aS*0.5)*step(aS,uDustN); gl_PointSize=uPx*(0.9+aS*1.1+uSnow*2.2)*clamp(6./-mv.z,0.3,4.); if(s<0.01) gl_Position=vec4(2.,2.,2.,1.); }`,
       fragmentShader: `uniform vec3 uSunCol; uniform float uSnow; varying float vA; void main(){ vec2 q=gl_PointCoord-0.5; float d=smoothstep(0.5,0.1,length(q)); gl_FragColor=vec4(mix(uSunCol,vec3(1.),uSnow*0.6)*d*vA*(1.1+uSnow),1.); }` });
     R.dust = new THREE.Points(g, m); R.dust.frustumCulled = false; G.add(R.dust); fx.hide.push(R.dust); }
   // ---- dynamic holders ----------------------------------------------------
