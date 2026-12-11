@@ -204,7 +204,7 @@ vec3 light(vec3 alb, vec3 n, vec3 wp, float ao, float sunK){
   vec3 l = mix(uGndC, uSkyC, hemi) * ao;
   l += uSunC * (max(dot(n, uSun), 0.) * .75 + .25) * sunK * ao;
   l += (uSunC + uSkyC) * max(dot(n, uKey), 0.) * .55 * ao;
-  l += uBeamC * beamAt(wp) * (max(dot(n, normalize(vec3(uBeam.x, 1., uBeam.y))), 0.) * .8 + .2);
+  l += uBeamC * beamAt(wp) * (max(dot(n, normalize(vec3(uBeam.x, 1., uBeam.y))), 0.) * .8 + .2) * .5;
   return alb * l;
 }
 vec3 fog(vec3 col, vec3 wp){

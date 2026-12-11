@@ -9,7 +9,7 @@ export function treeAtlas() {
   ca.fillStyle = '#000'; ca.fillRect(0, 0, W, H); cb.fillStyle = '#000'; cb.fillRect(0, 0, W, H);
   ca.strokeStyle = '#fff'; ca.lineCap = 'round'; cb.globalCompositeOperation = 'lighter';
   for (let t = 0; t < 4; t++) {
-    const r = rng(311 + t * 53), x0 = t * 256 + 128, spread = 0.62 + t * 0.09, lean = (r() - 0.5) * 0.05;
+    const r = rng(311 + t * 53), x0 = t * 256 + 128, spread = 0.44 + t * 0.06, lean = (r() - 0.5) * 0.05;
     const blob = (x, y, rad, k) => { const g = cb.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, `rgba(255,255,255,${k})`); g.addColorStop(1, 'rgba(255,255,255,0)'); cb.fillStyle = g; cb.fillRect(x - rad, y - rad, rad * 2, rad * 2); };
     const seg = (x, y, ang, len, w) => { const nx = x + Math.sin(ang) * len, ny = y - Math.cos(ang) * len; ca.lineWidth = w; ca.beginPath(); ca.moveTo(x, y); ca.lineTo(nx, ny); ca.stroke(); return [nx, ny]; };
     const br = (x, y, ang, len, w, depth) => {
@@ -22,9 +22,9 @@ export function treeAtlas() {
     let x = x0, y = H, ang = lean;
     for (let s = 0; s < 8; s++) {
       [x, y] = seg(x, y, ang, 27, 9.5 - s * 0.45); ang += (r() - 0.5) * 0.03;
-      if (s >= 4) br(x, y, (s % 2 ? 1 : -1) * (0.75 + r() * 0.4), 34 + r() * 16, 2.6, 2);
+      if (s >= 4) br(x, y, (s % 2 ? 1 : -1) * (0.6 + r() * 0.4), 38 + r() * 18, 2.8, 3);
     }
-    br(x, y, ang - 0.32, 84, 5.6, 5); br(x, y, ang + 0.34, 80, 5.2, 5); br(x, y, ang + (r() - 0.5) * 0.2, 92, 5.8, 5);
+    br(x, y, ang - 0.3, 82, 5.6, 5); br(x, y, ang + 0.32, 78, 5.2, 5); br(x, y, ang + (r() - 0.5) * 0.16, 96, 5.8, 5);
   }
   const da = ca.getImageData(0, 0, W, H).data, db = cb.getImageData(0, 0, W, H).data, out = new Uint8Array(W * H * 4);
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const s = ((H - 1 - j) * W + i) * 4, o = (j * W + i) * 4; out[o] = da[s]; out[o + 1] = db[s]; out[o + 2] = 0; out[o + 3] = 255; }

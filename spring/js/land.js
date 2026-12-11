@@ -11,14 +11,15 @@ void main(){
   vec3 n = normalize(vN);
   float dcam = distance(vW, cameraPosition), near = 1. - smoothstep(10., 38., dcam);
   float n1 = texture2D(uNoise, p * .02).r, n2 = texture2D(uNoise, p * .13).g, n3 = texture2D(uNoise, p * .9).b;
-  vec4 lf = texture2D(uNoise, p * .62);
-  vec2 gr = vec2(texture2D(uNoise, p * .62 + vec2(.004, 0.)).g - lf.g, texture2D(uNoise, p * .62 + vec2(0., .004)).g - lf.g);
+  vec4 lf = texture2D(uNoise, p * 1.7);
+  vec2 gr = vec2(texture2D(uNoise, p * 1.7 + vec2(.004, 0.)).g - lf.g, texture2D(uNoise, p * 1.7 + vec2(0., .004)).g - lf.g);
   n = normalize(n + vec3(gr.x, 0., gr.y) * 2.2 * near);
   vec3 alb = mix(vec3(.105, .075, .055), vec3(.24, .175, .115), n2 * .55 + n3 * .45);
-  alb *= mix(1., .55 + .8 * lf.a, near);
+  alb *= mix(1., .7 + .5 * smoothstep(0., .35, lf.a), near);
+  alb = mix(alb, alb * vec3(1.25, 1.05, .8), near * smoothstep(.55, .8, lf.g) * .6);
   alb = mix(alb, vec3(.17, .15, .14), .4 * n1);
   float farK = smoothstep(110., 520., dcam), fz = texture2D(uNoise, p * .021).g, fz2 = texture2D(uNoise, p * .006).r;
-  vec3 fuzz = mix(vec3(.08, .062, .055), vec3(.24, .185, .14), fz * .6 + fz2 * .6);
+  vec3 fuzz = mix(vec3(.055, .044, .04), vec3(.17, .13, .1), fz * .6 + fz2 * .6);
   alb = mix(alb, fuzz, farK * .8);
   float slope = 1. - n.y;
   float rock = smoothstep(.3, .46, slope + (n1 - .5) * .2);
@@ -31,19 +32,20 @@ void main(){
   alb = mix(alb, vec3(.4, .43, .48), sn * .7);
   vec4 dy = dynAt(p);
   float g = greenAt(p) * (1. - rock * .75);
-  vec3 moss = mix(vec3(.085, .16, .03), vec3(.27, .37, .075), n2 * .7 + n3 * .3);
-  moss = mix(moss, vec3(.4, .5, .13), lf.r * .45 * near);
-  moss = mix(moss, vec3(.33, .43, .1), farK * .7);
-  alb = mix(alb, moss, g * (.7 + .3 * n1));
+  vec3 moss = mix(vec3(.05, .105, .02), vec3(.2, .3, .055), n2 * .6 + n3 * .4);
+  moss = mix(moss, vec3(.3, .4, .09), smoothstep(.45, .8, lf.r) * .5 * near);
+  moss = mix(moss, vec3(.3, .42, .09), farK * .8);
+  float patchy = smoothstep(.2, .55, g * (.55 + .9 * n1) + (n2 - .5) * .35 * near);
+  alb = mix(alb, moss, patchy * (.82 + .18 * n3));
   float wear = dy.r * (.75 + .5 * n3);
-  alb = mix(alb, vec3(.25, .19, .135) * (.75 + .5 * lf.a), clamp(wear, 0., 1.) * .9);
+  alb = mix(alb, vec3(.21, .16, .115) * (.8 + .4 * n3), clamp(wear, 0., 1.) * .8);
   float wet = max(dy.a, awakeAt(p).b * max(.22, smoothstep(awakeAt(p).r - .01, awakeAt(p).r + .01, uFlow) * step(.002, uFlow))) ;
   alb *= 1. - .45 * wet * (1. - smoothstep(60., 200., dcam));
   float r = length(p);
   float pool = 1. - smoothstep(${(POOL.r + 0.05).toFixed(2)}, ${(POOL.r + 0.45).toFixed(2)}, r);
   if (pool > 0.) {
-    vec4 pb = texture2D(uNoise, p * .33);
-    vec3 peb = mix(vec3(.5, .46, .38), vec3(.78, .74, .64), pb.g) * (.5 + .7 * smoothstep(.04, .3, pb.a));
+    vec4 pb = texture2D(uNoise, p * 1.05);
+    vec3 peb = mix(vec3(.5, .46, .38), vec3(.78, .74, .64), pb.g) * (.72 + .4 * smoothstep(.02, .22, pb.a));
     vec2 cu = p * .22 + (texture2D(uNoise, p * .1 + uTime * .02).rg - .5) * .1;
     float ca = (1. - texture2D(uNoise, cu + uTime * vec2(.011, .006)).a) * (1. - texture2D(uNoise, cu * 1.4 - uTime * vec2(.008, .012) + .3).a);
     peb *= 1. + ca * ca * 2.2 * (.4 + beamAt(vW));
@@ -143,9 +145,10 @@ void main(){
   if (vUv.y < uCut) discard;
   vec4 t = texture2D(uAtlas, vUv);
   float g = smoothstep(.25, .75, vG + (fract(vSeed * 3.7) - .5) * .3);
-  float tips = t.g * mix(.34, 1.5, g), a = clamp(t.r * 1.5 + tips, 0., 1.);
+  float lfn = texture2D(uNoise, vUv * vec2(28., 14.) + vSeed).g;
+  float tips = t.g * mix(.34, 1.5, g) * mix(1., smoothstep(.3, .62, lfn) * 1.5, (1. - uBill) * g), a = clamp(t.r * 1.5 + tips, 0., 1.);
   float dcam = distance(vW, cameraPosition);
-  a = mix(a, min(1., a * 1.25), smoothstep(150., 600., dcam));
+  a = mix(a, min(1., a * mix(3.2, 1.25, uBill)), smoothstep(150., 600., dcam));
   if (uBill < .5) { if (a < ign(gl_FragCoord.xy) * .9 + .05 && t.r < .5) discard; a = 1.; } else if (a < .02) discard;
   float hy = smoothstep(.2, 1., vUv.y);
   vec3 bark = mix(vec3(.05, .043, .04), vec3(.115, .1, .09), fract(vSeed * 5.1)) * (.75 + .5 * hy);
@@ -217,7 +220,7 @@ void main(){ vec3 v = normalize(cameraPosition - vW); float c = abs(dot(normaliz
   float st = texture2D(uNoise, vec2(ang * .9, vY * .004 - uTime * .004)).r * .6 + texture2D(uNoise, vec2(ang * 2.3 + .4, vY * .012)).g * .4;
   float dcam = distance(vW, cameraPosition);
   float a = core * (.45 + .9 * st) * smoothstep(460., 40., vY) * smoothstep(0., 3., vY) ;
-  a *= mix(.16, .2, smoothstep(30., 400., dcam)) * smoothstep(1.5, 9., dcam) * uBeam.w;
+  a *= mix(.045, .2, smoothstep(20., 400., dcam)) * smoothstep(1.5, 9., dcam) * uBeam.w;
   gl_FragColor = vec4(uBeamC * a * (1. - clamp(uVeil * 60., 0., .96)), 1.); }`,
   });
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6; scene.add(mesh); return mesh;
@@ -231,12 +234,12 @@ export function buildVapour(scene, o) {
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3)); g.setIndex([0, 1, 2, 2, 1, 3]);
   g.setAttribute('iS', new THREE.InstancedBufferAttribute(seeds, 4)); g.instanceCount = n;
   if (o.along) g.setAttribute('iP', new THREE.InstancedBufferAttribute(o.along, 4));
-  const U = { uOrg: { value: new THREE.Vector3(o.x, o.y, o.z) }, uShape: { value: new THREE.Vector4(o.spread, o.height, o.size0, o.size1) }, uCol: { value: new THREE.Vector3(...o.col) }, uAmt: { value: o.amt == null ? 1 : o.amt }, uSpeed: { value: o.speed || 0.05 }, uPart: { value: 0 }, uBeamK: { value: o.beamK == null ? 1 : o.beamK } };
+  const U = { uOrg: { value: new THREE.Vector3(o.x, o.y, o.z) }, uShape: { value: new THREE.Vector4(o.spread, o.height, o.size0, o.size1) }, uCol: { value: new THREE.Vector3(...o.col) }, uAmt: { value: o.amt == null ? 1 : o.amt }, uSpeed: { value: o.speed || 0.05 }, uPart: { value: 0 }, uBeamK: { value: o.beamK == null ? 1 : o.beamK }, uLow: { value: o.low == null ? 1 : o.low } };
   const m = mat({
     transparent: true, depthWrite: false, u: U,
     vs: `//GL
-attribute vec4 iS; ${o.along ? 'attribute vec4 iP;' : ''} uniform vec3 uOrg; uniform vec4 uShape; uniform float uSpeed, uPart;
-varying vec2 vUv; varying float vA, vT, vS; varying vec3 vW;
+attribute vec4 iS; ${o.along ? 'attribute vec4 iP;' : ''} uniform vec3 uOrg; uniform vec4 uShape; uniform float uSpeed, uPart, uLow;
+varying vec2 vUv; varying float vA, vT, vS, vSz; varying vec3 vW;
 void main(){ float t = fract(uTime * uSpeed * (.7 + .6 * iS.y) + iS.x), a = iS.z * 6.283;
   float y = pow(t, 1.25) * uShape.y * (.55 + .45 * iS.w);
   vec3 c = uOrg + vec3(cos(a), 0., sin(a)) * uShape.x * sqrt(iS.w) * (1. - .7 * uPart * step(y, 2.5));
@@ -246,16 +249,16 @@ void main(){ float t = fract(uTime * uSpeed * (.7 + .6 * iS.y) + iS.x), a = iS.z
   vec3 r = normalize(vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0])), u = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
   vec3 wp = c + (r * position.x + u * position.y) * s;
   vUv = position.xy; vT = t; vS = iS.x; vW = wp;
-  vA = smoothstep(0., .1, t) * (1. - smoothstep(.45, 1., t)) * gate;
+  vA = smoothstep(0., .1, t) * (1. - smoothstep(.45, 1., t)) * gate * mix(uLow, 1., smoothstep(3., 45., y)); vSz = s;
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.); }`,
     fs: `//GL
-uniform vec3 uCol; uniform float uAmt, uBeamK; varying vec2 vUv; varying float vA, vT, vS; varying vec3 vW;
+uniform vec3 uCol; uniform float uAmt, uBeamK; varying vec2 vUv; varying float vA, vT, vS, vSz; varying vec3 vW;
 void main(){ float d = length(vUv); if (d > 1.) discard;
   float ca = cos(vS * 6.3 + uTime * .05), sa = sin(vS * 6.3 + uTime * .05); vec2 q = mat2(ca, -sa, sa, ca) * vUv;
   float n = texture2D(uNoise, q * .22 + vS * 3.1 + vec2(0., -uTime * .012)).r, n2 = texture2D(uNoise, q * .5 + vS).g;
   float a = smoothstep(1., .15, d) * smoothstep(.28, .75, n * .7 + n2 * .3 + (1. - d) * .35);
   float dcam = distance(vW, cameraPosition);
-  a *= vA * uAmt * smoothstep(.6, 3., dcam);
+  a *= vA * uAmt * smoothstep(vSz * .5, vSz * 2.6 + .5, dcam);
   vec3 col = uCol * (mix(uGndC, uSkyC, .75) * 1.25 + uSunC * .35 + uBeamC * beamAt(vW) * 1.1 * uBeamK);
   col = fog(col, vW);
   gl_FragColor = vec4(col, a * (1. - clamp(uVeil * 40., 0., 1.))); }`,
