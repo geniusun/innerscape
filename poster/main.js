@@ -27,7 +27,7 @@ class Geo {
 const SUN = new THREE.Vector3(parseFloat(Q.get('sx') || '0.0'), parseFloat(Q.get('sy') || '0.455'), -1).normalize();
 const FOLN = new THREE.Vector3(0, 0.45, 0).add(SUN.clone().multiplyScalar(0.9)).normalize(); // thin-foliage normal: takes backlight
 const GAPS = parseFloat(Q.get('gaps') || '0.17');
-const CANOE_YAW = parseFloat(Q.get('yaw') || '-1.17');
+const CANOE_YAW = parseFloat(Q.get('yaw') || '-1.0');
 function groundH(x, z) {
   const d = Math.hypot(x, z);
   const flat = smooth(6, 16, d);
@@ -418,7 +418,7 @@ const KEEL_Y = 0.62;
   const pt = (s, u) => { const au = Math.abs(u), th = au * Math.PI / 2, w = wS(s), k = keel(s), sh = sheer(s), as = Math.abs(s), e1 = 0.62 + 0.4 * s * s + (s > 0 ? 0.6 * s * s * s : 0); const yf = 1 - Math.pow(Math.max(0, Math.cos(th)), 1.7); const z = Math.sign(u) * w * Math.pow(Math.sin(th), e1), y = k + (sh - k) * yf; const x = s * L / 2 + (s > 0 ? RAKE * Math.pow(yf, 1.1) * Math.pow(as, 6) : -0.95 * au * au * Math.pow(as, 10)); return [x, y, z]; };
   const nrm = (s, u) => { const e = 2e-3, a = pt(Math.min(.9995, s + e), u), b = pt(Math.max(-.9995, s - e), u), c = pt(s, Math.min(1, u + e)), d = pt(s, Math.max(-1, u - e)); const A = [a[0] - b[0], a[1] - b[1], a[2] - b[2]], B = [c[0] - d[0], c[1] - d[1], c[2] - d[2]]; let n = [A[1] * B[2] - A[2] * B[1], A[2] * B[0] - A[0] * B[2], A[0] * B[1] - A[1] * B[0]]; const l = Math.hypot(n[0], n[1], n[2]) || 1; n = n.map(v => v / l); if (n[2] * Math.sign(u) * Math.abs(u) - n[1] * (1 - Math.abs(u)) < 0) n = n.map(v => -v); return n; };
   // the planking is not finished: the last strake is hung only forward, the one below stops a little further aft
-  const CUT10 = parseFloat(Q.get('c10') || '0.36'), CUT9 = parseFloat(Q.get('c9') || '0.02');
+  const CUT10 = parseFloat(Q.get('c10') || '0.52'), CUT9 = parseFloat(Q.get('c9') || '0.30');
   const has = (s, k) => k < 9 || (k === 9 ? s > CUT9 : s > CUT10);
   const grid = (off, flip, lap) => {
     const pos = [], uv = [], idx = [], cols = 2 * NG + 1, per = NG / NSTR;
@@ -513,7 +513,7 @@ const KEEL_Y = 0.62;
   const BX = parseFloat(Q.get('bx') || '-3.0'); boat.position.set(BCA * BX, KEEL_Y + groundH(0, 0), -BSA * BX); boat.rotation.y = CANOE_YAW;
   scene.add(boat);
   // bounce off the lit ground onto the shadow side
-  const fill = new THREE.DirectionalLight(new THREE.Color(1.0, 0.62, 0.38), parseFloat(Q.get('fill') || '0.7')); fill.position.set(-6, 0.5, 9); scene.add(fill);
+  const fill = new THREE.DirectionalLight(new THREE.Color(1.0, 0.62, 0.38), parseFloat(Q.get('fill') || '1.0')); fill.position.set(-6, 0.5, 9); scene.add(fill);
   // shavings on the ground under the boat
   const sg = new Geo(), turns = 1.3, n = 12, rad = 0.011, wd = 0.007, c = [0.36, 0.28, 0.17];
   for (let i = 0; i < n; i++) { const a0 = i / n * turns * 6.283, a1 = (i + 1) / n * turns * 6.283, x0 = i / n * 0.03, x1 = (i + 1) / n * 0.03; const A = [x0, rad + Math.cos(a0) * rad, Math.sin(a0) * rad], B = [x0 + wd, A[1], A[2]], C = [x1, rad + Math.cos(a1) * rad, Math.sin(a1) * rad], Dd = [x1 + wd, C[1], C[2]]; sg.tri(A, C, B, fN, c); sg.tri(B, C, Dd, fN, c); }
@@ -635,7 +635,7 @@ const mCloud = new THREE.ShaderMaterial({
       float mu = dot(dir, sunDir);
       float ph = min(mix(hg(mu, 0.78), hg(mu, -0.15), 0.35)*12.566, 3.6);
       vec3 haze = min(skyCol(normalize(vec3(dir.x, 0.03, dir.z))), vec3(4.))*0.8;
-      vec3 sunC = vec3(1.0, 0.47, 0.19)*3.4, ambT = vec3(0.10, 0.16, 0.30)*0.60, ambB = vec3(1.0, 0.40, 0.20)*0.14;
+      vec3 sunC = vec3(1.0, 0.44, 0.17)*3.0, ambT = vec3(0.10, 0.16, 0.30)*0.60, ambB = vec3(1.0, 0.40, 0.20)*0.14;
       if(t0 < 70000.){
         const int NSTP = 36; float dt = (t1 - t0)/float(NSTP);
         float jit = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233)) + seed*7.31)*43758.5453);
