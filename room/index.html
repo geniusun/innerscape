@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#050506">
+<title>她的房间 · Innerscape</title>
+<meta property="og:title" content="她的房间 · Innerscape">
+<meta property="og:description" content="一间只有她能有的屋子。推门进去看看。">
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
+<link rel="modulepreload" href="../vendor/three.module.js"><link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="js/main.js"><link rel="modulepreload" href="js/room.js"><link rel="modulepreload" href="js/fx.js"><link rel="modulepreload" href="js/tex.js"><link rel="modulepreload" href="js/data.js"><link rel="modulepreload" href="js/audio.js">
+<style>
+:root{--acc:#d08a2a;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);--serif:"Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC","SimSun",serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#050506;color:#f1ebe0;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%;font-family:-apple-system,"PingFang SC","Helvetica Neue","Noto Sans CJK SC",sans-serif}
+body{position:fixed;inset:0;overflow:hidden;height:100dvh}
+#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#veil{position:absolute;inset:0;background:#050506;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;transition:opacity 1.6s ease;z-index:30;pointer-events:none}
+#veil.off{opacity:0}
+#veil i{font-style:normal;font-family:var(--serif);font-size:17px;letter-spacing:.5em;margin-right:-.5em;opacity:.85}
+#pct{font-size:12px;letter-spacing:.2em;opacity:.45;font-variant-numeric:tabular-nums}
+.ui{position:absolute;z-index:10;transition:opacity .6s ease}
+.hid{opacity:0!important;pointer-events:none!important}
+#top{top:calc(var(--sat) + 12px);left:calc(var(--sal) + 16px);right:calc(var(--sar) + 14px);display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+#title{font-size:12px;letter-spacing:.32em;opacity:.6;text-shadow:0 1px 6px #000}
+.pill{pointer-events:auto;min-height:44px;min-width:44px;padding:0 18px;border-radius:22px;border:1px solid rgba(255,255,255,.28);background:rgba(10,10,12,.38);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#f4eee2;font-size:15px;letter-spacing:.12em;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-family:inherit}
+.pill.solid{background:var(--acc);border-color:transparent;color:#14100a;font-weight:600}
+.pill.sm{min-height:44px;padding:0 14px;font-size:13px;opacity:.85}
+#poster{left:0;right:0;bottom:0;padding:120px calc(var(--sar) + 26px) calc(var(--sab) + 26px) calc(var(--sal) + 26px);background:linear-gradient(to top,rgba(3,3,4,.9) 0%,rgba(3,3,4,.62) 42%,rgba(3,3,4,0) 100%);pointer-events:none}
+#cap{font-family:var(--serif);font-weight:700;font-size:27px;line-height:1.42;letter-spacing:.04em;text-shadow:0 2px 14px rgba(0,0,0,.7);max-width:13em}
+#sub{margin-top:12px;display:flex;align-items:center;gap:12px;font-size:14px;letter-spacing:.2em;opacity:.86}
+#sub:before{content:"";width:28px;height:2px;background:var(--acc)}
+#brand{margin-top:6px;font-size:10px;letter-spacing:.42em;opacity:.42}
+#pbtn{margin-top:20px;display:flex;gap:10px;flex-wrap:wrap;pointer-events:auto}
+#iv{left:0;right:0;bottom:0;padding:90px calc(var(--sar) + 20px) calc(var(--sab) + 20px) calc(var(--sal) + 20px);background:linear-gradient(to top,rgba(3,3,4,.92) 0%,rgba(3,3,4,.66) 55%,rgba(3,3,4,0) 100%)}
+#ivq{font-family:var(--serif);font-size:22px;font-weight:700;line-height:1.4;letter-spacing:.03em;text-shadow:0 2px 12px #000}
+#ivg{font-size:13px;opacity:.6;letter-spacing:.12em;margin-top:6px;min-height:1em}
+#ivo{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}
+.chip{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid rgba(255,255,255,.3);background:rgba(12,12,14,.45);color:#f1ebe0;font-size:15px;font-family:inherit;display:inline-flex;align-items:center}
+.chip.on{background:var(--acc);border-color:transparent;color:#14100a;font-weight:600}
+#ivin{display:none;flex-direction:column;gap:9px;margin-top:14px}
+#ivin.on{display:flex}
+input{font-size:16px;height:46px;border-radius:12px;border:1px solid rgba(255,255,255,.3);background:rgba(8,8,10,.6);color:#fff;padding:0 14px;font-family:inherit;outline:none;-webkit-user-select:text;user-select:text;width:100%}
+#ivfoot{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+#skip{background:none;border:0;color:#f1ebe0;opacity:.55;font-size:13px;letter-spacing:.14em;min-height:44px;padding:0 6px;font-family:inherit}
+#dots{display:flex;gap:6px}#dots b{width:5px;height:5px;border-radius:50%;background:#fff;opacity:.25}#dots b.on{opacity:.9}
+#say{left:calc(var(--sal) + 18px);right:calc(var(--sar) + 18px);bottom:calc(var(--sab) + 172px);text-align:center;pointer-events:none}
+#sayt{display:inline-block;font-family:var(--serif);font-size:18px;line-height:1.6;letter-spacing:.04em;text-shadow:0 1px 3px #000,0 0 16px rgba(0,0,0,.9);max-width:19em;background:radial-gradient(ellipse at center,rgba(0,0,0,.5) 0%,rgba(0,0,0,0) 72%);padding:12px 22px}
+#act{margin-top:8px}
+#stick{width:132px;height:132px;border-radius:50%;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.04);left:calc(var(--sal) + 34px);bottom:calc(var(--sab) + 34px);pointer-events:none;opacity:.5}
+#knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:rgba(255,255,255,.3);border:1px solid rgba(255,255,255,.4)}
+#spots{position:absolute;inset:0;pointer-events:none;z-index:8}
+.spot{position:absolute;width:48px;height:48px;margin:-24px;pointer-events:auto;display:none}
+.spot:before{content:"";position:absolute;left:50%;top:50%;width:9px;height:9px;margin:-4.5px;border-radius:50%;background:#fff;box-shadow:0 0 10px 3px rgba(255,236,200,.85),0 0 26px 8px var(--acc);opacity:.95}
+.spot:after{content:"";position:absolute;inset:9px;border-radius:50%;border:1px solid rgba(255,255,255,.55);animation:ring 2.6s ease-out infinite}
+.spot.seen:before{width:6px;height:6px;margin:-3px;box-shadow:0 0 6px 1px rgba(255,255,255,.5);opacity:.6}.spot.seen:after{display:none}
+.spot.nudge:after{animation-duration:.9s;border-width:2px}
+@keyframes ring{0%{transform:scale(.4);opacity:.9}100%{transform:scale(1.5);opacity:0}}
+#sheet{inset:0;background:rgba(3,3,4,.78);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;z-index:20;padding:calc(var(--sat) + 16px) calc(var(--sar) + 20px) calc(var(--sab) + 16px) calc(var(--sal) + 20px)}
+#sheetBody{width:100%;max-width:380px;max-height:100%;overflow:auto;touch-action:pan-y;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px;align-items:stretch;text-align:center}
+#sheetBody img{max-width:100%;max-height:58vh;border-radius:10px;align-self:center;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;box-shadow:0 10px 40px #000}
+#sheetBody h3{font-family:var(--serif);font-size:20px;margin:0;letter-spacing:.06em}#sheetBody p{margin:0;font-size:14px;line-height:1.7;opacity:.78}
+#sheetBody .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+#toast{left:50%;top:calc(var(--sat) + 66px);transform:translateX(-50%);background:rgba(10,10,12,.72);border:1px solid rgba(255,255,255,.18);padding:10px 18px;border-radius:20px;font-size:14px;letter-spacing:.06em;white-space:nowrap;max-width:90vw;overflow:hidden;text-overflow:ellipsis;pointer-events:none;z-index:25}
+#bars{position:absolute;inset:0;pointer-events:none;z-index:9;transition:opacity 1.2s}#bars:before,#bars:after{content:"";position:absolute;left:0;right:0;height:9vh;background:#000}#bars:before{top:0}#bars:after{bottom:0}
+@media (max-height:440px){
+  #poster{padding:40px calc(var(--sar) + 30px) calc(var(--sab) + 14px) calc(var(--sal) + 30px);display:flex;align-items:flex-end;justify-content:space-between;gap:20px}
+  #cap{font-size:21px;max-width:16em}#sub{margin-top:6px}#pbtn{margin-top:0;flex-wrap:nowrap}
+  #iv{padding:30px calc(var(--sar) + 30px) calc(var(--sab) + 10px) calc(var(--sal) + 30px)}#ivq{font-size:18px}#ivo{margin-top:8px;gap:7px}#ivfoot{margin-top:4px}#ivin{flex-direction:row}
+  #say{bottom:calc(var(--sab) + 18px);left:190px;right:120px}#sayt{font-size:16px}
+  #stick{bottom:calc(var(--sab) + 20px)}
+  #sheetBody img{max-height:48vh}
+}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="bars" class="hid"></div>
+<div id="spots"></div>
+<div id="top" class="ui hid"><span id="title"></span><button id="share" class="pill sm">分享</button></div>
+<div id="stick" class="ui hid"><div id="knob"></div></div>
+<div id="say" class="ui hid"><div id="sayt"></div><div><button id="act" class="pill solid" style="display:none"></button></div></div>
+<div id="iv" class="ui hid"><div id="ivq"></div><div id="ivg"></div><div id="ivo"></div>
+  <div id="ivin"><input id="in1" maxlength="24" autocomplete="off" enterkeyhint="done"><input id="in2" maxlength="12" autocomplete="off" enterkeyhint="done"><button id="inok" class="pill solid">好了</button></div>
+  <div id="ivfoot"><div id="dots"></div><button id="skip">跳过，直接看</button></div></div>
+<div id="poster" class="ui hid"><div><div id="cap"></div><div id="sub"></div><div id="brand">INNERSCAPE</div></div>
+  <div id="pbtn"><button id="enter" class="pill solid">走进去</button><button id="share2" class="pill">分享这张</button><button id="mine" class="pill" style="display:none">做一间我的</button></div></div>
+<div id="toast" class="ui hid"></div>
+<div id="sheet" class="ui hid"><div id="sheetBody"></div></div>
+<div id="veil"><i>她的房间</i><span id="pct">0</span></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
