@@ -15,11 +15,15 @@ varying vec3 vW; varying vec3 vN; varying vec3 vC; varying float vK; uniform flo
 void main(){ vec3 n = normalize(vN), alb = vC, emis = vec3(0.); float ao = 1., k = vK + .01;
   float n1 = texture2D(uNoise, vW.xz * .6 + vW.y * .37).g, n2 = texture2D(uNoise, vW.xz * 2.3 + vW.y * 1.7).b, cell = texture2D(uNoise, vW.xz * .9 + vW.y * .55).a;
   float g = greenAt(vW.xz);
+  if (k < 1. || (k > 7. && k < 9.)) { vec3 bp = vW * 2.6; float b0 = texture2D(uNoise, bp.xz + bp.y * vec2(.37, .61)).g + texture2D(uNoise, bp.xy * 2.7 + bp.z * 1.3).b * .6;
+    vec3 dpx = dFdx(vW), dpy = dFdy(vW); float bx = dFdx(b0), by = dFdy(b0); vec3 r1 = cross(dpy, n), r2 = cross(n, dpx); float det = dot(dpx, r1);
+    n = normalize(abs(det) * n - .035 * sign(det) * (bx * r1 + by * r2)); }
   if (k < 1. || (k > 8. && k < 9.)) {
     alb *= (.68 + .64 * n1) * (.82 + .36 * n2); alb = mix(alb, alb * .55, smoothstep(.16, 0., cell) * (k < 1. ? .6 : .0));
     float moss = smoothstep(.5, .8, n.y * .55 + n1 * .5 + g * .3 - .08) * (.3 + .7 * g) * (k < 1. ? 1. : .0);
     alb = mix(alb, mix(vec3(.09, .16, .035), vec3(.27, .37, .085), n2), moss);
     alb = mix(alb, alb * vec3(1., .96, .86) + .03, (k > 8. ? .5 : 0.) * n1);
+    if (k > 8.) { alb *= .88 + .16 * texture2D(uNoise, vW.xz * 6. + vW.y * 4.).b; alb = mix(alb, vec3(.5, .5, .49), smoothstep(.6, .8, texture2D(uNoise, vW.xz * .9 + vW.y).r) * .5); ao *= .55 + .45 * smoothstep(-.02, .16, vW.y); }
   } else if (k < 2.) { float pl = fract(vW.y / .19 + .13), seam = smoothstep(0., .07, pl) * smoothstep(1., .93, pl);
     float gr = texture2D(uNoise, vec2(dot(vW.xz, vec2(.72, .69)) * .3, vW.y * 4.5)).g; alb *= (.55 + .7 * gr) * (.35 + .65 * seam) * (.8 + .3 * floor(fract(vW.y / .19 + .13 + 7.) * 0. + n1 * 3.) / 3.);
   } else if (k < 3.) { float gr = texture2D(uNoise, vec2((vW.x * .7 + vW.z * .71) * 3.2, vW.y * .35)).g; alb *= .55 + .75 * gr; }
@@ -216,7 +220,7 @@ export function buildHome(scene, cfg) {
   const name = (cfg.name ? cfg.name : '她') + '的山';
   const wt = wordTex(name, { wob: 0.05 }), wc = wordTex(name, { wob: 0.16, seed: 9, weight: 500 });
   H.plate = decal(scene, wt, 0.56, new THREE.Matrix4().multiplyMatrices(cabinM, M4(-1.72, F + 1.55, 1.995)), [0.05, 0.035, 0.025], 0.92);
-  H.rimWord = decal(scene, wc, 0.5, M4(Math.cos(H.nameA) * (POOL.r + 0.3), 0.215, Math.sin(H.nameA) * (POOL.r + 0.3), -H.nameA - 1.57, 1, 1, 1, -1.5708), [0.2, 0.18, 0.15], 0.6);
+  H.rimWord = decal(scene, wc, 0.58, M4(Math.cos(H.nameA) * (POOL.r + 0.3), 0.215, Math.sin(H.nameA) * (POOL.r + 0.3), -H.nameA - 1.57, 1, 1, 1, -1.5708), [0.12, 0.1, 0.085], 0.85);
   H.gateWord = decal(scene, wc, 0.62, M4(0.64, 0.74, -0.022, 3.1416), [0.04, 0.03, 0.02], 0.8); H.gateN.add(H.gateWord);
   H.cupSteam = buildVapour(scene, { n: 7, x: H.cup[0], y: H.cup[1], z: H.cup[2], spread: 0.012, height: 0.5, size0: 0.03, size1: 0.14, col: [1, 1, 1], speed: 0.35, amt: 0.5, seed: 8, beamK: 0.4 });
   H.smoke = buildVapour(scene, { n: 40, x: CABIN.x + Math.cos(CABIN.yaw) * 1.5 + Math.sin(CABIN.yaw) * -0.9, y: cy + F + WH + 2.2, z: CABIN.z - Math.sin(CABIN.yaw) * 1.5 + Math.cos(CABIN.yaw) * -0.9, spread: 0.1, height: 30, size0: 0.22, size1: 4.2, col: [0.7, 0.73, 0.78], speed: 0.045, amt: 0.4, seed: 5, beamK: 0 });
@@ -258,7 +262,7 @@ void main(){ vec2 p = vW.xz; float r = length(p); vec3 v = normalize(cameraPosit
   vec3 refl = mix(vec3(.035, .045, .04) + uGndC * .4, uSkyC * 2.1 + uBeamC * .32, sky * smoothstep(.0, .25, rd.y)) ;
   refl = fog(refl, vW + rd * 30.);
   float edge = smoothstep(${(POOL.r + 0.2).toFixed(2)}, ${(POOL.r - 0.25).toFixed(2)}, r);
-  float a = clamp(fr * 1.05 + .1 + hl * .5 + smoothstep(.2, 1.6, r) * .0, 0., 1.) * edge;
+  float a = clamp(fr * 1.3 + .12 + hl * .5 + smoothstep(1.5, 2.2, r) * .1, 0., 1.) * edge;
   vec3 col = refl + uBeamC * pow(max(dot(rd, normalize(vec3(uBeam.x, 1., uBeam.y))), 0.), 180.) * 5. * beamAt(vW);
   col = mix(vec3(.16, .34, .31) * (uSkyC + uBeamC * beamAt(vW) * .4), col, clamp(fr * 1.4 + .2, 0., 1.));
   gl_FragColor = vec4(col, a * (1. - clamp(uVeil * 60., 0., 1.))); }` }));

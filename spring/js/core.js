@@ -155,8 +155,8 @@ function makeAwake() {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = AW.cx + (i / N - 0.5) * AW.size, z = AW.cz + (j / N - 0.5) * AW.size, k = (j * N + i) * 4;
     const d = polyDist(STREAM, x, z, o), t = o[0];
-    const wid = (4 + 22 * ss(0.05, 0.5, t)) * (0.55 + 0.9 * vnoise(x * 0.03, z * 0.03, 41));
-    data[k] = t * 255; data[k + 1] = (1 - ss(wid * 0.45, wid, d)) * 255; data[k + 2] = (1 - ss(0.4, 2.2 + t * 3, d)) * 255; data[k + 3] = 255;
+    const wid = (5 + 15 * ss(0.05, 0.5, t)) * (0.4 + 1.2 * vnoise(x * 0.03, z * 0.03, 41));
+    data[k] = t * 255; data[k + 1] = (1 - ss(wid * 0.2, wid, d)) * 255; data[k + 2] = (1 - ss(0.4, 2.2 + t * 3, d)) * 255; data[k + 3] = 255;
   }
   const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
   t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
@@ -193,9 +193,9 @@ vec4 awakeAt(vec2 p){ vec2 uv = (p - vec2(${AW.cx.toFixed(1)}, ${AW.cz.toFixed(1
 float greenAt(vec2 p){
   float n = texture2D(uNoise, p * .011 + .3).r, n2 = texture2D(uNoise, p * .05).g, r = length(p);
   float R = uGreenR * (.74 + .5 * n) + (n2 - .5) * 5.;
-  float g = 1. - smoothstep(R - 3.5, R + 2., r);
+  float g = 1. - smoothstep(R - 6., R + 3., r);
   vec4 a = awakeAt(p);
-  g = max(g, a.g * smoothstep(a.r - .012, a.r + .012, uFlow) * step(.002, uFlow));
+  g = max(g, a.g * (.25 + 1.1 * n) * (.6 + .6 * n2) * smoothstep(a.r - .012, a.r + .012, uFlow) * step(.002, uFlow));
   return clamp(max(g, dynAt(p).g), 0., 1.);
 }
 float beamAt(vec3 p){ vec2 c = p.xz - uBeam.xy * p.y; float R = uBeam.z + max(p.y, 0.) * .02; return (1. - smoothstep(R * .62, R * 1.12, length(c))) * uBeam.w; }
@@ -205,8 +205,8 @@ vec3 light(vec3 alb, vec3 n, vec3 wp, float ao, float sunK){
   l += uSunC * (max(dot(n, uSun), 0.) * .75 + .25) * sunK * ao;
   l += (uSunC + uSkyC) * max(dot(n, uKey), 0.) * .55 * ao;
   l += uBeamC * beamAt(wp) * (max(dot(n, normalize(vec3(uBeam.x, 1., uBeam.y))), 0.) * .8 + .2) * .5;
-  float cl = texture2D(uNoise, wp.xz * .0008 + vec2(.27, .1)).r;
-  l *= mix(1., mix(.5, 1.05, smoothstep(.3, .65, cl)), smoothstep(90., 300., length(wp.xz))) * (1. - .6 * smoothstep(500., 700., wp.z));
+  float cl = texture2D(uNoise, wp.xz * .0006 + vec2(.27, .1)).r;
+  l *= mix(1., mix(.36, 1.12, smoothstep(.3, .62, cl)), smoothstep(90., 300., length(wp.xz))) * (1. - .6 * smoothstep(500., 700., wp.z));
   return alb * l;
 }
 vec3 fog(vec3 col, vec3 wp){

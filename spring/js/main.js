@@ -37,7 +37,7 @@ addEventListener('resize', onResize); addEventListener('orientationchange', onRe
 
 // ---- the hour she chose: light, air, grade
 const PAL = {
-  morning: { sun: [-0.2, 0.96, -0.16], sunC: [0.62, 0.52, 0.38], sky: [0.4, 0.46, 0.5], gnd: [0.15, 0.14, 0.135], fog: [0.6, 0.64, 0.64], beam: [1.4, 1.28, 1.02], leaf: [0.36, 0.5, 0.11], fogD: [0.0045, 55, -130, 0.00016], band: 0.36, exp: 1.12, sh: [0.94, 1.0, 1.06], hi: [1.05, 1.0, 0.93], night: 0 },
+  morning: { sun: [-0.2, 0.96, -0.16], sunC: [0.62, 0.52, 0.38], sky: [0.4, 0.46, 0.5], gnd: [0.15, 0.14, 0.135], fog: [0.6, 0.64, 0.64], beam: [1.4, 1.28, 1.02], leaf: [0.36, 0.5, 0.11], fogD: [0.0045, 55, -130, 0.0002], band: 0.46, exp: 1.12, sh: [0.94, 1.0, 1.06], hi: [1.05, 1.0, 0.93], night: 0 },
   rain: { sun: [-0.12, 0.98, -0.1], sunC: [0.4, 0.45, 0.48], sky: [0.4, 0.48, 0.54], gnd: [0.13, 0.14, 0.145], fog: [0.54, 0.62, 0.66], beam: [1.2, 1.3, 1.3], leaf: [0.26, 0.5, 0.14], fogD: [0.005, 58, -125, 0.0002], band: 0.44, exp: 1.1, sh: [0.9, 1.0, 1.08], hi: [0.98, 1.0, 1.0], night: 0 },
   dusk: { sun: [-0.44, 0.86, -0.2], sunC: [0.9, 0.44, 0.2], sky: [0.42, 0.36, 0.4], gnd: [0.15, 0.115, 0.11], fog: [0.7, 0.5, 0.4], beam: [1.9, 0.98, 0.42], leaf: [0.44, 0.46, 0.1], fogD: [0.0045, 55, -130, 0.00016], band: 0.36, exp: 1.06, sh: [0.95, 0.96, 1.08], hi: [1.08, 0.99, 0.9], night: 0 },
   moon: { sun: [-0.24, 0.95, -0.18], sunC: [0.1, 0.13, 0.2], sky: [0.075, 0.105, 0.18], gnd: [0.03, 0.036, 0.052], fog: [0.085, 0.118, 0.19], beam: [0.66, 0.84, 1.25], leaf: [0.2, 0.36, 0.2], fogD: [0.0045, 55, -130, 0.00014], band: 0.34, exp: 1.6, sh: [0.9, 0.98, 1.12], hi: [0.96, 1.0, 1.06], night: 1 },
@@ -47,7 +47,7 @@ function applyLook() {
   const p = PAL[S.pal] || PAL.morning, k = S.wake;
   G.uSun.value.set(...p.sun).normalize();
   const noon = S.noonNow ? 0 : 1; G.uBeam.value.x = G.uSun.value.x / G.uSun.value.y * noon; G.uBeam.value.y = G.uSun.value.z / G.uSun.value.y * noon; G.uBeam.value.w = S.beamK;
-  G.uSunC.value.set(p.sunC[0] * (1 + 1.5 * k) + 0.22 * k, p.sunC[1] * (1 + 1.1 * k) + 0.1 * k, p.sunC[2] * (1 + 0.5 * k));
+  G.uSunC.value.set(p.sunC[0] * (1 + 0.9 * k) + 0.14 * k, p.sunC[1] * (1 + 0.7 * k) + 0.07 * k, p.sunC[2] * (1 + 0.4 * k));
   G.uKey.value.set(-0.62, lerp(0.5, 0.3, k), -0.6).normalize();
   G.uSkyC.value.set(...p.sky); G.uGndC.value.set(...p.gnd); G.uFogC.value.set(...p.fog); G.uBeamC.value.set(...p.beam); G.uLeafC.value.set(...p.leaf);
   const dens = S.sound === 3 ? 1.15 : 1;
@@ -62,7 +62,7 @@ function applyLook() {
 const cam = { pos: V3(0, 0, 0), tgt: V3(0, 0, 0), fov: 40, y: null };
 function posterCam(out, lift = 0) {
   const land = !portrait(), x = 150, z = 940, y = groundH(x, z) + 58 + lift;
-  out.pos.set(x, y, z); out.tgt.set(land ? -30 : 4, (land ? 36 : 26) - lift * 0.9, lift ? 70 : 0); out.fov = land ? 22 : 34;
+  out.pos.set(x, y, z); out.tgt.set(land ? -10 : 4, (land ? 74 : 46) - lift * 1.4, lift ? 70 : 0); out.fov = (land ? 27 : 39) + (lift ? 2 : 0);
   return out;
 }
 function setCam(c) { camera.position.copy(c.pos); camera.lookAt(c.tgt); if (camera.fov !== c.fov) { camera.fov = c.fov; camera.updateProjectionMatrix(); if (W.specks) W.specks.U.uPx.value = renderer.domElement.height / (2 * Math.tan(c.fov * Math.PI / 360)); } }
@@ -89,7 +89,7 @@ const slice = () => new Promise(r => setTimeout(r, 0));
 const STEPS = [
   () => { W.terrain = buildTerrain(scene, LOW); },
   () => { W.sky = buildSky(scene); W.ridges = buildRidges(scene); W.forest = buildForest(scene, LOW); },
-  () => { W.beam = buildBeam(scene); W.steam = buildVapour(scene, { n: 130, x: POOL.x, y: POOL.y, z: POOL.z, spread: 1.5, height: 150, size0: 0.5, size1: 19, col: [1, 1, 1], speed: 0.022, seed: 3, low: 0.16, amt: 0.8 }); W.water = buildWater(scene); },
+  () => { W.beam = buildBeam(scene); W.steam = buildVapour(scene, { n: 130, x: POOL.x, y: POOL.y, z: POOL.z, spread: 1.5, height: 150, size0: 0.4, size1: 19, col: [1, 1, 1], speed: 0.022, seed: 3, low: 0.3, amt: 0.8 }); W.water = buildWater(scene); },
   () => { if (CFG.place === 'door') { CABIN.x = -7.6; CABIN.z = 9.4; CABIN.yaw = Math.atan2(-CABIN.x, -CABIN.z); } W.grove = buildGrove(scene, LOW); },
   () => { W.grass = buildGrass(scene, LOW); },
   () => { W.home = buildHome(scene, CFG); W.specks = buildSpecks(scene, W.home.tips, W.home.shoots, LOW); },
@@ -148,7 +148,7 @@ function climax() {
   if (S.mode !== 'play' || ST.released) return;
   S.mode = 'climax'; S.mt = 0; ST.released = true; R.released = true; save(); dropPointers();
   document.body.classList.add('cine'); AU.stone(); AU.gush(); AU.set('creek', 0.3, 2);
-  const e = camera.position.clone(), pc = posterCam({ pos: V3(0, 0, 0), tgt: V3(0, 0, 0) }, 60);
+  const e = camera.position.clone(), pc = posterCam({ pos: V3(0, 0, 0), tgt: V3(0, 0, 0) }, 30);
   startFly([e, V3(e.x + 10, e.y + 14, e.z + 26), V3(70, 110, 420), pc.pos.clone()], [V3(STREAM[2][0], 0, STREAM[2][1]), V3(STREAM[4][0], 0, STREAM[4][1]), V3(20, -20, 80), pc.tgt.clone()], camera.fov, pc.fov, 13, () => { S.mode = 'hold'; S.mt = 0; UI.say(LINES.flow, 7); });
 }
 function backToPlay() {
@@ -170,7 +170,7 @@ function share() {
   if (ST.released) tabs.push({ id: 'flow', label: '水下山' });
   UI.openCard({ tabs, link: friendLink(), image: async id => {
     if (id === 'here') return grab(null, { line: LINES[S.lastFound], sub: posterSub() });
-    if (id === 'flow') return grab(() => setCam(posterCam(cam, 60)), { line: LINES.flow.replace('你', '她'), sub: posterSub() });
+    if (id === 'flow') return grab(() => setCam(posterCam(cam, 30)), { line: LINES.flow.replace('你', '她'), sub: posterSub() });
     return grab(() => setCam(posterCam(cam)), { line: id === 'invite' ? '进来找我给你留的东西。' : posterLine(), sub: posterSub() });
   } });
 }
@@ -208,7 +208,7 @@ function update(dt) {
   } else if (S.mode === 'poster') { posterCam(cam); cam.pos.x += Math.sin(S.t * 0.07) * 5; cam.pos.y += Math.sin(S.t * 0.05) * 1.5; setCam(cam); }
   else if (fly) flyStep(dt);
   else if (S.mode === 'play') { movePlayer(dt); placeCamera(cam); }
-  else if (S.mode === 'hold') { posterCam(cam, 60); cam.pos.x += Math.sin(S.t * 0.07) * 5; setCam(cam); if (S.mt > 16) backToPlay(); }
+  else if (S.mode === 'hold') { posterCam(cam, 30); cam.pos.x += Math.sin(S.t * 0.07) * 5; setCam(cam); if (S.mt > 16) backToPlay(); }
   if (S.mode === 'climax' || S.mode === 'hold' || S.mode === 'back') { S.slab = Math.min(1, S.slab + dt * 0.8); S.flow = Math.min(1, S.flow + dt * (S.flow < 0.25 ? 0.05 : 0.085)); if ((S.mode !== 'climax' || S.mt > 6.5) && !S.thundered) { S.thundered = true; AU.thunder(0.42); } if (S.thundered) S.wake = Math.min(1, S.wake + dt * 0.14); }
   worldStep(dt); applyLook(); UI.lineStep(dt);
 }
@@ -271,14 +271,14 @@ async function runShot() {
     old: () => at(OLDTREE.x - 3, OLDTREE.z + 7, OLDTREE.x, groundH(OLDTREE.x, OLDTREE.z) + 5, OLDTREE.z),
     meet: () => at(MEET.x - 4, MEET.z - 3.5, MEET.x, groundH(MEET.x, MEET.z), MEET.z), up: () => at(-1.2, 1.9, 0.6, 30, -0.4),
     glide: () => { const g = glidePath(sp), u = +QUERY.get('u') || 0.62; cr(g.P, u, cam.pos); cr(g.Tg, u, cam.tgt); cam.fov = lerp(g.fov, playFov(), u); setCam(cam); },
-    climax: () => { S.flow = 1; S.wake = 1; S.slab = 1; setCam(posterCam(cam, 60)); } };
+    climax: () => { S.flow = 1; S.wake = 1; S.slab = 1; setCam(posterCam(cam, 30)); } };
   (shots[SHOT] || shots.poster)();
   const cv = QUERY.get('view'); if (cv) { const a = cv.split(',').map(Number); cam.pos.set(a[0], a[1], a[2]); cam.tgt.set(a[3], a[4], a[5]); cam.fov = a[6] || cam.fov; setCam(cam); }
   S.mode = 'shot'; let n = 0;
   const step = () => {
     S.t += 0.016; G.uTime.value = S.t; worldStep(0.016); applyLook(); if (QUERY.has('calm')) { W.water.U.uCalm.value = 1; W.steam.U.uPart.value = 1; } render();
     if (++n < 3) { requestAnimationFrame(step); return; }
-    let url = canvas.toDataURL('image/jpeg', 0.93);
+    let url = QUERY.has('png') ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.93);
     if (QUERY.has('card')) url = UI.compose(canvas, { line: SHOT === 'climax' ? LINES.flow.replace('你', '她') : posterLine(), sub: posterSub() });
     if (QUERY.has('ui')) { const img = new Image(); img.src = url; img.style.cssText = 'position:fixed;inset:0;width:100%;height:100%'; canvas.replaceWith(img); renderer.forceContextLoss(); S.mode = 'poster'; showPoster(); $('poster').style.transition = 'none'; }
     window.SHOT = url;

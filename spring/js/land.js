@@ -11,11 +11,14 @@ void main(){
   vec3 n = normalize(vN);
   float dcam = distance(vW, cameraPosition), near = 1. - smoothstep(10., 38., dcam);
   float n1 = texture2D(uNoise, p * .02).r, n2 = texture2D(uNoise, p * .13).g, n3 = texture2D(uNoise, p * .9).b;
-  vec4 lf = texture2D(uNoise, p * 1.7);
-  vec2 gr = vec2(texture2D(uNoise, p * 1.7 + vec2(.004, 0.)).g - lf.g, texture2D(uNoise, p * 1.7 + vec2(0., .004)).g - lf.g);
+  vec2 q = vec2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8);
+  vec4 lf = texture2D(uNoise, q * .8);
+  lf.r = texture2D(uNoise, p * .19 + .13).r; lf.g = texture2D(uNoise, q * .31 + .7).g;
+  float b0 = texture2D(uNoise, q * .33).b;
+  vec2 gr = vec2(texture2D(uNoise, q * .33 + vec2(.0025, 0.)).b - b0, texture2D(uNoise, q * .33 + vec2(0., .0025)).b - b0) * .8;
   n = normalize(n + vec3(gr.x, 0., gr.y) * 2.2 * near);
   vec3 alb = mix(vec3(.105, .075, .055), vec3(.24, .175, .115), n2 * .55 + n3 * .45);
-  alb *= mix(1., .7 + .5 * smoothstep(0., .35, lf.a), near);
+  alb *= mix(1., .62 + .6 * smoothstep(0., .3, lf.a), near) * (.8 + .4 * lf.r);
   alb = mix(alb, alb * vec3(1.25, 1.05, .8), near * smoothstep(.55, .8, lf.g) * .6);
   alb = mix(alb, vec3(.17, .15, .14), .4 * n1);
   float farK = smoothstep(110., 520., dcam), fz = texture2D(uNoise, p * .021).g, fz2 = texture2D(uNoise, p * .006).r;
@@ -34,7 +37,7 @@ void main(){
   float g = greenAt(p) * (1. - rock * .75);
   vec3 moss = mix(vec3(.05, .105, .02), vec3(.2, .3, .055), n2 * .6 + n3 * .4);
   moss = mix(moss, vec3(.3, .4, .09), smoothstep(.45, .8, lf.r) * .5 * near);
-  moss = mix(moss, vec3(.3, .42, .09), farK * .8);
+  moss = mix(moss, vec3(.2, .31, .065) * (.45 + .9 * fz), farK * .8);
   float patchy = smoothstep(.2, .55, g * (.55 + .9 * n1) + (n2 - .5) * .35 * near);
   alb = mix(alb, moss, patchy * (.82 + .18 * n3));
   float wear = dy.r * (.75 + .5 * n3);
@@ -161,7 +164,7 @@ void main(){
   vec3 alb = mix(bark, tipC, k);
   float fark = smoothstep(90., 300., dcam);
   float stre = texture2D(uNoise, vec2(vUv.x * 9. + vSeed * 7., vUv.y * .35)).g;
-  vec3 haze = mix(vec3(.055, .045, .042), vec3(.22, .17, .135), clamp(vSh * .8 + hy * .35 + (fract(vSeed * 5.1) - .5) * .5 + (stre - .5) * .7, 0., 1.));
+  vec3 haze = mix(vec3(.055, .045, .042), vec3(.22, .17, .135), clamp(vSh * 1.1 - .12 + hy * .4 + (fract(vSeed * 5.1) - .5) * .5 + (stre - .5) * .7, 0., 1.));
   alb = mix(alb, mix(haze, tipC, g), fark * (1. - k * g));
   vec3 n = normalize(vec3(0., .55, 0.) + normalize(cameraPosition - vW));
   vec3 col = light(alb, n, vW, .65 + .35 * hy, .7);
@@ -221,7 +224,7 @@ void main(){ vec3 v = normalize(cameraPosition - vW); float c = abs(dot(normaliz
   float st = texture2D(uNoise, vec2(ang * .9, vY * .004 - uTime * .004)).r * .6 + texture2D(uNoise, vec2(ang * 2.3 + .4, vY * .012)).g * .4;
   float dcam = distance(vW, cameraPosition);
   float a = core * (.45 + .9 * st) * smoothstep(700., 160., vY) * smoothstep(0., 3., vY) ;
-  a *= mix(.045, .2, smoothstep(20., 400., dcam)) * smoothstep(1.5, 9., dcam) * uBeam.w;
+  a *= mix(.045, .2, smoothstep(40., 700., dcam)) * smoothstep(1.5, 9., dcam) * uBeam.w;
   gl_FragColor = vec4(uBeamC * a * (1. - clamp(uVeil * 60., 0., .96)), 1.); }`,
   });
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6; scene.add(mesh); return mesh;

@@ -122,7 +122,7 @@ export function buildSpecks(scene, blossomTips, shoots, low) {
   }
   for (let i = 0; i < 70; i++) push(BLOSSOM.x, 0, BLOSSOM.z, 1, 0.055 + r() * 0.03, r(), r());
   for (let i = 0; i < 150; i++) push((r() - 0.5) * 7, r() * 11, (r() - 0.5) * 7, 2, 0.012 + r() * 0.02, r(), r());
-  for (const t of blossomTips) for (let k = 0; k < 14; k++) push(t[0] + (r() - 0.5) * 0.75, t[1] + (r() - 0.5) * 0.6, t[2] + (r() - 0.5) * 0.75, 3, 0.04 + r() * 0.045, r(), r());
+  for (const t of blossomTips) for (let k = 0; k < 22; k++) push(t[0] + (r() - 0.5) * 0.8, t[1] + (r() - 0.5) * 0.65, t[2] + (r() - 0.5) * 0.8, 3, 0.03 + r() * 0.035, r(), r());
   for (const t of shoots) push(t[0], t[1], t[2], 3, 0.09 + r() * 0.08, r(), 2);
   for (let i = 0; i < 26; i++) push((r() - 0.5) * 0.36, POOL.y - POOL.deep + 0.12, (r() - 0.5) * 0.36, 4, 0.012 + r() * 0.014, r(), r());
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aD', new THREE.Float32BufferAttribute(D, 4));
@@ -147,7 +147,7 @@ void main(){ vec2 q = gl_PointCoord * 2. - 1.; float d = length(q); if (d > 1.) 
   if (vD.x < .5) { float pet = .62 + .38 * cos(atan(q.y, q.x) * 5. + vD.z * 6.); a *= smoothstep(pet, pet - .25, d); alb = vD.w < .5 ? vec3(.95, .94, .9) : vD.w < 1.5 ? vec3(.95, .8, .3) : vec3(.72, .7, .95); alb = mix(alb, vec3(.9, .75, .2), smoothstep(.3, .1, d)); }
   else if (vD.x < 1.5) { a *= smoothstep(1., .5, d) * (.6 + .4 * sin(uTime * 3. + vD.z * 50.)); alb = vec3(.98, .95, .93); }
   else if (vD.x < 2.5) { a *= smoothstep(1., 0., d) * .8; alb = vec3(2.5, 2.2, 1.7); }
-  else if (vD.x < 3.5) { float pet = .7 + .3 * cos(atan(q.y, q.x) * 5. + vD.z * 6.); a *= smoothstep(pet, pet - .4, d); alb = mix(vec3(.96, .93, .92), vec3(.98, .86, .86), vD.w * .6); alb = mix(alb, vec3(.9, .8, .5), smoothstep(.25, .0, d) * .6); if (vD.w > 1.5) alb = vec3(.4, .58, .13) * (.7 + .5 * vD.z); }
+  else if (vD.x < 3.5) { float pet = .84 + .16 * cos(atan(q.y, q.x) * 5. + vD.z * 6.); a *= smoothstep(pet, pet - .5, d); alb = mix(vec3(.96, .93, .92), vec3(.98, .86, .86), vD.w * .6); alb = mix(alb, vec3(.9, .8, .5), smoothstep(.25, .0, d) * .6); if (vD.w > 1.5) alb = vec3(.4, .58, .13) * (.7 + .5 * vD.z); }
   else { a *= smoothstep(1., .6, d) * (.4 + .6 * smoothstep(.5, .9, d)); alb = vec3(1.4, 1.5, 1.5); }
   vec3 col = vD.x > 1.5 && vD.x < 2.5 ? alb * uBeamC * .5 : light(alb, vec3(0., 1., 0.), vW, 1., 1.) + alb * uBeamC * beamAt(vW) * .35;
   gl_FragColor = vec4(fog(col, vW), a * (1. - clamp(uVeil * 60., 0., 1.))); }` });
