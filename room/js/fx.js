@@ -14,7 +14,7 @@ float shaft(vec3 p){
   float fi=clamp(floor((a.z+9.9)/2.8+0.5),0.,6.), zc=-9.9+fi*2.8, op=uOpen[int(fi)], s=0.035;
   float z1=zc+0.35, z0=z1-0.7*op;
   float m=smoothstep(z0-s,z0+s,min(a.z,b.z))*(1.-smoothstep(z1-s,z1+s,max(a.z,b.z)));
-  m*=smoothstep(3.0-s,3.0+s,min(a.y,b.y))*(1.-smoothstep(11.2-s,11.2+s,max(a.y,b.y)));
+  m*=smoothstep(1.2-s,1.2+s,min(a.y,b.y))*(1.-smoothstep(11.2-s,11.2+s,max(a.y,b.y)));
   return m*step(-4.5,p.x)*step(0.001,op);
 }`;
 
@@ -78,7 +78,7 @@ export class FX {
     this.mcam = new THREE.PerspectiveCamera(); this.reflMat = new THREE.Matrix4(); this.hide = []; this.floor = null; this.shadowDirty = true; this.sun = null;
     this.uni = { tScene: { value: null }, tDepth: { value: null }, tVol: { value: null }, tBloom: { value: null }, tSrc: { value: null }, tAdd: { value: null }, uTx: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2() }, uVolTx: { value: new THREE.Vector2() },
       uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() }, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uOpen: U.uOpen, uTime: U.uTime,
-      uFogCol: { value: new THREE.Color(0.02, 0.03, 0.05) }, uVolK: { value: 0.15 }, uOth: { value: 0.1 }, uFog: { value: 0.012 }, uThr: { value: 1.1 }, uExp: { value: 1 }, uBloom: { value: 0.5 }, uFocus: { value: 12 }, uAper: { value: 0 }, uNear: { value: 0.1 }, uFar: { value: 80 }, uFade: { value: 1 }, uGrain: { value: 0.05 }, uVig: { value: 0.55 }, uTint: { value: new THREE.Color(0.9, 1.0, 1.1) } };
+      uFogCol: { value: new THREE.Color(0.02, 0.03, 0.05) }, uVolK: { value: 0.15 }, uOth: { value: 0.07 }, uFog: { value: 0.012 }, uThr: { value: 1.1 }, uExp: { value: 1 }, uBloom: { value: 0.5 }, uFocus: { value: 12 }, uAper: { value: 0 }, uNear: { value: 0.1 }, uFar: { value: 80 }, uFade: { value: 1 }, uGrain: { value: 0.05 }, uVig: { value: 0.55 }, uTint: { value: new THREE.Color(0.9, 1.0, 1.1) } };
     this.floorU = { tRefl: { value: null }, uReflMat: { value: this.reflMat }, uReflK: { value: 1 }, uWater: { value: 0 }, uTime: U.uTime };
     this.mats = {}; this.build();
     this.cube = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType }); this.cubeCam = new THREE.CubeCamera(0.2, 60, this.cube); this.cubeCam.position.set(0.6, 4.5, -1); this.pmrem = new THREE.PMREMGenerator(renderer); this.envRT = null;

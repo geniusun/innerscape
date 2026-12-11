@@ -38,7 +38,7 @@ const std = (T, o) => { const m = new THREE.MeshStandardMaterial(Object.assign({
 const plain = (c, r = 0.6, me = 0, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: r, metalness: me }, o));
 
 export const WIN_Z = [-9.9, -7.1, -4.3, -1.5, 1.3, 4.1, 6.9];
-export const DISC = new THREE.Vector3(0, 5.3, -10.7), DISC_R = 2.3, WIN0 = new THREE.Vector3(-4.75, 7.1, -9.9);
+export const DISC = new THREE.Vector3(0, 5.3, -10.7), DISC_R = 2.3, WIN0 = new THREE.Vector3(-4.75, 6.2, -9.9);
 export const VARIANTS = [ // a: where she'd most like to be
   { wall: 'plaster', wc: [0.86, 0.83, 0.77], floor: 'stone', fc: [0.5, 0.52, 0.52], wood: [0.62, 0.48, 0.34], water: 1, refl: 1.25, env: 0.25 },   // sea
   { wall: 'earth', wc: [0.80, 0.585, 0.40], floor: 'stone', fc: [0.26, 0.24, 0.225], wood: [0.34, 0.21, 0.125], water: 0, refl: 0.9, env: 0.21 },   // mountain
@@ -60,8 +60,8 @@ export function buildRoom(scene, T, fx, low) {
   w.box(0.8, 13.6, 23.6, 4.9, 6.8, 0, { tile: TW });                      // right wall
   w.box(10.6, 13.6, 0.8, 0, 6.8, -11.4, { tile: TW });                    // far wall
   w.box(4.15, 13.6, 0.8, -3.175, 6.8, 11.4, { tile: TW }).box(4.15, 13.6, 0.8, 3.175, 6.8, 11.4, { tile: TW }).box(2.2, 10.2, 0.8, 0, 8.5, 11.4, { tile: TW }); // door wall, opening 2.2 x 3.4
-  w.box(0.5, 3.0, 23.6, -4.75, 1.5, 0, { tile: TW }).box(0.5, 2.4, 23.6, -4.75, 12.4, 0, { tile: TW });   // left wall below / above the slits
-  for (let i = 0; i <= 7; i++) { const z0 = i === 0 ? -11.8 : WIN_Z[i - 1] + 0.35, z1 = i === 7 ? 11.8 : WIN_Z[i] - 0.35; w.box(0.5, 8.2, z1 - z0, -4.75, 7.1, (z0 + z1) / 2, { tile: TW }); }
+  w.box(0.5, 1.2, 23.6, -4.75, 0.6, 0, { tile: TW }).box(0.5, 2.4, 23.6, -4.75, 12.4, 0, { tile: TW });   // left wall below / above the slits
+  for (let i = 0; i <= 7; i++) { const z0 = i === 0 ? -11.8 : WIN_Z[i - 1] + 0.35, z1 = i === 7 ? 11.8 : WIN_Z[i] - 0.35; w.box(0.5, 10, z1 - z0, -4.75, 6.2, (z0 + z1) / 2, { tile: TW }); }
   w.box(10.6, 0.6, 23.6, 0, 13.3, 0, { tile: TW });                       // roof
   G.add(w.mesh(M.wall));
   const dk = new Batch(); dk.box(3.4, 5, 0.2, 0, 2.5, 13.9).box(3.4, 0.2, 2.4, 0, 4.4, 12.8).box(0.2, 5, 2.4, -1.6, 2.5, 12.8).box(0.2, 5, 2.4, 1.6, 2.5, 12.8).box(3.4, 0.1, 2.4, 0, -0.05, 12.9); G.add(dk.mesh(M.dark));
@@ -69,7 +69,7 @@ export function buildRoom(scene, T, fx, low) {
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(26, 14).rotateY(Math.PI / 2), M.sky); sky.position.set(-6.4, 7, 0); G.add(sky);
   const bm = new Batch(); for (let k = 0; k < 8; k++) bm.box(9, 0.55, 0.32, 0, 12.72, -9.8 + k * 2.8, { tile: 2.4 }); G.add(bm.mesh(M.beam));
   // shutters: one tall leaf per slit, hinged on the far jamb
-  for (let i = 0; i < 7; i++) { const g = new THREE.Group(); g.position.set(-4.86, 7.1, WIN_Z[i] - 0.35); const s = new Batch().box(0.05, 8.2, 0.7, 0, 0, 0.35, { tile: 2.4, sw: 1 }).mesh(M.beam); g.add(s); G.add(g); R.shutters.push(g); }
+  for (let i = 0; i < 7; i++) { const g = new THREE.Group(); g.position.set(-4.86, 6.2, WIN_Z[i] - 0.35); const s = new Batch().box(0.05, 10, 0.7, 0, 0, 0.35, { tile: 2.4, sw: 1 }).mesh(M.beam); g.add(s); G.add(g); R.shutters.push(g); }
   const band = new Batch(); band.box(0.02, 0.05, 22, 4.49, 5.2, 0).box(9, 0.05, 0.02, 0, 5.2, -10.99).box(0.02, 0.05, 22, -4.49, 5.2, 0); R.band = band.mesh(M.brass, false); G.add(R.band);
   // ---- long table, chairs, lamps -----------------------------------------
   const wd = new Batch(); wd.box(1.1, 0.07, 11, 0, 0.745, -2.8, { tile: 1.3, sw: 1 }); for (let k = 0; k < 5; k++) for (const sx of [-0.42, 0.42]) wd.box(0.07, 0.71, 0.07, sx, 0.355, -8.0 + k * 2.6, { tile: 2.4 });
@@ -105,7 +105,7 @@ export function buildRoom(scene, T, fx, low) {
       while (z < z1 - 0.1) { const r = br(); if (r < 0.07) { z += 0.15 + br() * 0.5; continue; } if (Math.abs(((z - z0) % 2.06) - 2.06) < 0.09 || (z - z0) % 2.06 < 0.03) { z += 0.06; continue; }
         const bw = 0.025 + br() * 0.045, bh = Math.min(top - 0.08, 0.2 + br() * 0.14), bd = 0.15 + br() * 0.08; books.push([x + side * (0.2 - bd / 2 - 0.02) * 1, y + 0.018 + bh / 2, z + bw / 2, bd, bh, bw, br() < 0.08 ? 0.12 * (br() - 0.5) : 0, br(), br()]); z += bw + 0.002; } }); };
   shelf(1, SY, -9.4, 0.9, wd); R.colliders.push([4.05, 4.5, -9.5, 1.0]);
-  const nR = books.length; shelf(-1, SY.slice(0, 5), -9.4, 0.9, lw); R.nBooksR = nR;
+  const nR = books.length; shelf(-1, [0.3, 0.75, 1.2], -8.4, 0.9, lw); R.nBooksR = nR;
   const bk = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), plain(0xffffff, 0.75, 0, { envMapIntensity: 0.5 }), books.length); bk.castShadow = bk.receiveShadow = true; R.books = bk; R.bookData = books; G.add(bk);
   { const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3(); books.forEach((b, i) => { e.set(b[6], 0, 0); q.setFromEuler(e); m4.compose(v.set(b[0], b[1], b[2]), q, s.set(b[3], b[4], b[5])); bk.setMatrixAt(i, m4); }); }
   // left shelves (books variant only) are a separate batch so they can hide

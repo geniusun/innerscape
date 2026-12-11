@@ -45,7 +45,7 @@ const LOOKS = [
   { h: 18.5, s: [1, 0.36, 0.13], i: 7.5, sky: [3.2, 2.6, 3.6], he: [0.18, 0.24, 0.50], hi: 0.5, lamp: 1.0, vol: 0.7, fog: 0.016, exp: 1.2, tint: [0.86, 0.95, 1.18] },
   { h: 23, s: [0.50, 0.64, 1], i: 2.6, sky: [0.5, 0.7, 1.3], he: [0.08, 0.12, 0.24], hi: 0.36, lamp: 1.2, vol: 0.8, fog: 0.012, exp: 1.5, tint: [0.85, 0.97, 1.2] },
 ];
-const LK = {}, D0 = DISC.clone().sub(WIN0).add(new V3(0, -0.7, 0)).normalize(), sunDir = new V3(), YAX = new V3(0, 1, 0), tmpC = new THREE.Color();
+const LK = {}, D0 = DISC.clone().sub(WIN0).add(new V3(0, -2.6, 0)).normalize(), sunDir = new V3(), YAX = new V3(0, 1, 0), tmpC = new THREE.Color();
 let hourNow = 16, hourTo = 16, open = [1, 0, 0, 0, 0, 0, 0], openTo = [1, 0, 0, 0, 0, 0, 0], envDirty = 0, fade = 0, fadeTo = 1;
 function lookAt(h) {
   let k = 4; for (let i = 0; i < 5; i++) if (h >= LOOKS[i].h) k = i; if (h < LOOKS[0].h) k = 4;
@@ -57,12 +57,12 @@ function applyLight() {
   sunDir.copy(D0).applyAxisAngle(YAX, clamp(dh * 0.06, -0.35, 0.35)); U.uSunDir.value.copy(sunDir);
   R.sun.color.setRGB(...L.s); R.sun.intensity = L.i; R.sun.target.position.set(0, 4, 0); R.sun.position.copy(R.sun.target.position).addScaledVector(sunDir, -32);
   U.uSunCol.value.setRGB(L.s[0] * L.i, L.s[1] * L.i, L.s[2] * L.i); R.mat.sky.color.setRGB(...L.sky);
-  R.hemi.color.setRGB(...L.he); R.hemi.groundColor.setRGB(L.he[0] * 0.35 + 0.05, L.he[1] * 0.3 + 0.04, L.he[2] * 0.25 + 0.03); R.hemi.intensity = L.hi * 1.8;
+  R.hemi.color.setRGB(...L.he); R.hemi.groundColor.setRGB(L.he[0] * 0.35 + 0.05, L.he[1] * 0.3 + 0.04, L.he[2] * 0.25 + 0.03); R.hemi.intensity = L.hi * 1.8 * (1 - 0.4 * ((open[1] + open[3] + open[5]) / 3));
   const others = (open[1] + open[2] + open[3] + open[4] + open[5] + open[6]) / 6, wc = R.variant.wc;
   R.bounce.color.setRGB(L.s[0] * (0.5 + wc[0] * 0.5), L.s[1] * (0.5 + wc[1] * 0.5), L.s[2] * (0.5 + wc[2] * 0.5)); R.bounce.intensity = L.i * 0.55 * open[0]; R.bounce2.color.copy(R.bounce.color); R.bounce2.intensity = L.i * 1.0 * others;
   R.lamps.forEach((l, i) => { const on = (st.l >> i) & 1; l.pl.intensity = on ? 5.5 * L.lamp : 0; l.bulb.material.color.setRGB(on ? 9 * L.lamp + 1 : 0.05, on ? 5 * L.lamp + 0.6 : 0.05, on ? 2 * L.lamp + 0.2 : 0.05); l.gl.material.opacity = on ? 0.5 * L.lamp : 0; });
   R.readLamp.pl.intensity = 4 * L.lamp; R.readLamp.bulb.material.color.setRGB(8 * L.lamp + 1, 4.4 * L.lamp + 0.6, 1.8 * L.lamp + 0.2);
-  const u = fx.uni; u.uVolK.value = L.vol * 0.2 * rainy; u.uFog.value = L.fog * 0.35 * rainy; u.uFogCol.value.setRGB(L.he[0] * 0.5, L.he[1] * 0.5, L.he[2] * 0.5); u.uExp.value = L.exp * (1 - others * 0.3); R.dust.material.uniforms.uDustN.value = 1 - others * 0.6; u.uTint.value.setRGB(...L.tint);
+  const u = fx.uni; u.uVolK.value = L.vol * 0.2 * rainy; u.uFog.value = L.fog * 0.35 * rainy; u.uFogCol.value.setRGB(L.he[0] * 0.5, L.he[1] * 0.5, L.he[2] * 0.5); u.uExp.value = L.exp * (1 - others * 0.22); R.dust.material.uniforms.uDustN.value = 1 - others * 0.6; u.uTint.value.setRGB(...L.tint);
   fx.floorU.uReflK.value = R.reflBase * 1.3; scene.environmentIntensity = R.envK;
   if (R.praiseMesh) R.praiseMesh.material.color.setRGB(L.s[0] * L.i * 0.42, L.s[1] * L.i * 0.42, L.s[2] * L.i * 0.42);
   R.tick.material.color.setRGB(L.s[0] * 3 + 1, L.s[1] * 3 + 0.8, L.s[2] * 3 + 0.4);
@@ -70,7 +70,7 @@ function applyLight() {
   fx.shadowDirty = true;
 }
 function applyAll(what) {
-  if (!what || what.a) { applyVariant(R, fx, st.a); R.colliders.length = R.baseCol; if (R.variant.books) R.colliders.push([-4.5, -4.05, -9.5, 1.0]); snd.setPlace(st.a, st.e === 3); }
+  if (!what || what.a) { applyVariant(R, fx, st.a); R.colliders.length = R.baseCol; if (R.variant.books) R.colliders.push([-4.5, -4.05, -8.5, 1.0]); snd.setPlace(st.a, st.e === 3); }
   if (!what || what.e) { applyAccent(R, st.e); document.documentElement.style.setProperty('--acc', '#' + tmpC.setRGB(...ACCENTS[st.e].map(v => Math.min(1, Math.pow(v, 0.45) * 1.05))).getHexString()); U.uSnow.value = cal.season === 3 ? 0.8 : 0; }
   if (!what || what.b || what.e) setThing(R, st.b, st.t, st.bl);
   if (!what || what.c || what.d || what.a) setTexts(R, { wins: st.c, name: st.n, praise: st.dOff ? '' : D.PRAISE[st.d], firstDay: st.fd ? '初次开门 ' + st.fd : '', home: st.home ? '自 ' + st.home : '', note: st.note, owner, dark: st.a === 2 });
@@ -82,12 +82,12 @@ function applyAll(what) {
 const P = { x: 0, z: 9.9, yaw: 0, pitch: 0.1, ty: 0, tp: 0.1, bob: 0, dist: 0 }, cine = { p: new V3(), l: new V3(), fov: 60, p0: new V3(), l0: new V3(), fov0: 60, p1: new V3(), l1: new V3(), fov1: 60, t: 1, dur: 1 };
 const portrait = () => innerHeight > innerWidth * 1.05;
 const SHOTS = {
-  poster: () => portrait() ? [0, 1.5, 9.9, 0, 4.7, -11, 67] : [0, 1.45, 9.9, 0, 3.5, -11, 47],
-  far: () => portrait() ? [0, 1.5, 10.6, 0, 4.7, -11, 67] : [0, 1.45, 10.6, 0, 3.5, -11, 47],
+  poster: () => portrait() ? [0, 1.5, 9.9, 0, 4.7, -11, 67] : [0, 1.45, 9.9, 0, 4.3, -11, 52],
+  far: () => portrait() ? [0, 1.5, 10.6, 0, 4.7, -11, 67] : [0, 1.45, 10.6, 0, 4.3, -11, 52],
   b: () => { const p = R.thing.position; return [p.x + 0.12, 1.17, p.z + 1.3, p.x, 0.86, p.z - 0.5, portrait() ? 40 : 28]; },
   c: () => portrait() ? [1.25, 1.5, 2.3, 4.5, 1.4, 1.72, 56] : [2.0, 1.5, 2.0, 4.5, 1.5, 1.72, 44],
   d: () => portrait() ? [-1.5, 2.3, -0.5, -2.9, 0, -3.3, 62] : [-1.5, 1.9, -0.6, -2.9, 0, -3.4, 44],
-  climax: () => portrait() ? [2.9, 1.25, 9.6, -1.4, 5.6, -9, 74] : [3.2, 1.2, 9.6, -1.5, 4.2, -9, 50],
+  climax: () => portrait() ? [1.7, 1.0, 9.5, -0.4, 4.6, -10, 70] : [1.7, 1.0, 9.5, -0.3, 3.4, -10, 48],
   sit: () => [0, 1.2, -9.0, 0, 1.75, 6, portrait() ? 74 : 52],
 };
 function camTo(name, dur) { const s = SHOTS[name](); cine.p0.copy(cine.p); cine.l0.copy(cine.l); cine.fov0 = cine.fov; cine.p1.set(s[0], s[1], s[2]); cine.l1.set(s[3], s[4], s[5]); cine.fov1 = s[6]; cine.t = dur ? 0 : 1; cine.dur = dur || 1; if (!dur) { cine.p.copy(cine.p1); cine.l.copy(cine.l1); cine.fov = cine.fov1; } cine.name = name; }
@@ -101,7 +101,7 @@ function updateCam(dt) {
     if (cine.t < 1) { cine.t = Math.min(1, cine.t + dt / cine.dur); const e = ease(cine.t); cine.p.lerpVectors(cine.p0, cine.p1, e); cine.l.lerpVectors(cine.l0, cine.l1, e); cine.fov = lerp(cine.fov0, cine.fov1, e); }
     cam.fov = cine.fov; cam.position.copy(cine.p); cam.position.x += Math.sin(now * 0.23) * 0.012; cam.position.y += Math.sin(now * 0.31) * 0.008; cam.lookAt(cine.l);
     if (mode === 'sit') { cam.rotation.set(clamp(P.pitch, -0.6, 0.9), Math.PI + P.yaw, 0, 'YXZ'); }
-    const foc = cine.name === 'b' ? 1.35 : cine.name === 'c' ? 3.3 : cine.name === 'd' ? 3.8 : 17; fx.uni.uFocus.value = lerp(fx.uni.uFocus.value, foc, 1 - Math.exp(-dt * 3)); fx.uni.uAper.value = lerp(fx.uni.uAper.value, mode === 'sit' ? 0 : foc < 5 ? 0.9 : 3.2, 1 - Math.exp(-dt * 3));
+    const foc = cine.name === 'b' ? 1.35 : cine.name === 'c' ? 3.3 : cine.name === 'd' ? 3.8 : 17; fx.uni.uFocus.value = lerp(fx.uni.uFocus.value, foc, 1 - Math.exp(-dt * 3)); fx.uni.uAper.value = lerp(fx.uni.uAper.value, mode === 'sit' ? 0 : (foc < 5 ? 0.9 : 3.2) * (portrait() ? 1 : 0.45), 1 - Math.exp(-dt * 3));
   }
   cam.updateProjectionMatrix();
 }
@@ -200,11 +200,11 @@ function shareUrl() { return owner ? D.baseUrl() + '?w=' + D.enc(D.payload(Objec
 function caption() { return D.CAPTION[st.d]; }
 function makePoster() {
   const W = 720, H = 1280, pm = mode, keepA = cam.aspect, keepF = cam.fov; renderer.setPixelRatio(1); renderer.setSize(W, H, false); fx.setSize(W, H, 1); cam.aspect = W / H;
-  if (mode !== 'walk' && mode !== 'sit') { const s = cine.name === 'climax' ? [2.9, 1.25, 9.6, -1.4, 5.6, -9, 74] : [0, 1.5, 9.9, 0, 4.7, -11, 67]; cam.position.set(s[0], s[1], s[2]); cam.lookAt(s[3], s[4], s[5]); cam.fov = s[6]; fx.uni.uAper.value = 3.2; fx.uni.uFocus.value = 17; } else cam.fov = 74;
+  if (mode !== 'walk' && mode !== 'sit') { const s = cine.name === 'climax' ? [1.7, 1.0, 9.5, -0.4, 4.6, -10, 70] : [0, 1.5, 9.9, 0, 4.7, -11, 67]; cam.position.set(s[0], s[1], s[2]); cam.lookAt(s[3], s[4], s[5]); cam.fov = s[6]; fx.uni.uAper.value = 3.2; fx.uni.uFocus.value = 17; } else cam.fov = 74;
   cam.updateProjectionMatrix(); const pf = fx.uni.uFade.value; fx.uni.uFade.value = 1; fx.render(); fx.uni.uFade.value = pf;
   const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.drawImage(canvas, 0, 0, W, H);
   const gr = g.createLinearGradient(0, H * 0.58, 0, H); gr.addColorStop(0, 'rgba(3,3,4,0)'); gr.addColorStop(0.55, 'rgba(3,3,4,0.66)'); gr.addColorStop(1, 'rgba(3,3,4,0.93)'); g.fillStyle = gr; g.fillRect(0, H * 0.58, W, H * 0.42);
-  const serif = '"Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC","SimSun",serif', cap = caption(), lines = []; let ln = ''; for (const ch of cap) { ln += ch; if ((ln.length >= 9 && '，。'.includes(ch)) || ln.length >= 13) { lines.push(ln); ln = ''; } } if (ln) lines.push(ln);
+  const serif = '"Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC","SimSun",serif', cap = caption(), lines = []; let ln = ''; for (const ch of cap) { ln += ch; if ((ln.length >= 5 && '，。'.includes(ch)) || ln.length >= 11) { lines.push(ln); ln = ''; } } if (ln) lines.push(ln);
   g.fillStyle = '#f4eee2'; g.textBaseline = 'alphabetic'; g.font = `700 54px ${serif}`; g.shadowColor = 'rgba(0,0,0,0.7)'; g.shadowBlur = 18; let y = H - 190 - (lines.length - 1) * 76; for (const l of lines) { g.fillText(l, 56, y); y += 76; }
   g.shadowBlur = 0; g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--acc') || '#d08a2a'; g.fillRect(56, H - 138, 54, 4);
   g.fillStyle = 'rgba(244,238,226,0.9)'; g.font = `500 27px ${serif}`; g.fillText((st.n ? st.n + ' 的房间' : '她的房间'), 128, H - 126); g.fillStyle = 'rgba(244,238,226,0.45)'; g.font = '500 17px -apple-system,"Helvetica Neue",sans-serif'; g.fillText('I N N E R S C A P E', 56, H - 72);
@@ -279,7 +279,7 @@ function update(dt) {
 }
 let introT = 0, introDone = false;
 function frame(t) {
-  requestAnimationFrame(frame); if (document.hidden) return; const raw = t - lastT; lastT = t; if (TOUCH && raw < 12) { lastT -= raw; return; } const dt = Math.min(0.05, raw / 1000);
+  requestAnimationFrame(frame); if (document.hidden || window.__freeze) return; const raw = t - lastT; lastT = t; if (TOUCH && raw < 12) { lastT -= raw; return; } const dt = Math.min(0.05, raw / 1000);
   update(dt); if (!NOR) fx.render();
   if (raw < 400) { ft += (raw - ft) * 0.08; ftN++; slow = raw > 90 ? slow + 1 : 0; if (slow >= 4 && tier < 4) { setTier(tier + 2); tierLock = tier - 1; slow = 0; ftN = 0; ftT = t; } }
   if (t - ftT > 1500 && ftN > 20 && !NOR && !TEST) { ftT = t; ftN = 0; const lowPower = ft > 31 && ft < 35.5; if (ft > 21 && !(lowPower && tier >= 1) && tier < 4) { tierLock = tier; setTier(tier + 1); } else if (ft < 14 && tier > 0 && tier - 1 > tierLock - 1 && tier - 1 !== tierLock) { setTier(tier - 1); } }
