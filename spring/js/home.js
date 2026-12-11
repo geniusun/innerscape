@@ -1,6 +1,6 @@
 // what was built and left here: the pool and its rim, her cabin, the dry-stone wall and its gates, her things, the old places
 import { THREE, G, mat, groundH, rng, clamp, ss, lerp, vnoise, dyn, polyDist, POOL, CABIN, YARD, CRAG, RAMP, CAIRN, OLDTREE, MEET, BLOSSOM, STREAM, CREEK, PATH, OPENINGS, OLDWALL, GATE_S, GATE_N, wallPt, yardR, edgeR, streamLen } from './core.js';
-import { wordTex } from './tex.js';
+import { wordTex, handTex } from './tex.js';
 import { buildVapour } from './land.js';
 
 const M4 = (x, y, z, ry = 0, sx = 1, sy = sx, sz = sx, rx = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(sx, sy, sz));
@@ -24,7 +24,7 @@ void main(){ vec3 n = normalize(vN), alb = vC, emis = vec3(0.); float ao = 1., k
     float gr = texture2D(uNoise, vec2(dot(vW.xz, vec2(.72, .69)) * .3, vW.y * 4.5)).g; alb *= (.55 + .7 * gr) * (.35 + .65 * seam) * (.8 + .3 * floor(fract(vW.y / .19 + .13 + 7.) * 0. + n1 * 3.) / 3.);
   } else if (k < 3.) { float gr = texture2D(uNoise, vec2((vW.x * .7 + vW.z * .71) * 3.2, vW.y * .35)).g; alb *= .55 + .75 * gr; }
   else if (k < 4.) { alb *= .82 + .3 * n2; }
-  else if (k < 5.) { emis = vC * uGlow * (1.7 + .5 * n1); alb = vec3(.02); }
+  else if (k < 5.) { emis = vC * uGlow * (1.7 + .5 * n1) * (1. + distance(vW, cameraPosition) * .03); alb = vec3(.02); }
   else if (k < 6.) { alb *= .75 + .5 * n1; emis = vC * pow(n2, 6.) * (uBeamC * beamAt(vW) + .15) * .9; }
   else if (k < 7.) { float row = vW.y / .13, rf = fract(row), ri = floor(row); float gr = texture2D(uNoise, vec2((vW.x - vW.z) * .9 + ri * .37, ri * .21)).g;
     alb *= (.5 + .7 * gr) * (.45 + .55 * smoothstep(0., .25, rf)); float moss = smoothstep(.55, .8, n1 + g * .2) * .6; alb = mix(alb, vec3(.13, .2, .06), moss * smoothstep(.3, .9, n.y)); }
@@ -221,6 +221,18 @@ export function buildHome(scene, cfg) {
   H.cupSteam = buildVapour(scene, { n: 7, x: H.cup[0], y: H.cup[1], z: H.cup[2], spread: 0.012, height: 0.5, size0: 0.03, size1: 0.14, col: [1, 1, 1], speed: 0.35, amt: 0.5, seed: 8, beamK: 0.4 });
   H.smoke = buildVapour(scene, { n: 40, x: CABIN.x + Math.cos(CABIN.yaw) * 1.5 + Math.sin(CABIN.yaw) * -0.9, y: cy + F + WH + 2.2, z: CABIN.z - Math.sin(CABIN.yaw) * 1.5 + Math.cos(CABIN.yaw) * -0.9, spread: 0.1, height: 30, size0: 0.22, size1: 4.2, col: [0.7, 0.73, 0.78], speed: 0.045, amt: 0.4, seed: 5, beamK: 0 });
   H.cabinY = cy;
+  // things that come and go: a friend's cup on the rim, one more stone on the cairn, a note in the hollow, a bottle, a second hand on the old wall
+  H.addCup = i => { const a = 4.5 + i * 0.45, g = part(k => { k.add(CYL, M4(0, 0.045, 0, 0, 0.038, 0.085, 0.038), [[0.55, 0.62, 0.66], [0.7, 0.6, 0.5], [0.6, 0.66, 0.56]][i % 3], 9.5); }); g.position.set(Math.cos(a) * (POOL.r + 0.32), 0.225, Math.sin(a) * (POOL.r + 0.32)); return g; };
+  H.addStone = () => { const i = H.cairnN++, s = Math.max(0.09, 0.36 - i * 0.03), g = part(k => k.add(STONE[i % 5], M4(0, 0, 0, i * 1.3, s, 0.11, s * 0.9), [0.5, 0.48, 0.44], 8.5)); g.position.set(CAIRN.x, CAIRN.h + 0.12 + i * 0.19 - i * i * 0.004, CAIRN.z); H.cairnTop[1] += 0.19; };
+  H.bottle = part(k => { k.add(CYL, M4(0, 0, 0, 0, 0.05, 0.17, 0.05, 0, 1.5708), [0.42, 0.56, 0.5], 9.5); k.add(CYL, M4(0.115, 0, 0, 0, 0.02, 0.07, 0.02, 0, 1.5708), [0.42, 0.56, 0.5], 9.5); });
+  H.bottle.position.set(...H.bottleAt); H.bottleY = H.bottleAt[1];
+  const roll = part(k => k.add(CYL, M4(-0.01, 0.052, 0, 0, 0.022, 0.12, 0.022, 0, 1.5708), [0.93, 0.9, 0.8], 3.5)); H.bottle.add(roll);
+  const note = part(k => k.add(BOX, M4(0, 0, 0, 0.5, 0.17, 0.12, 0.012, 0.5, 0.2), [0.9, 0.87, 0.77], 3.5)); note.position.set(H.hollow[0] + 0.05, H.hollow[1] - 0.12, H.hollow[2] - 0.02);
+  H.paper = { hollow: note, bottle: roll }; note.visible = !!(cfg.hidden && cfg.hidden.hollow); roll.visible = !!(cfg.hidden && cfg.hidden.bottle);
+  const hy = groundH(OLDWALL.x, OLDWALL.z) + 0.705, hx = Math.cos(OLDWALL.a + 1.5708), hz = Math.sin(OLDWALL.a + 1.5708);
+  H.hand1 = decal(scene, handTex(1), 0.2, M4(OLDWALL.x - hx * 0.2, hy, OLDWALL.z - hz * 0.2, -OLDWALL.a + 0.2, 1, 1, 1, -1.5708), [0.1, 0.09, 0.08], 0.5);
+  H.hand2 = decal(scene, handTex(2), 0.17, M4(OLDWALL.x + hx * 0.12, hy, OLDWALL.z + hz * 0.12, -OLDWALL.a - 0.15, 1, 1, 1, -1.5708), [0.2, 0.16, 0.1], 0.62); H.hand2.visible = !!cfg.hand;
+  for (let i = 0; i < Math.min(3, cfg.cups || 0); i++) H.addCup(i);
   return H;
 }
 

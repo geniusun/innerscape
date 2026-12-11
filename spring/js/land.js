@@ -22,14 +22,14 @@ void main(){
   vec3 fuzz = mix(vec3(.055, .044, .04), vec3(.17, .13, .1), fz * .6 + fz2 * .6);
   alb = mix(alb, fuzz, farK * .8);
   float slope = 1. - n.y;
-  float rock = smoothstep(.3, .46, slope + (n1 - .5) * .2);
+  float rock = smoothstep(.3, .46, slope + (n1 - .5) * .2 - farK * .16);
   vec3 rk = mix(vec3(.15, .15, .16), vec3(.37, .355, .34), texture2D(uNoise, vec2(p.x * .04 + vW.y * .03, vW.y * .3 + p.y * .05)).r);
-  rk *= .7 + .6 * texture2D(uNoise, p * .31 + vW.y * .2).g;
+  rk *= .7 + .6 * texture2D(uNoise, p * .31 + vW.y * .2).g; rk = mix(rk, vec3(.2, .195, .19), farK);
   alb = mix(alb, rk, rock);
   float gu = vGu * vGu;
   alb *= 1. - .45 * gu * farK;
-  float sn = smoothstep(.8, .98, gu + (n2 - .5) * .5 + (fz2 - .5) * .5 + (vW.y - 120.) * .0012 - slope * .2) * (1. - uWake * .7) * smoothstep(80., 170., length(p));
-  alb = mix(alb, vec3(.4, .43, .48), sn * .7);
+  float sn = smoothstep(.8, .98, gu + (n2 - .5) * .5 + (fz2 - .5) * .5 + (vW.y - 190.) * .0012 - slope * .2) * (1. - uWake * .7) * smoothstep(80., 170., length(p));
+  alb = mix(alb, vec3(.36, .39, .44), sn * .5);
   vec4 dy = dynAt(p);
   float g = greenAt(p) * (1. - rock * .75);
   vec3 moss = mix(vec3(.05, .105, .02), vec3(.2, .3, .055), n2 * .6 + n3 * .4);
@@ -148,7 +148,8 @@ void main(){
   float lfn = texture2D(uNoise, vUv * vec2(28., 14.) + vSeed).g;
   float tips = t.g * mix(.34, 1.5, g) * mix(1., smoothstep(.3, .62, lfn) * 1.5, (1. - uBill) * g), a = clamp(t.r * 1.5 + tips, 0., 1.);
   float dcam = distance(vW, cameraPosition);
-  a = mix(a, min(1., a * mix(3.2, 1.25, uBill)), smoothstep(150., 600., dcam));
+  float fa = smoothstep(150., 600., dcam), crown = 1. - smoothstep(.55, 1., length((vec2(fract(vUv.x * 4.), vUv.y) - vec2(.5, .68)) / vec2(.44, .34)));
+  a = mix(a, mix(mix(min(1., a * 1.25), crown * .96, g), min(1., a * 1.25), uBill), fa);
   if (uBill < .5) { if (a < ign(gl_FragCoord.xy) * .9 + .05 && t.r < .5) discard; a = 1.; } else if (a < .02) discard;
   float hy = smoothstep(.2, 1., vUv.y);
   vec3 bark = mix(vec3(.05, .043, .04), vec3(.115, .1, .09), fract(vSeed * 5.1)) * (.75 + .5 * hy);
@@ -191,12 +192,12 @@ export function buildForest(scene, low) {
   let n = 0, tries = 0;
   while (n < N && tries++ < N * 30) {
     const wide = r() < 0.3, x = wide ? (r() - 0.5) * 2100 : (r() - 0.5) * 680 + 20, z = wide ? -1300 + r() * 2350 : -1080 + r() * 1520, rr = Math.hypot(x, z);
-    if (rr < DYN.size / 2 - 14) continue;
+    if (rr < DYN.size / 2 - 14 || (z > 0 && rr < 125 && Math.abs(x - z * 0.12) < 24 + z * 0.12)) continue;
     if (Math.hypot(x - 150, z - 940) < 125) continue;
     const h = groundH(x, z), e = 4, sl = Math.hypot(groundH(x + e, z) - h, groundH(x, z + e) - h) / e;
     if (sl > 0.95 || r() < sl * 0.5) continue;
     if (vnoise(x * 0.012, z * 0.012, 77) < 0.22) continue;
-    const k = n * 7; list[k] = x; list[k + 1] = h - 0.4; list[k + 2] = z; list[k + 3] = 12 + r() * 9; { const nx = groundH(x - e, z) - groundH(x + e, z), nz = groundH(x, z - e) - groundH(x, z + e), nl = Math.hypot(nx, 2 * e, nz); list[k + 4] = clamp(0.5 + 1.3 * (nx * -0.62 + 2 * e * 0.5 + nz * -0.6) / nl - 0.6, 0, 1); } list[k + 5] = Math.floor(r() * 4); list[k + 6] = r(); n++;
+    const k = n * 7; list[k] = x; list[k + 1] = h - 0.4; list[k + 2] = z; list[k + 3] = 12 + r() * 9; { const nx = groundH(x - e, z) - groundH(x + e, z), nz = groundH(x, z - e) - groundH(x, z + e), nl = Math.hypot(nx, 2 * e, nz); list[k + 4] = clamp(0.5 + 1.3 * (nx * -0.62 + 2 * e * 0.5 + nz * -0.6) / nl - 0.6, 0, 1) * (1 - ss(520, 700, z)); } list[k + 5] = Math.floor(r() * 4); list[k + 6] = r(); n++;
   }
   // shuffle so that thinning for slower phones thins evenly
   for (let i = n - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); for (let c = 0; c < 7; c++) { const t = list[i * 7 + c]; list[i * 7 + c] = list[j * 7 + c]; list[j * 7 + c] = t; } }
@@ -219,7 +220,7 @@ void main(){ vec3 v = normalize(cameraPosition - vW); float c = abs(dot(normaliz
   float ang = atan(vN.z, vN.x);
   float st = texture2D(uNoise, vec2(ang * .9, vY * .004 - uTime * .004)).r * .6 + texture2D(uNoise, vec2(ang * 2.3 + .4, vY * .012)).g * .4;
   float dcam = distance(vW, cameraPosition);
-  float a = core * (.45 + .9 * st) * smoothstep(460., 40., vY) * smoothstep(0., 3., vY) ;
+  float a = core * (.45 + .9 * st) * smoothstep(700., 160., vY) * smoothstep(0., 3., vY) ;
   a *= mix(.045, .2, smoothstep(20., 400., dcam)) * smoothstep(1.5, 9., dcam) * uBeam.w;
   gl_FragColor = vec4(uBeamC * a * (1. - clamp(uVeil * 60., 0., .96)), 1.); }`,
   });

@@ -36,7 +36,7 @@ export function fbm(x, y, oct = 4, s = 0) {
 // ---- the place. Metres. The pool is the origin; +z is downhill (south, toward where the poster is taken from), -z climbs the mountain.
 export const EYE = 1.56;
 export const POOL = { x: 0, z: 0, r: 2.05, y: -0.06, deep: 0.62 };
-export const GREEN_R = 26;
+export const GREEN_R = 28;
 export const CABIN = { x: -14.5, z: 16.5, yaw: Math.atan2(14.5, -16.5) };      // the door looks at the pool
 export const YARD = { x: -6, z: 7, r: 27 };
 export const CRAG = { x: 2, z: -35, h: 6.6 };
@@ -120,7 +120,7 @@ export const G = {
   uVeil: { value: 0 }, uBand: { value: V3(0.5, -85, 150) },                                                 // strata: strength, low band y, high band y
   uBeam: { value: new THREE.Vector4(-0.21, -0.17, 4.6, 1) },                                              // tilt x,z per metre of height; radius at the ground; intensity
   uBeamC: { value: V3(1, 0.86, 0.6) },
-  uGreenR: { value: GREEN_R }, uFlow: { value: 0 }, uWake: { value: 0 }, uWet: { value: 0 }, uWind: { value: 1 },
+  uGreenR: { value: GREEN_R }, uPulse: { value: 0 }, uFlow: { value: 0 }, uWake: { value: 0 }, uWet: { value: 0 }, uWind: { value: 1 },
   uLeafC: { value: V3(0.36, 0.5, 0.12) },
 };
 function makeNoiseTexture() {
@@ -183,7 +183,7 @@ export const dyn = (() => {
 G.uDyn.value = dyn.tex;
 
 export const GL = /* glsl */`
-uniform float uTime, uVeil, uGreenR, uFlow, uWake, uWet, uWind;
+uniform float uTime, uVeil, uGreenR, uPulse, uFlow, uWake, uWet, uWind;
 uniform vec3 uKey, uSun, uSunC, uSkyC, uGndC, uFogC, uBand, uBeamC, uLeafC;
 uniform vec4 uFog, uBeam;
 uniform sampler2D uNoise, uAwake, uDyn;
@@ -205,6 +205,8 @@ vec3 light(vec3 alb, vec3 n, vec3 wp, float ao, float sunK){
   l += uSunC * (max(dot(n, uSun), 0.) * .75 + .25) * sunK * ao;
   l += (uSunC + uSkyC) * max(dot(n, uKey), 0.) * .55 * ao;
   l += uBeamC * beamAt(wp) * (max(dot(n, normalize(vec3(uBeam.x, 1., uBeam.y))), 0.) * .8 + .2) * .5;
+  float cl = texture2D(uNoise, wp.xz * .0008 + vec2(.27, .1)).r;
+  l *= mix(1., mix(.5, 1.05, smoothstep(.3, .65, cl)), smoothstep(90., 300., length(wp.xz))) * (1. - .6 * smoothstep(500., 700., wp.z));
   return alb * l;
 }
 vec3 fog(vec3 col, vec3 wp){

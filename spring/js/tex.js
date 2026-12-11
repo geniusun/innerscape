@@ -24,7 +24,7 @@ export function treeAtlas() {
       [x, y] = seg(x, y, ang, 27, 9.5 - s * 0.45); ang += (r() - 0.5) * 0.03;
       if (s >= 4) br(x, y, (s % 2 ? 1 : -1) * (0.6 + r() * 0.4), 38 + r() * 18, 2.8, 3);
     }
-    br(x, y, ang - 0.3, 82, 5.6, 5); br(x, y, ang + 0.32, 78, 5.2, 5); br(x, y, ang + (r() - 0.5) * 0.16, 96, 5.8, 5);
+    br(x, y, ang - 0.3, 70, 5.6, 5); br(x, y, ang + 0.32, 66, 5.2, 5); br(x, y, ang + (r() - 0.5) * 0.16, 80, 5.8, 5);
   }
   const da = ca.getImageData(0, 0, W, H).data, db = cb.getImageData(0, 0, W, H).data, out = new Uint8Array(W * H * 4);
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const s = ((H - 1 - j) * W + i) * 4, o = (j * W + i) * 4; out[o] = da[s]; out[o + 1] = db[s]; out[o + 2] = 0; out[o + 3] = 255; }
@@ -43,4 +43,12 @@ export function wordTex(text, o = {}) {
   const tex = new THREE.CanvasTexture(c); tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 4; tex.needsUpdate = true;
   tex.userData.aspect = W / H;
   return tex;
+}
+
+// the print of a hand pressed flat
+export function handTex(seed = 1) {
+  const c = cv(128, 128), g = c.getContext('2d'), r = rng(seed); g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.lineCap = 'round';
+  g.beginPath(); g.ellipse(64, 86, 24, 26, 0, 0, 6.3); g.fill();
+  [[-0.95, 30, 11, 30, 92], [-0.3, 44, 11, 46, 70], [-0.04, 50, 12, 62, 64], [0.22, 46, 11, 77, 67], [0.5, 36, 9, 89, 76]].forEach(([a, len, w, x, y]) => { g.lineWidth = w + r() * 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(a) * len, y - Math.cos(a) * len); g.stroke(); });
+  const tex = new THREE.CanvasTexture(c); tex.userData.aspect = 1; return tex;
 }

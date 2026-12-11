@@ -16,18 +16,18 @@ export function buildGrove(scene, low) {
     if (Math.abs(x + 6) < 3 && z > 28 && z < 46) return false;                                    // the way in from the gate
     { const t = clamp(((x - CABIN.x) * (-CABIN.x) + (z - CABIN.z) * (-CABIN.z)) / (CABIN.x * CABIN.x + CABIN.z * CABIN.z), 0, 1); if (Math.hypot(x - CABIN.x * (1 - t), z - CABIN.z * (1 - t)) < 3.6) return false; }      // door to pool
     if (Math.abs(x - 1) < 2.6 && z < -6 && z > -30) return false;                                  // the seat looks down on the pool
-    if (z > 4 && Math.abs(x - z * 0.1) < 5 + z * 0.16 && rr < 70) return false;                    // open toward the valley: the circle shows from across it
+    if (z > 4 && Math.abs(x - z * 0.12) < (z < 22 ? 11 + z * 0.6 : 24 + z * 0.12)) return false;                    // open toward the valley: the circle shows from across it
     if (z > CABIN.z + 2 && Math.abs(x - CABIN.x - (z - CABIN.z) * 0.16) < 5 + (z - CABIN.z) * 0.1 && rr < 70) return false;                       // and so does her lit window
     for (const p of pts) if (Math.hypot(p[0] - x, p[1] - z) < gap) return false;
     return true;
   };
   for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283 + 0.5, rr = 8.6 + (i % 3) * 0.7; const x = Math.cos(a) * rr, z = Math.sin(a) * rr; if (Math.hypot(x - BLOSSOM.x, z - BLOSSOM.z) > 4 && !(z > 4 && Math.abs(x) < 6)) pts.push([x, z]); }
-  for (let t = 0; t < 9000 && pts.length < 230; t++) { const a = r() * 6.283, rr = Math.sqrt(r()) * (DYN.size / 2 - 13), x = Math.cos(a) * rr, z = Math.sin(a) * rr; if (ok(x, z, rr < 34 ? 5.2 : 4.3)) pts.push([x, z]); }
+  for (let t = 0; t < 12000 && pts.length < 250; t++) { const a = r() * 6.283, rr = Math.sqrt(r()) * (DYN.size / 2 - 13), x = Math.cos(a) * rr, z = Math.sin(a) * rr; if (ok(x, z, rr < 34 ? 4.2 : 4.3)) pts.push([x, z]); }
   const n = pts.length, list = new Float32Array(n * 7);
   pts.forEach((p, i) => {
     const h = 19 + r() * 8, k = i * 7; list[k] = p[0]; list[k + 1] = groundH(p[0], p[1]) - 0.3; list[k + 2] = p[1]; list[k + 3] = h; list[k + 4] = r() * 6.28; list[k + 5] = Math.floor(r() * 4); list[k + 6] = r();
     TREES.push([p[0], p[1], h * 0.0125 + 0.12]);
-    dyn.splat(2, p[0], p[1], 1.7, 0.42, 2);
+    dyn.splat(2, p[0], p[1], 1.6, 0.3, 2);
   });
   const crowns = treeCards(scene, list, n, { cards: 3, cut: 0.25 });
   // trunks
@@ -65,6 +65,7 @@ void main(){ vec3 n = normalize(vN);
   // the thicket at the edge: bare shrubs standing shoulder to shoulder. This is the line you cannot walk through.
   const sh = [];
   for (let i = 0; i < 1500; i++) { const a = r() * 6.283, x0 = Math.cos(a), z0 = Math.sin(a), er = edgeR(x0, z0), rr = er - 0.4 + r() * r() * 9, x = x0 * rr, z = z0 * rr; sh.push(x, groundH(x, z) - 0.25, z, 2.2 + r() * 2.6, r() * 6.28, Math.floor(r() * 4), r()); }
+  for (let i = 0; i < 260; i++) { const z = 30 + r() * 95, x = z * 0.12 + (r() - 0.5) * 2 * (24 + z * 0.12); if (Math.hypot(x, z) < edgeR(x, z) + 2 || Math.abs(x + 6) < 3) continue; sh.push(x, groundH(x, z) - 0.25, z, 2.5 + r() * 3.5, r() * 6.28, Math.floor(r() * 4), r()); }
   const shrubs = treeCards(scene, new Float32Array(sh), sh.length / 7, { cards: 2 });
   return { crowns, trunks, shrubs, setDensity(k) { shrubs.setDensity(0.5 + 0.5 * k); } };
 }
@@ -91,7 +92,7 @@ export function buildGrass(scene, low) {
   const m = mat({ side: THREE.DoubleSide,
     vs: `//GL
 attribute vec3 iPos; attribute vec3 iDat; varying vec3 vW; varying float vY, vS;
-void main(){ float g = greenAt(iPos.xz), h = iDat.x * smoothstep(.18 + iDat.z * .5, .5 + iDat.z * .5, g) * 1.5;
+void main(){ float g = greenAt(iPos.xz), h = iDat.x * smoothstep(.18 + iDat.z * .5, .5 + iDat.z * .5, g) * 1.5; { float pr = (length(iPos.xz) - uPulse) / 1.7; h *= 1. + 1.3 * exp(-pr * pr) * step(.001, uPulse); }
   float d = distance(iPos, cameraPosition), wk = 1. + smoothstep(8., 30., d) * 2.2;
   float ca = cos(iDat.y), sa = sin(iDat.y); vec3 p = vec3(position.x * ca - position.z * sa, position.y, position.x * sa + position.z * ca);
   p.xz *= (.8 * wk) * (.7 + h * 3.); p.y *= h;
@@ -138,7 +139,7 @@ void main(){ vec3 p = position; float a = 1., sz = aD.y;
   else if (aD.x < 3.5) { p.xz += vec2(sin(uTime * .8 + p.y * 2. + aD.z * 9.), cos(uTime * .6 + p.x * 2.)) * .025 * uWind; a = uBloomK; }
   else { float t = fract(uTime * (.25 + aD.z * .2) + aD.w); p.y += t * ${(POOL.deep - 0.14).toFixed(2)}; p.xz += vec2(sin(t * 9. + aD.z * 30.), cos(t * 7. + aD.w * 30.)) * .035; a = smoothstep(0., .1, t) * (1. - smoothstep(.85, 1., t)) * .8; }
   vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; vD = aD; vW = p; vA = a;
-  float ps = sz * uPx / max(-mv.z, .3); vA *= min(1., ps * ps * .6 + .15); gl_PointSize = a > .003 ? max(ps, 1.6) : 0.; }`.replace('groundH0(p.xz)', '(-p.z * .022)'),
+  float ps = sz * uPx / max(-mv.z, .3); vA *= min(1., ps * ps * .6 + .15); gl_PointSize = a > .003 ? max(ps, 1.1) : 0.; }`.replace('groundH0(p.xz)', '(-p.z * .022)'),
     fs: `//GL
 varying vec4 vD; varying vec3 vW; varying float vA;
 void main(){ vec2 q = gl_PointCoord * 2. - 1.; float d = length(q); if (d > 1.) discard;

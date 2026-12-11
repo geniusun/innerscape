@@ -20,6 +20,7 @@
 <link rel="modulepreload" href="js/audio.js">
 <link rel="modulepreload" href="js/store.js">
 <link rel="modulepreload" href="js/ui.js">
+<link rel="modulepreload" href="js/play.js">
 <title>INNERSCAPE · 先绿的那一块</title>
 <meta name="description" content="山还没醒，她那儿先绿了。">
 <meta property="og:title" content="INNERSCAPE · 先绿的那一块">
@@ -80,7 +81,7 @@ body.nohud .layer{display:none!important}
 #poster{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-align:center;padding:0 26px calc(34px + var(--sb));opacity:0;transition:opacity 2.2s ease;
 background:linear-gradient(rgba(6,8,9,.0) 52%,rgba(6,8,9,.5) 100%)}
 #poster.on{opacity:1}
-#poster .pre{position:absolute;top:calc(12% + var(--st));left:0;right:0;padding:0 30px;font-family:var(--serif);font-size:15px;letter-spacing:.3em;line-height:2;color:rgba(241,239,232,.88);text-shadow:0 1px 14px rgba(0,0,0,.55);text-wrap:balance}
+#poster .pre{white-space:pre-line;position:absolute;top:calc(12% + var(--st));left:0;right:0;padding:0 30px;font-family:var(--serif);font-size:15px;letter-spacing:.3em;line-height:2;color:rgba(241,239,232,.88);text-shadow:0 1px 14px rgba(0,0,0,.55);text-wrap:balance}
 #poster h1{font-family:var(--serif);font-weight:400;font-size:clamp(21px,5.7vw,30px);letter-spacing:.2em;text-indent:.2em;line-height:1.7;margin:0 0 12px;text-shadow:0 1px 18px rgba(0,0,0,.6);text-wrap:balance}
 #poster .sub{font-size:12px;letter-spacing:.34em;text-indent:.34em;color:rgba(241,239,232,.74);margin-bottom:26px;text-shadow:0 1px 10px rgba(0,0,0,.6)}
 #poster .acts{display:flex;gap:12px;pointer-events:none}
