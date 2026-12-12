@@ -1,5 +1,6 @@
 // 小满的 Innerscape — poster (f): one straight cut up a spring mountain, noon light only on that line.
 import * as THREE from '../vendor/three.module.js';
+import { buildHouse, solidFrag } from '../world/house.js';
 
 const Q = new URLSearchParams(location.search);
 const qf = (k, d) => parseFloat(Q.get(k) || d);
@@ -237,7 +238,10 @@ const mat = (frag, opt = {}) => new THREE.ShaderMaterial(Object.assign({ uniform
       vec3 alb = mix(floorC, earth, inCut);
       float ao = mix(.35, 1., inCut);
       alb = mix(alb, farC, smoothstep(520.,640.,dist)*(1.-inCut)); ao = mix(ao, .8, smoothstep(520.,640.,dist));
+      float top = 1.-smoothstep(20.,28.,r + (noise(vP.xz*0.5)-.5)*4.);
+      alb = mix(alb, mix(vec3(.26,.22,.17), vec3(.40,.36,.30), g1*.5+g2*.5), top);                 // bare rock and earth around her terrace
       vec3 c = shade(alb, n, vP, ao, 0.);
+      c += alb*vec3(1.,.88,.66)*sunI*.11*top;                                                    // light thrown around the summit
       gl_FragColor = vec4(fogged(c, vP),1.);
     }`);
   const t = new THREE.Mesh(g, m); t.frustumCulled = false; scene.add(t);
@@ -352,7 +356,7 @@ const treeMat = mat(`
 
   // ---------- what she left along the way: stumps, the steps, stacked timber ----------
   const g = new Geo();
-  const BARK = [.15, .11, .08], CUTF = [.78, .62, .40], TIMB = [.62, .45, .26];
+  const BARK = [.15, .11, .08], CUTF = [.78, .62, .40], TIMB = [.62, .56, .46];
   for (const [x, z] of stumps) {
     if (Math.abs(x) < 1.9) continue;
     const y = groundH(x, z), hh = rr(.25, .5), rad = rr(.24, .42), tl = rr(-.06, .06);
@@ -360,14 +364,15 @@ const treeMat = mat(`
     g.cyl([x, y - .3, z], [x + tl, y + hh, z + tl], rad * 1.25, rad, 9, BARK, [CUTF[0] * k, CUTF[1] * k, CUTF[2] * k]);
   }
   // steps: split logs set into the slope, one every 0.8 m of path
-  let z = CAM.z + 20; const ds = 0.8;
-  while (z > SZ + PAD - 1) {
+  let z = CAM.z + 20; const ds = 0.8; g.cur = [5, 0];
+  while (z > SZ + 9.8) {
     const y = groundH(0, z), sl = (groundH(0, z - 0.5) - y) / 0.5;
     const k = rr(.8, 1.12), w = rr(1.15, 1.35), sk = rr(-.06, .06);
     const c = [TIMB[0] * k, TIMB[1] * k, TIMB[2] * k];
     g.box(-w + sk, w + sk, y - 0.35, y + 0.13, z - 0.26, z + 0.20, [c[0] * .55, c[1] * .5, c[2] * .45], c);
     z -= ds / Math.hypot(1, sl);
   }
+  g.cur = [0, 0];
   // stacked timber beside the path, now and then
   for (let i = 0; i < 26; i++) {
     const zz = CAM.z - 30 - i * rr(11, 15) - rr(0, 5), side = R() < .5 ? -1 : 1; if (zz < SZ + 20) break;
@@ -378,72 +383,9 @@ const treeMat = mat(`
     g.box(Math.min(xa, xb) + .4, Math.min(xa, xb) + .52, y - 1.2, y + .9, zz + .68, zz + .8, BARK); g.box(Math.max(xa, xb) - .9, Math.max(xa, xb) - .78, y - 1.2, y + .9, zz + .68, zz + .8, BARK);
   }
 
-  // ---------- her place on the summit: a stone-footed timber house, split top to bottom by the same line ----------
-  {
-    const y0 = HPAD, Y = v => y0 + v, zc = SZ, i0 = g.p.length, HS = qf('hs', 1.28);
-    const STONE = [.40, .37, .33], TAR = [.07, .055, .045], TAR2 = [.085, .065, .05], SHK = [.16, .14, .12], OAK = [.42, .30, .17];
-    const G = qf('gap', 1.25);                                   // half width of the split
-    const mir = (poly, sx) => sx > 0 ? poly : poly.map(p => [-p[0], p[1]]).reverse();
-    const E = (poly, z0, z1, col, fc) => g.extr(poly.map(p => [p[0], Y(p[1])]), zc + z0, zc + z1, col, fc);
-    // stone terrace, hand-laid, holding the top of the mountain level
-    g.cur = [1, 0];
-    for (const sx of [-1, 1]) E(mir([[1.7, -12], [13.6, -12], [12.2, 2.4], [1.7, 2.4]], sx), -11, 6, STONE);
-    E([[-1.7, -12], [1.7, -12], [1.7, 0], [-1.7, 0]], -11, 6, STONE);
-    for (let i = 0; i < 8; i++) { const k = rr(.85, 1.1); g.box(-1.7, 1.7, Y(i * .3 - .1), Y(i * .3 + .3), zc + 6 - (i + 1) * .55 + 4.4, zc + 6 - i * .55 + 4.4, STONE.map(v => v * .6 * k), STONE.map(v => v * 1.2 * k)); }
-    // two battered stone footings
-    for (const sx of [-1, 1]) E(mir([[G, 2.4], [8.2, 2.4], [7.0, 12.4], [G, 12.4]], sx), -8, 3, STONE);
-    // chimney, on the right
-    E([[3.9, 12], [6.5, 12], [6.3, 30.2], [4.1, 30.2]], -4.6, -1.8, STONE);
-    E([[3.7, 30.2], [6.7, 30.2], [6.7, 30.8], [3.7, 30.8]], -4.9, -1.5, STONE.map(v => v * .8));
-    // tarred timber upper house, jettied out over the stone
-    g.cur = [2, 0];
-    for (const sx of [-1, 1]) E(mir([[G, 12.4], [7.7, 12.4], [7.7, 18.2], [G, 18.2]], sx), -8.5, 3.7, TAR, TAR2);
-    E([[-7.7, 18.2], [7.7, 18.2], [0, 31.6]], -8.5, 3.7, TAR, TAR2);                       // the gable closes over the split
-    E([[-G, 16.6], [G, 16.6], [G, 18.2], [-G, 18.2]], -8.5, 3.7, TAR, TAR2);
-    // woodshed under the long roof, left
-    E([[-12.4, 2.4], [-8.0, 2.4], [-7.7, 17.0], [-12.4, 9.2]], -6.5, 2.2, TAR, TAR2);
-    // joist ends under the jetty, pale where she sawed them
-    g.cur = [0, 0];
-    for (const sx of [-1, 1]) for (let x = G + .5; x < 7.6; x += 1.25) g.box(sx > 0 ? x : -x - .42, sx > 0 ? x + .42 : -x, Y(11.75), Y(12.4), zc + 2.6, zc + 4.25, OAK.map(v => v * .7), OAK);
-    // roof: steep shake roof, the left side running long and low
-    g.cur = [3, 0];
-    const sl = 13.4 / 7.7, ry = x => 31.6 - sl * Math.abs(x);
-    E([[0, 31.6], [9.6, ry(9.6)], [9.6, ry(9.6) + .75], [0, 32.45]], -9.8, 5.3, SHK);
-    E([[0, 32.45], [-13.8, ry(13.8) + .75], [-13.8, ry(13.8)], [0, 31.6]], -9.8, 5.3, SHK);
-    g.cur = [0, 0];
-    g.cyl([0, Y(31.5), zc - 10.4], [0, Y(31.5), zc + 6.4], .42, .42, 8, TAR2, OAK);       // ridge log
-    // chopping block and a stack of split wood on the terrace
-    g.cyl([-5.2, Y(2.4), zc + 4.6], [-5.2, Y(3.3), zc + 4.6], .55, .5, 9, BARK, CUTF);
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 9 - j; i++) g.cyl([3.2 + i * .62 + j * .31, Y(2.7 + j * .52), zc + 3.9], [3.2 + i * .62 + j * .31, Y(2.7 + j * .52), zc + 5.3], .29, .29, 7, BARK, CUTF.map(v => v * rr(.8, 1.1)));
-    for (let i = i0; i < g.p.length; i += 3) { g.p[i] *= HS; g.p[i + 1] = y0 + (g.p[i + 1] - y0) * HS; g.p[i + 2] = zc + (g.p[i + 2] - zc) * HS; }
-  }
-  const solid = new THREE.Mesh(g.build(), mat(`
-    void main(){
-      vec3 n = normalize(vN);
-      vec3 alb = vC * (.8+.4*noise(vP.xz*9.+vP.y*7.));
-      float ao = .9, wrap = 0.;
-      float u = vP.x*abs(n.z) + vP.z*abs(n.x), yy = vP.y - ${HPAD.toFixed(2)};
-      float rs = length(vP.xz - vec2(0., ${SZ.toFixed(1)}));
-      if (vUv.x > .5) wrap = .32;
-      if (vUv.x > .5 && vUv.x < 1.5) {            // laid stone: uneven courses, each block its own grey
-        float row = floor(yy/.85 + .25*noise(vec2(u*.4, yy*.3))); float fr = fract(yy/.85 + .25*noise(vec2(u*.4, yy*.3)));
-        float uu = u/(1.1+.9*hash(vec2(row,3.))) + hash(vec2(row,7.))*9.; float cell = floor(uu), fu = fract(uu);
-        float hb = hash(vec2(cell,row));
-        alb = vC*mix(vec3(.62,.60,.58), vec3(1.25,1.18,1.05), hb)*(.8+.4*noise(vec2(u,yy)*5.));
-        alb = mix(alb, vec3(.20,.24,.10), smoothstep(.62,.9,noise(vec2(u,yy)*.9+3.))*smoothstep(8.,0.,yy)*.6);      // moss low down
-        float joint = min(min(fr,1.-fr)*.85, min(fu,1.-fu)*1.4);
-        ao *= mix(.25, 1., smoothstep(.02,.10,joint));
-      } else if (vUv.x > 1.5 && vUv.x < 2.5) {    // tarred boards, upright
-        float bd = u/.62; float cell = floor(bd), fb = fract(bd);
-        alb = vC*(.7+.7*hash(vec2(cell,1.)))*(.85+.3*noise(vec2(u*9., yy*.7)));
-        ao *= mix(.3, 1., smoothstep(.0,.10,min(fb,1.-fb)));
-      } else if (vUv.x > 2.5) {                   // split shakes
-        float rw = fract(vP.y/.55); alb = vC*(.7+.6*hash(vec2(floor(vP.y/.55), floor(vP.z/.4+hash(vec2(floor(vP.y/.55),2.))))))*mix(.6,1.,smoothstep(0.,.25,rw));
-      }
-      vec3 c = shade(alb, n, vP, ao, wrap);
-      c += alb*vec3(1.,.84,.58)*sunI*${qf('bounce', 0.06).toFixed(3)}*(.25+.75*max(n.z,0.))*(1.-smoothstep(32.,44.,rs))*smoothstep(-14.,4.,yy);   // light thrown back up off the sunlit ground
-      gl_FragColor = vec4(fogged(c, vP),1.);
-    }`));
+  // ---------- her place on the summit: see ../world/house.js
+  buildHouse(g, HPAD, SZ, rr);
+  const solid = new THREE.Mesh(g.build(), mat(solidFrag(HPAD, SZ, qf('bounce', 0.06))));
   solid.frustumCulled = false; scene.add(solid);
 }
 

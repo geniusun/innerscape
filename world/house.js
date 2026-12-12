@@ -1,0 +1,254 @@
+// Her house on the summit: a broad stone-and-timber lodge she built by hand. Wide porch, wide door, lit windows.
+// Shared by poster/ and world/. Local coords: x across, y above the summit pad (y0), z toward the path (+z = front).
+export const HOUSE = { T: 2.4, TX: 16, TZ0: -14, TZ1: 9.6, WX: 12, WZ0: -12, WZ1: 1, STAIR_W: 2.4, SZ0: 6.0, SZ1: 9.6, DOOR_Z: 1.06 };
+
+export function buildHouse(g, y0, zc, rr) {
+  const T = HOUSE.T, WH = 4.8;
+  const STONE = [.40, .37, .33], WOOD = [.19, .125, .08], WOOD2 = [.27, .18, .11], SHK = [.115, .10, .088], OAK = [.42, .30, .17], DOOR = [.27, .17, .095];
+  const BARK = [.15, .11, .08], CUTF = [.78, .62, .40], IRON = [.05, .05, .055], GLOW = [1.0, .60, .27];
+  const Y = v => y0 + v, Z = v => zc + v;
+  const E = (poly, z0, z1, col, fc) => g.extr(poly.map(p => [p[0], Y(p[1])]), Z(z0), Z(z1), col, fc);
+  const B = (x0, x1, ya, yb, z0, z1, col, top) => g.box(Math.min(x0, x1), Math.max(x0, x1), Y(ya), Y(yb), Z(z0), Z(z1), col, top);
+  const k = (c, f) => c.map(v => v * f);
+  const id = n => { g.cur = [n, 0]; };
+
+  // --- stone terrace holding the top of the mountain level, low parapet, stairs up from the path
+  id(1);
+  E([[-17.8, -14], [-2.4, -14], [-2.4, T], [-16, T]], -14, 9.6, STONE); E([[2.4, -14], [17.8, -14], [16, T], [2.4, T]], -14, 9.6, STONE);
+  E([[-2.4, -14], [2.4, -14], [2.4, T], [-2.4, T]], -14, 6.0, STONE);
+  for (const s of [-1, 1]) { B(s * 16, s * 15.4, T, T + .8, -14, 9.6, STONE, k(STONE, 1.15)); B(s * 16, s * 2.4, T, T + .8, 9.0, 9.6, STONE, k(STONE, 1.15)); B(s * 2.4, s * 2.95, T, T + .8, 6.0, 9.0, STONE, k(STONE, 1.15)); }
+  B(-16, 16, T, T + .8, -14, -13.4, STONE, k(STONE, 1.15));
+  for (let i = 1; i <= 12; i++) {
+    const f = rr(.9, 1.08); B(-2.4, 2.4, -3, T - i * .2 - .09, 6 + (i - 1) * .3, 6 + i * .3 - .02, k(STONE, .7 * f), k(STONE, .6 * f));
+    if (g.slab) { id(5); const c1 = -.9 + rr(-.5, .5), c2 = .9 + rr(-.5, .5); for (const [xa, xb] of [[-2.39, c1 - .012], [c1 + .012, c2 - .012], [c2 + .012, 2.39]]) g.slab(xa, xb, Z(6 + (i - 1) * .3 - .02), Z(6 + i * .3 + .035), Y(T - i * .2 + rr(-.008, .008)), Y(T - i * .2 - .1), k([.58, .555, .51], rr(.8, 1.1))); id(1); }
+  }
+  // --- ground floor: thick laid stone
+  B(-12, 12, T, T + WH, -12, 1, STONE);
+  // --- chimney
+  E([[6.2, T + 4], [8.6, T + 4], [8.4, T + 17.3], [6.4, T + 17.3]], -7.6, -5.2, STONE);
+  E([[6.0, T + 17.3], [8.8, T + 17.3], [8.8, T + 17.8], [6.0, T + 17.8]], -7.9, -4.9, k(STONE, .8));
+  // --- timber gable above the stone, boards upright
+  id(2);
+  const s = .78;
+  E([[-12.3, T + WH], [12.3, T + WH], [12.3, T + WH + 1.2], [0, T + WH + 1.2 + 12.3 * s], [-12.3, T + WH + 1.2]], -12.3, 1.5, WOOD, WOOD2);
+  // --- roof: broad, moderate pitch, deep eaves
+  id(3);
+  const ry = x => T + WH + 1.3 + 12.3 * s - s * Math.abs(x), ex = 14.8;
+  E([[0, ry(0)], [ex, ry(ex)], [ex, ry(ex) + .55], [0, ry(0) + .55]], -13.6, 3.1, SHK);
+  E([[0, ry(0) + .55], [-ex, ry(ex) + .55], [-ex, ry(ex)], [0, ry(0)]], -13.6, 3.1, SHK);
+  // porch roof, lean-to across the front
+  { const a = [-9.9, Y(T + 3.85), Z(6.3)], b = [9.9, Y(T + 3.85), Z(6.3)], c = [9.9, Y(T + 4.65), Z(1.0)], d = [-9.9, Y(T + 4.65), Z(1.0)];
+    g.quad(a, b, c, d, SHK); const dn = p => [p[0], p[1] - .22, p[2]]; id(0); g.quad(dn(a), dn(d), dn(c), dn(b), k(OAK, .55)); }
+  id(0);
+  B(-9.9, 9.9, T + 3.6, T + 3.86, 6.1, 6.32, k(OAK, .8));
+  g.cyl([0, Y(ry(0) + .5), Z(-13.9)], [0, Y(ry(0) + .5), Z(3.4)], .3, .3, 8, WOOD2, OAK);                 // ridge log
+  for (const sx of [-1, 1]) g.cyl([sx * 14.2, Y(ry(14.2) - .15), Z(-13.8)], [sx * 14.2, Y(ry(14.2) - .15), Z(3.3)], .22, .22, 7, WOOD2, OAK);  // eave purlins
+  B(-12.4, 12.4, T + WH - .25, T + WH + .1, 1.0, 1.72, k(OAK, .7), OAK);                                         // beam under the gable
+  for (let x = -11.6; x < 11.7; x += 1.45) B(x - .2, x + .2, T + WH + .1, T + WH + .45, 1.0, 1.9, k(OAK, .7), OAK); // joist ends, pale where she sawed them
+  // --- porch: timber deck, four posts, a beam
+  id(2); B(-9.4, 9.4, T, T + .25, 1, 5.7, k(OAK, .5), k(OAK, .85));
+  id(0);
+  for (const x of [-9.0, -3.0, 3.0, 9.0]) { B(x - .17, x + .17, T + .25, T + 3.5, 5.05, 5.39, k(OAK, .8)); B(x - .3, x + .3, T + .25, T + .45, 4.92, 5.52, k(STONE, 1.0)); }
+  B(-9.6, 9.6, T + 3.5, T + 3.8, 4.98, 5.46, k(OAK, .75), OAK);
+  // --- windows: warm inside
+  const frame = k(OAK, .62);
+  const winZ = (x0, x1, ya, yb, z, nv, nh) => {       // on a wall facing +z
+    id(4); g.quad([x0, Y(ya), Z(z)], [x1, Y(ya), Z(z)], [x1, Y(yb), Z(z)], [x0, Y(yb), Z(z)], GLOW);
+    id(0);
+    B(x0 - .22, x1 + .22, yb, yb + .26, z - .05, z + .2, frame); B(x0 - .28, x1 + .28, ya - .16, ya, z - .05, z + .28, frame, k(OAK, .9));
+    B(x0 - .16, x0, ya, yb, z - .05, z + .16, frame); B(x1, x1 + .16, ya, yb, z - .05, z + .16, frame);
+    for (let i = 1; i <= nv; i++) { const x = x0 + (x1 - x0) * i / (nv + 1); B(x - .035, x + .035, ya, yb, z, z + .07, frame); }
+    for (let i = 1; i <= nh; i++) { const y = ya + (yb - ya) * i / (nh + 1); B(x0, x1, y - .035, y + .035, z, z + .07, frame); }
+  };
+  const winX = (sx, z0, z1, ya, yb) => {              // on a side wall
+    const x = sx * 12.03; id(4);
+    if (sx < 0) g.quad([x, Y(ya), Z(z0)], [x, Y(ya), Z(z1)], [x, Y(yb), Z(z1)], [x, Y(yb), Z(z0)], GLOW);
+    else g.quad([x, Y(ya), Z(z1)], [x, Y(ya), Z(z0)], [x, Y(yb), Z(z0)], [x, Y(yb), Z(z1)], GLOW);
+    id(0);
+    B(sx * 11.95, sx * 12.2, yb, yb + .24, z0 - .2, z1 + .2, frame); B(sx * 11.95, sx * 12.28, ya - .15, ya, z0 - .25, z1 + .25, frame);
+    B(sx * 11.95, sx * 12.16, ya, yb, z0 - .14, z0, frame); B(sx * 11.95, sx * 12.16, ya, yb, z1, z1 + .14, frame);
+    const zm = (z0 + z1) / 2; B(sx * 12.0, sx * 12.1, ya, yb, zm - .035, zm + .035, frame); const ym = (ya + yb) / 2; B(sx * 12.0, sx * 12.1, ym - .035, ym + .035, z0, z1, frame);
+  };
+  for (const sx of [-1, 1]) {
+    winZ(sx > 0 ? 3.5 : -6.7, sx > 0 ? 6.7 : -3.5, T + 1.25, T + 3.3, 1.03, 2, 1);
+    winZ(sx > 0 ? 9.3 : -11.1, sx > 0 ? 11.1 : -9.3, T + 1.45, T + 3.1, 1.03, 1, 1);
+    winX(sx, -9.8, -7.2, T + 1.3, T + 3.2); winX(sx, -4.6, -2.0, T + 1.3, T + 3.2);
+  }
+  winZ(-1.9, 1.9, T + WH + 1.9, T + WH + 4.5, 1.53, 2, 1);
+  for (const sx of [-1, 1]) winZ(sx > 0 ? 4.4 : -6.2, sx > 0 ? 6.2 : -4.4, T + WH + 1.9, T + WH + 3.5, 1.53, 1, 1);                                                          // the loft
+  // --- the door: wide, double, planked. Closed. Each board its own piece of wood, hung on forged straps.
+  id(0); g.quad([-1.5, Y(T + .25), Z(1.055)], [1.5, Y(T + .25), Z(1.055)], [1.5, Y(T + 3.15), Z(1.055)], [-1.5, Y(T + 3.15), Z(1.055)], k(DOOR, .08));
+  for (const sx of [-1, 1]) {
+    let x = .012; const ws = [.31, .27, .33, .26, .30];
+    for (let i = 0; i < 5; i++) { const w = ws[sx > 0 ? i : 4 - i], d = 1.085 + rr(0, .016), f = rr(.78, 1.2); B(sx * x, sx * (x + w - .007), T + .26 + rr(0, .012), T + 3.14, 1.055, d, k([DOOR[0] * 1.25, DOOR[1] * 1.3, DOOR[2] * 1.35], f)); x += w; }
+  }
+  B(-1.85, -1.5, T + .25, T + 3.15, 1.0, 1.3, frame); B(1.5, 1.85, T + .25, T + 3.15, 1.0, 1.3, frame);
+  B(-2.1, 2.1, T + 3.15, T + 3.55, 1.0, 1.36, frame, k(OAK, .9));
+  id(6);
+  for (const sx of [-1, 1]) for (const y of [T + .46, T + 1.25, T + 2.2, T + 2.98]) for (let i = 0; i < 10; i++) { const x = sx * (.07 + i * .147 + rr(-.012, .012)), yy = y + rr(-.012, .012); g.cyl([x, Y(yy), Z(1.08)], [x, Y(yy), Z(1.112)], .012, .009, 6, k(IRON, 1.4), k(IRON, 2.6)); }   // clenched nails where the ledges sit behind
+  for (const sx of [-1, 1]) {
+    for (const y of [T + .72, T + 1.72, T + 2.66]) {
+      E([[sx > 0 ? .5 : -1.5, y + .028], [sx > 0 ? 1.5 : -.5, y + (sx > 0 ? 0 : .028)], [sx > 0 ? 1.5 : -.5, y + (sx > 0 ? .11 : .082)], [sx > 0 ? .5 : -1.5, y + (sx > 0 ? .082 : .11)]], 1.10, 1.118, IRON);   // strap hinges, drawn out to a taper
+      for (let i = 0; i < 5; i++) g.cyl([sx * (1.42 - i * .2), Y(y + .055), Z(1.115)], [sx * (1.42 - i * .2), Y(y + .055), Z(1.134)], .019, .012, 7, k(IRON, 2.2), k(IRON, 3.6));
+      g.cyl([sx * 1.52, Y(y - .03), Z(1.14)], [sx * 1.52, Y(y + .14), Z(1.14)], .028, .028, 8, IRON, IRON);                                           // the pin
+    }
+    B(sx * .10, sx * .23, T + 1.22, T + 1.88, 1.10, 1.112, IRON);                                           // back plate
+    g.cyl([sx * .165, Y(T + 1.32), Z(1.11)], [sx * .165, Y(T + 1.32), Z(1.19)], .014, .014, 6, IRON);
+    g.cyl([sx * .165, Y(T + 1.78), Z(1.11)], [sx * .165, Y(T + 1.78), Z(1.19)], .014, .014, 6, IRON);
+    g.cyl([sx * .165, Y(T + 1.29), Z(1.19)], [sx * .165, Y(T + 1.81), Z(1.19)], .019, .019, 8, k(IRON, 1.6), IRON);   // the pull, worn brighter by her hand
+  }
+  id(0);
+  id(1); B(-2.0, 2.0, T + .25, T + .42, 1.0, 1.75, k(STONE, .9), k(STONE, 1.2));                          // threshold
+  // --- things she uses: a bench under the window, split wood stacked dry under the porch, the chopping block
+  id(0);
+  B(3.6, 6.6, T + .72, T + .82, 1.25, 1.85, k(OAK, .7), OAK); B(3.75, 3.9, T + .25, T + .72, 1.3, 1.8, k(OAK, .6)); B(6.3, 6.45, T + .25, T + .72, 1.3, 1.8, k(OAK, .6));
+  for (let j = 0; j < 3; j++) for (let x = -11.5 + j * .2; x < -7.3 - j * .2; x += .41) g.cyl([x, Y(T + .45 + j * .37), Z(1.08)], [x, Y(T + .45 + j * .37), Z(2.0)], .2, .2, 7, BARK, k(CUTF, rr(.8, 1.1)));
+  g.cyl([-6.5, Y(T), Z(7.0)], [-6.5, Y(T + .62), Z(7.0)], .5, .46, 10, BARK, CUTF);
+}
+
+// fragment body for everything built with Geo (steps, stumps, timber, house). uv.x carries the material id.
+// LEGACY is what the poster page draws with (analytic only); DETAIL uses the generated surface maps and is what you walk through.
+const LEGACY = `      if (vUv.x < .5) {                           // sawn and split wood
+        alb = vC*(.74+.52*noise(vec2(vP.x*1.6, (vP.y+vP.z)*34.)))*(.85+.3*noise(vP.xz*9.+vP.y*7.));
+      } else if (vUv.x < 1.5) {                   // laid stone: uneven courses, each block its own grey
+        wrap = .32;
+        float rw = w/.46 + .25*noise(vec2(u*.4, w*.3)); float row = floor(rw), fr = fract(rw);
+        float uu = u/(.62+.55*hash(vec2(row,3.))) + hash(vec2(row,7.))*9.; float cell = floor(uu), fu = fract(uu);
+        float hb = hash(vec2(cell,row));
+        alb = vC*mix(vec3(.62,.60,.58), vec3(1.25,1.18,1.05), hb)*(.8+.4*noise(vec2(u,w)*5.))*(.9+.2*noise(vec2(u,w)*31.));
+        alb = mix(alb, vec3(.20,.24,.10), smoothstep(.62,.9,noise(vec2(u,w)*.9+3.))*smoothstep(8.,0.,yy)*.6*(1.-flat_*.5));      // moss low down
+        alb *= mix(1., .62, flat_);                                                   // trodden flags are darker than the wall faces
+        float joint = min(min(fr,1.-fr)*.85, min(fu,1.-fu)*1.4);
+        ao *= mix(.3, 1., smoothstep(.03,.13,joint)); alb *= .92+.16*hash(vec2(cell*3.1,row*1.7));
+      } else if (vUv.x < 2.5) {                   // boards
+        wrap = .32;
+        float bd = u/mix(.62,.31,flat_); float cell = floor(bd), fb = fract(bd);
+        alb = vC*(.7+.7*hash(vec2(cell,1.)))*(.85+.3*noise(vec2(u*9., w*.7)))*(.85+.3*noise(vec2(u*40., w*1.5)));
+        ao *= mix(.3, 1., smoothstep(.0,.10,min(fb,1.-fb)));
+      } else if (vUv.x < 3.5) {                   // split shakes
+        wrap = .32;
+        float rw = fract(vP.y/.55); alb = vC*(.7+.6*hash(vec2(floor(vP.y/.55), floor(vP.z/.4+hash(vec2(floor(vP.y/.55),2.))))))*mix(.6,1.,smoothstep(0.,.25,rw));
+      } else {                                    // stone treads of the stair, split by hand
+        alb = vC*(.82+.36*noise(vP.xz*3.1))*(.88+.24*noise(vP.xz*27.+vP.y*19.));
+        alb = mix(alb, alb*vec3(.55,.52,.48), smoothstep(.55,.8,noise(vP.xz*1.3+9.))*.5);
+        alb = mix(alb, vec3(.16,.21,.08), smoothstep(.95,1.3,abs(vP.x))*smoothstep(.45,.75,noise(vP.xz*2.1+1.))*.7);    // moss creeping in from the ends
+      }
+`;
+const DETAIL = `      vec3 an = abs(n); vec2 q = an.y > .7 ? vP.xz : (an.z > an.x ? vP.xy : vP.zy);
+      vec2 guv = q, gsl = vec2(0.);                // which map coordinates and slope the surface relief comes from
+      if (vUv.x < .5) {                           // timber: logs with the bark on, sawn ends, squared posts and beams
+        if (vA.z > 1.75) {
+          if (vA.z < 2.5) {                       // bark
+            guv = vA.xy*vec2(1., .55); vec4 s = texture2D(tBark, guv);
+            alb = vC*(.25+1.25*s.r)*mix(vec3(.8,.86,.95), vec3(1.12,1.,.86), s.g);
+            alb = mix(alb, vec3(.20,.23,.15)*(.6+.8*s.r), smoothstep(.55,.8,texture2D(tRock, guv*.21).r*.6+s.g*.35)*.55);     // lichen on the plates
+            ao *= .35+.65*smoothstep(.05,.55,s.g); gsl = (s.ba-.5)*5.;
+          } else {                                // squared timber: grain runs the long way
+            vec3 ax = vA.x < .5 ? vec3(1.,0.,0.) : (vA.x < 1.5 ? vec3(0.,1.,0.) : vec3(0.,0.,1.));
+            vec3 acv = cross(n, ax); float endg = 1.-smoothstep(.2,.5,dot(acv,acv));
+            guv = mix(vec2(dot(vP,acv)*2. + vA.y*3.7, dot(vP,ax)*.5 + vA.y*5.3), q*vec2(3.,.4)+vA.y, endg);
+            vec4 s = texture2D(tWood, guv);
+            vec4 wv = texture2D(tRock, q*.21+vA.y*3.);
+            alb = vC*(.3+.95*s.r)*(.8+.4*wv.r)*mix(1., .7, endg);
+            float grey = smoothstep(.3,.7,wv.g*.6+s.g*.5) * .75;
+            alb = mix(alb, vec3(dot(alb,vec3(.33)))*vec3(.92,.95,1.0)*1.05, grey);                                         // silvered where the weather gets at it
+            alb *= mix(.62, 1., smoothstep(0., .5, yy - 2.65 + wv.r*.3));                                 // dark at the foot from rain splash
+            ao *= .6+.4*s.g; gsl = (s.ba-.5)*3.5;
+          }
+        } else if (vA.z > .5) {                   // end grain: rings, heart, drying cracks, the marks of the cut
+          vec2 e = vA.xy; float sd = fract(vA.z)*2.; vec4 t1 = texture2D(tRock, e*.7+sd*5.), t2 = texture2D(tRock, e*3.1+sd);
+          vec2 ec = e + vec2(.03,-.02)*sin(sd*40.) + (t1.rg-.5)*.03; float rad = length(ec*vec2(1., 1.1));
+          float ring = rad*(95.+40.*sd) + t1.g*5.; float fw = fwidth(ring);
+          float late = smoothstep(.5,.92,fract(ring))*(1.-smoothstep(.94,1.,fract(ring)))*(1.-smoothstep(.35,.9,fw));
+          alb = vC*(1.-.42*late)*(.72+.5*t2.r)*mix(vec3(.72,.56,.44), vec3(1.), smoothstep(.02,.13+.1*sd,rad));
+          float ang = atan(ec.y, ec.x);
+          float ck = abs(fract(ang*.95+sd*3.+ (t1.r-.5)*.25)-.5); float crack = (1.-smoothstep(.0,.012+.03*rad,ck*rad*6.))*smoothstep(.01,.06,rad)*step(.35,hash(vec2(floor(ang*.95+sd*3.+.0),sd)));
+          alb *= 1.-.8*crack;
+          float sa = sd*6.; vec2 dr = vec2(cos(sa), sin(sa)); float kf = dot(e,dr)*26.+t1.g*1.5;                     // saw kerf lines
+          float kerf = smoothstep(.3,.5,abs(fract(kf)-.5))*(1.-smoothstep(.3,.8,fwidth(kf)));
+          alb *= .93+.12*kerf; gsl = dr*(kerf-.5)*.5 + (t2.ba-.5)*1.2; guv = e;
+          alb = mix(alb, alb*vec3(.55,.56,.52), smoothstep(.45,.75,t1.r*.7+texture2D(tRock,e*.25+sd).g*.5)*.7);         // weather and dirt
+          ao *= 1.-.5*crack;
+        } else {
+          vec4 s = texture2D(tWood, q*vec2(2.,.5)); alb = vC*(.5+.75*s.r); gsl = (s.ba-.5)*3.; guv = q*vec2(2.,.5);
+        }
+      } else if (vUv.x < 1.5) {                   // laid stone: uneven courses, each block its own grey, mortar set back
+        wrap = .2;
+        guv = q/3.2 + (an.y > .7 ? vec2(.37,.11) : vec2(0.)); vec4 s = texture2D(tWall, guv); vec4 s2 = texture2D(tRock, q*.9);
+        float st = smoothstep(.14,.22,s.g);
+        vec3 stone = vC*(.25+1.2*s.r)*(.8+.4*s2.r)*mix(vec3(.90,.96,1.08), vec3(1.10,1.,.86), smoothstep(.5,1.5,s.r*2.));
+        alb = mix(vec3(.21,.20,.185)*(.7+.6*s2.r), stone, st);
+        float ms = smoothstep(.55,.8,texture2D(tRock, q*.11+.6).r*.75 + (1.-st)*.12 + smoothstep(1.2,-1.,yy)*.15)*smoothstep(6.,0.,yy)*(1.-flat_*.4);
+        alb = mix(alb, vec3(.085,.115,.045)*(.6+.9*s2.r), ms*.75);                           // moss low down, thickest in the joints
+        alb *= mix(1., .62, flat_);                                                   // trodden flags are darker than the wall faces
+        ao *= .25+.75*smoothstep(.1,.3,s.g); gsl = (s.ba-.5)*5. + (s2.ba-.5)*1.5*st;
+      } else if (vUv.x < 2.5) {                   // boards: seams, butt joints, nail heads
+        wrap = .15;
+        float bwid = mix(.31,.19,flat_), bd = u/bwid, cell = floor(bd), fb = fract(bd), hc = hash(vec2(cell,1.));
+        guv = vec2(u*2.+hc*7.3, w*.5+hc*5.1); vec4 s = texture2D(tWood, guv); vec4 s2 = texture2D(tRock, vec2(u,w)*.35);
+        alb = vC*(.72+.55*hc)*(.3+1.05*s.r)*mix(vec3(1.08,1.,.9), vec3(.86,.9,.96), s2.g); alb = mix(alb, vec3(dot(alb,vec3(.33)))*vec3(.94,.96,1.), smoothstep(.35,.75,s2.r*.6+hc*.5)*.6);
+        alb = mix(alb, alb*vec3(.6,.62,.66), flat_*smoothstep(.35,.7,s2.r)*.6);                                           // worn grey where feet go
+        float edge = min(fb,1.-fb)*bwid, pw = fwidth(u);
+        float jl = w/2.7 + hc*9.; float je = min(fract(jl),1.-fract(jl))*2.7;
+        float gap = min(edge - .0035, je - .003);
+        float seam = smoothstep(0., pw+.002, gap);
+        alb *= mix(.08, 1., seam); ao *= .45+.55*smoothstep(0.,.03,min(edge,je));
+        gsl = (s.ba-.5)*4.; gsl.x += (fb<.5?-1.:1.)*(1.-smoothstep(0.,.014,edge))*1.3;
+        float nr = fract(w/.62 + .5); vec2 nd = vec2((abs(fb-.5)-.27)*bwid, (nr-.5)*.62); float dn = length(nd);
+        float dn2 = length(vec2((abs(fb-.5)-.27)*bwid, je-.035)); dn = min(dn, dn2);
+        float nail = 1.-smoothstep(.0065, .0065+pw, dn);
+        alb = mix(alb, alb*vec3(.5,.36,.26), (1.-smoothstep(.006,.035,length(vec2(nd.x*1.6, max(nd.y,0.)*.35+min(nd.y,0.)*3.))))*.55*(1.-flat_));   // rust run under each nail
+        alb = mix(alb, vec3(.07,.06,.055)*(1.+1.5*smoothstep(.005,.0,dn)), nail);
+      } else if (vUv.x < 3.5) {                   // split shakes
+        wrap = .32;
+        float row = floor(vP.y/.55), rw = fract(vP.y/.55); float sc = vP.z/.4+hash(vec2(row,2.))*3.; float hs = hash(vec2(row, floor(sc)));
+        guv = vec2(vP.z*2.+hs*5., vP.y*.9+hs*3.); vec4 s = texture2D(tWood, guv);
+        alb = vC*(.7+.6*hs)*mix(.6,1.,smoothstep(0.,.25,rw))*(.55+.75*s.r)*smoothstep(0.,.02,min(fract(sc),1.-fract(sc))*.4+.004);
+        gsl = (s.ba-.5)*3.;
+      } else if (vUv.x < 5.5) {                   // stone treads of the stair, split by hand
+        wrap = .12;
+        vec2 o = vC.rg*37.; guv = q*.5+o; vec4 s = texture2D(tRock, guv), s2 = texture2D(tRock, q*2.3+o.yx);
+        alb = vC*(.12+.62*s.r)*(.62+.66*s2.r)*vec3(.94,.97,1.03);
+        alb = mix(alb, alb*vec3(1.12,1.,.84), smoothstep(.5,.75,texture2D(tRock, q*.17+o).g)*.5);                         // iron staining
+        float rim = vA.x;
+        float lowf = texture2D(tRock, vP.xz*.09).r;
+        alb = mix(alb, vec3(.105,.08,.055)*(.6+.8*s2.r), smoothstep(.5,.95,rim+(s.g-.5)*.5)*.75);                         // earth packed into the edges
+        float ms = smoothstep(.66,.95, rim*.42 + lowf*.5 + (1.-s.g)*.25 + s2.g*.12);
+        alb = mix(alb, vec3(.055,.085,.028)*(.5+1.1*s2.r)*mix(vec3(1.), vec3(1.35,1.25,.7), smoothstep(.6,.9,s2.g)), ms*.7);   // moss in the seams and on the ends
+        ao *= (.5+.5*smoothstep(.1,.5,s.g))*mix(1., .55, smoothstep(.3,1.,rim));
+        gsl = ((s.ba-.5)*4. + (s2.ba-.5)*2.5)*mix(.45, 1., step(.5, n.y));
+      } else {                                    // forged iron
+        vec4 s = texture2D(tRock, q*4.); alb = vC*(.6+.9*s.r); alb = mix(alb, vec3(.16,.075,.04), smoothstep(.55,.8,texture2D(tRock,q*1.3).r)*.5); gsl = (s.ba-.5)*2.5; iron = 1.;
+      }
+      n = bumpN(n, guv, gsl);
+`;
+export function solidFrag(HPAD, SZ, bounce, detail) {
+  const T = HOUSE.T;
+  return `
+    void main(){
+      vec3 n = normalize(vN);
+      vec3 alb = vC; float ao = .9, wrap = 0., iron = 0.;
+      float yy = vP.y - ${HPAD.toFixed(2)}, lz = vP.z - (${SZ.toFixed(1)});
+      float flat_ = step(.7, n.y);
+      float u = mix(vP.x*abs(n.z) + vP.z*abs(n.x), vP.x, flat_), w = mix(yy, vP.z, flat_);
+      float rs = length(vP.xz - vec2(0., ${SZ.toFixed(1)}));
+      if (vUv.x > 3.5 && vUv.x < 4.5) {           // glass with the room lit behind it
+        float v = noise(vec2(u*.9, yy*.8)+3.), v2 = noise(vec2(u*3.1, yy*2.3)+11.);
+        float shelf = smoothstep(.35,.5,noise(vec2(u*.7+5., floor(yy*1.6)*3.7)));          // things on shelves, a beam, the far wall
+        vec3 g = vC*(1.15 + 1.5*v) * (.55+.45*v2) * mix(.62, 1., shelf);
+        g += vec3(1.,.8,.5)*1.6*smoothstep(.78,.95,noise(vec2(u*.55, yy*.6)+7.));         // the lamp itself, somewhere inside
+        vec3 vd = normalize(vP-camPos); float fr = pow(1.-abs(dot(vd,n)),3.);
+        g = mix(g, vec3(.30,.38,.46), fr*.6);
+        gl_FragColor = vec4(fogged(g, vP),1.); return;
+      }
+${detail ? DETAIL : LEGACY}
+      vec3 c = shade(alb, n, vP, ao, wrap);
+      if (iron > .5) { vec3 vd = normalize(vP-camPos); vec3 rf = reflect(vd, n); c += mix(vec3(.02,.03,.03), vec3(.40,.50,.62), smoothstep(-.2,.6,rf.y))*ambI*(.10+.5*pow(1.-max(dot(-vd,n),0.),4.)); }   // dull sky sheen on forged iron
+      c += alb*vec3(1.,.84,.58)*sunI*${bounce.toFixed(3)}*(.25+.75*max(n.z,0.))*(1.-smoothstep(32.,44.,rs))*smoothstep(-14.,4.,yy);   // light thrown back up off the sunlit ground
+      // window light on the porch
+      float por = (1.-smoothstep(9.5,11.5,abs(vP.x)))*smoothstep(.9,1.1,lz)*(1.-smoothstep(4.5,7.5,lz))*(1.-smoothstep(${(T + 4.2).toFixed(2)},${(T + 4.9).toFixed(2)},yy))*step(${(T - .1).toFixed(2)},yy);
+      float wl = exp(-pow((abs(vP.x)-5.1)/2.6,2.)) + .5*exp(-pow((abs(vP.x)-10.2)/1.6,2.));
+      c += alb*vec3(1.,.62,.32)*.38*por*wl*exp(-(lz-1.)/2.2);
+      gl_FragColor = vec4(fogged(c, vP),1.);
+    }`;
+}
