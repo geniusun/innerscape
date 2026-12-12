@@ -55,7 +55,7 @@ class Geo {
 
 // ---------- world layout ----------
 // The cut runs along x = 0 from the foot (+z) to the summit at z = SZ. Sun sits in the plane of the cut.
-const SZ = -300, MH = qf('mh', 185), ML = qf('ml', 140), PAD = 10, CUTW = qf('cw', 3.3);
+const SZ = -300, MH = qf('mh', 208), ML = qf('ml', 140), PAD = 10, CUTW = qf('cw', 3.3);
 const SUN_EL = qf('el', 62) * Math.PI / 180;
 const SUN = new THREE.Vector3(0, Math.sin(SUN_EL), -Math.cos(SUN_EL)).normalize();
 const HPAD = MH * Math.exp(-PAD / ML);
@@ -136,8 +136,9 @@ vec3 fogged(vec3 c, vec3 p){
   float f = 1.-exp(-t*fogK*(.55+.9*hgt));
   c = mix(c, vec3(.20,.27,.31), f);
   float wsp = fbm(p.xz*0.011 + vec2(p.y*0.035, 4.)); float band = exp(-pow((p.y-78.-40.*noise(p.xz*0.004))/30.,2.));
-  float mist = smoothstep(.42,.72,wsp)*band*(1.-exp(-t*0.006))*smoothstep(10.,40.,abs(p.x));
-  c = mix(c, vec3(.42,.50,.53), mist*.55);
+  wsp = wsp*.75 + .25*fbm(p.xz*0.05 + vec2(p.y*0.09, 1.));
+  float mist = smoothstep(.46,.74,wsp)*band*(1.-exp(-t*0.006))*smoothstep(10.,40.,abs(p.x));
+  c = mix(c, vec3(.42,.50,.53), mist*.5);
   c += vec3(1.,.90,.70)*1.1*(1.-exp(-beamLen(d,t)*beamK));
   return c;
 }`;
@@ -170,14 +171,17 @@ const mat = (frag, opt = {}) => new THREE.ShaderMaterial(Object.assign({ uniform
       float dy = max(d.y, 0.012);
       float t = (620.-camPos.y)/dy; vec3 p = camPos + d*t;
       // cloud deck
-      float n1 = fbm(p.xz*0.0016 + vec2(2.,5.)), n2 = fbm(p.xz*0.006 + vec2(9.,1.));
-      float tearW = 46. + 60.*smoothstep(-200.,900., p.z) + (n2-.5)*60.;
+      vec2 wq = p.xz + 160.*vec2(fbm(p.xz*0.003), fbm(p.xz*0.003+7.));
+      float n1 = fbm(wq*0.0016 + vec2(2.,5.)), n2 = fbm(wq*0.006 + vec2(9.,1.)), n3 = fbm(wq*0.021 + vec2(1.,4.));
+      float tearW = 46. + 60.*smoothstep(-200.,900., p.z) + (n2-.5)*70. + (n3-.5)*40.;
       float off = abs(p.x + (n1-.5)*150. + 14.);
       float gap = 1.-smoothstep(tearW*0.45, tearW*1.5, off);
       float edge = exp(-max(off-tearW,0.)/110.);
       gap *= smoothstep(-2600.,-1500., p.z) * (1.-smoothstep(-1500.,-1000., p.z)); edge *= 1.-smoothstep(-1300.,-800., p.z);
-            vec3 cloud = mix(vec3(.045,.065,.09), vec3(.20,.25,.30), smoothstep(.3,.8,n1*.6+n2*.4));
-      cloud += vec3(1.,.93,.82)*1.3*edge*edge*(.35+.65*n2);                 // lit lips of the tear
+            float cd = n1*.5+n2*.32+n3*.18;
+      vec3 cloud = mix(vec3(.030,.045,.065), vec3(.23,.28,.33), smoothstep(.32,.72,cd));
+      cloud *= .8+.5*smoothstep(.35,.7,n3);
+      cloud += vec3(1.,.93,.82)*1.5*edge*edge*(.2+.8*smoothstep(.3,.7,n2*.5+n3*.5));                 // lit lips of the tear
       float mu = max(dot(d,sunDir),0.);
       vec3 blue = mix(vec3(.55,.75,1.0), vec3(.20,.42,.85), smoothstep(0.1,.7,d.y))*2.2 + vec3(1.,.9,.7)*pow(mu,6.)*5.;
       c = mix(cloud, blue, gap);
@@ -213,7 +217,7 @@ const mat = (frag, opt = {}) => new THREE.ShaderMaterial(Object.assign({ uniform
       inCut = max(inCut, 1.-smoothstep(11.,14.5, r + (noise(vP.xz*0.5)-.5)*3.));
       float g1 = fbm(vP.xz*0.9), g2 = noise(vP.xz*7.), g3 = noise(vP.xz*23.);
       vec3 floorC = mix(vec3(.030,.034,.018), vec3(.055,.075,.028), g1);          // needle litter and moss under the trees
-      vec3 earth = mix(vec3(.20,.145,.09), vec3(.36,.28,.18), g1*.6+g2*.4);        // trodden earth
+      vec3 earth = mix(vec3(.13,.095,.06), vec3(.30,.23,.15), g1*.55+g2*.45);        // trodden earth
       earth = mix(earth, vec3(.55,.45,.30), step(.72,g3)*.5);                    // wood chips
       earth = mix(earth, vec3(.16,.26,.07), smoothstep(.55,.8,noise(vP.xz*1.7+5.))*smoothstep(1.3,2.8,ax)*.8); // spring grass creeping in at the edges
       vec3 farC = mix(vec3(.022,.05,.026), vec3(.05,.10,.04), fbm(vP.xz*0.11)) * (.55+.9*noise(vP.xz*0.6)); // unbroken canopy, far off
@@ -317,7 +321,7 @@ const treeMat = mat(`
     if (patch > 0.56 && kind < 0.7) c = [rr(.065, .09), rr(.135, .17), rr(.028, .04)];
     if (R() < 0.03 + 0.20 * low * smooth(.45, .62, patch) + 0.04 * low) {         // broadleaf in spring leaf, lower down; a few in flower
       const bl = R(), hb = rr(11, 17);
-      const cb = (bl < 0.12 && Math.abs(x) > 22) ? [rr(.50, .58), rr(.40, .46), rr(.42, .48)] : (bl < 0.55 ? [rr(.075, .10), rr(.15, .19), rr(.03, .045)] : [rr(.055, .075), rr(.12, .15), rr(.03, .045)]);
+      const cb = (false) ? [rr(.50, .58), rr(.40, .46), rr(.42, .48)] : (bl < 0.55 ? [rr(.075, .10), rr(.15, .19), rr(.03, .045)] : [rr(.055, .075), rr(.12, .15), rr(.03, .045)]);
       lists[NV + Math.floor(R() * NB)].push({ x, z, h: hb, w: hb * rr(.62, .8), ry: R() * 6.28, c: cb, hh: hb }); continue;
     }
     lists[Math.floor(R() * NV)].push({ x, z, h, w: h * rr(.85, 1.2), ry: R() * 6.28, c, hh: h });
