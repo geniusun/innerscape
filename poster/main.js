@@ -110,7 +110,7 @@ float fbm(vec2 p){ float s=0., a=.5; for(int i=0;i<5;i++){ s+=a*noise(p); p=p*2.
 // the tear in the cloud lets the sun down onto the cut and nowhere else
 float cutMask(vec3 p){
   float w = ${(CUTW + 1.2).toFixed(2)};
-  float m = 1.-smoothstep(w, w+4.2, abs(p.x));
+  float m = 1.-smoothstep(w, w+3.4, abs(p.x));
   m *= smoothstep(${(SZ - 20).toFixed(1)}, ${(SZ - 8).toFixed(1)}, p.z);
   float r = length(p.xz - vec2(0., ${SZ.toFixed(1)}));
   m = max(m, 1.-smoothstep(22.,33.,r));
@@ -192,7 +192,7 @@ const mat = (frag, opt = {}) => new THREE.ShaderMaterial(Object.assign({ uniform
             float cd = n1*.5+n2*.32+n3*.18;
       vec3 cloud = mix(vec3(.022,.028,.036), vec3(.22,.25,.28), smoothstep(.30,.74,cd));
       cloud *= .8+.5*smoothstep(.35,.7,n3);
-      cloud += vec3(1.,.95,.86)*2.6*edge*edge*(.2+.8*smoothstep(.3,.7,n2*.5+n3*.5));                 // lit lips of the tear
+      float lip = fbm(vec2(ax,ay)*46.+11.); cloud += vec3(1.,.95,.86)*3.0*edge*edge*(.12+1.3*lip*lip)*(.55+.45*smoothstep(.40,.33,ay));                 // lit lips of the tear
       float mu = max(dot(d,sunDir),0.);
       vec3 blue = mix(vec3(.42,.68,1.0), vec3(.12,.34,.90), smoothstep(0.25,.55,d.y))*1.15 + vec3(1.,.9,.7)*pow(mu,6.)*1.2;
       c = mix(cloud, blue, gap);
@@ -226,7 +226,7 @@ const mat = (frag, opt = {}) => new THREE.ShaderMaterial(Object.assign({ uniform
       float ax = abs(vP.x);
       float inCut = (1.-smoothstep(${(CUTW - 0.5).toFixed(2)}, ${(CUTW + 0.9).toFixed(2)}, ax + (noise(vP.xz*0.7)-.5)*1.2)) * step(${SZ.toFixed(1)}-12., vP.z);
       float r = length(vP.xz - vec2(0., ${SZ.toFixed(1)}));
-      inCut = max(inCut, 1.-smoothstep(11.,14.5, r + (noise(vP.xz*0.5)-.5)*3.));
+      inCut = max(inCut, 1.-smoothstep(23.,28., r + (noise(vP.xz*0.5)-.5)*4.));
       float g1 = fbm(vP.xz*0.9), g2 = noise(vP.xz*7.), g3 = noise(vP.xz*23.);
       vec3 floorC = mix(vec3(.030,.034,.018), vec3(.055,.075,.028), g1);          // needle litter and moss under the trees
       vec3 earth = mix(vec3(.13,.095,.06), vec3(.30,.23,.15), g1*.55+g2*.45);        // trodden earth
@@ -495,6 +495,15 @@ const mFinal = new THREE.ShaderMaterial({
   void main(){
     vec3 c = texture2D(t,vUv).rgb*k;
     c += texture2D(b0,vUv).rgb*.10 + texture2D(b1,vUv).rgb*.10 + texture2D(b2,vUv).rgb*.09;   // lens glow off the lit line
+    {                                                                                         // shafts: the bright tear smeared down and outward, shadowed by whatever stands in it
+      vec2 ctr = vec2(.5, ${qf('gy', 0.752).toFixed(3)}); vec2 dv = ctr - vUv; float dl = length(dv); vec3 acc = vec3(0.);
+      float jit = h(gl_FragCoord.xy*.37);
+      for (int i = 0; i < 48; i++) { float f = (float(i)+jit)/48.; vec2 sp = vUv + dv*f; acc += texture2D(b0, sp).rgb * step(${qf('gy', 0.752).toFixed(3)} - .10, sp.y); }
+      float ang = atan(dv.x, dv.y);
+      float streak = .72 + .30*sin(ang*13.+.4) + .22*sin(ang*31.+1.3) + .10*sin(ang*67.);
+      float cone = smoothstep(.15, .8, dv.y/max(dl,1e-4)) * smoothstep(.02,.10,dl);
+      c += acc/48. * ${qf('ray', 1.25).toFixed(3)} * cone * exp(-dl*2.6) * max(streak,0.) * vec3(1.,.95,.82);
+    }
     c *= expo;
     vec2 q = vUv-.5; c *= 1.-dot(q,q)*.75; c *= mix(.55, 1., smoothstep(0.,.22,vUv.y));                                                    // natural falloff
     c = aces(c*1.05);
