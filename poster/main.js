@@ -18,8 +18,8 @@ function fbm(x, y, o = 4) { let s = 0, a = 0.5; for (let i = 0; i < o; i++) { s 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 class Geo {
-  constructor() { this.p = []; this.n = []; this.c = []; this.uv = []; }
-  v(p, n, c, uv) { this.p.push(p[0], p[1], p[2]); this.n.push(n[0], n[1], n[2]); this.c.push(c[0], c[1], c[2]); this.uv.push(uv ? uv[0] : 0, uv ? uv[1] : 0); }
+  constructor() { this.p = []; this.n = []; this.c = []; this.uv = []; this.cur = [0, 0]; }
+  v(p, n, c, uv) { this.p.push(p[0], p[1], p[2]); this.n.push(n[0], n[1], n[2]); this.c.push(c[0], c[1], c[2]); this.uv.push(uv ? uv[0] : this.cur[0], uv ? uv[1] : this.cur[1]); }
   tri(a, b, c, n, ca, cb, cc) { this.v(a, n, ca); this.v(b, n, cb || ca); this.v(c, n, cc || ca); }
   quad(a, b, c, d, col) { // a,b,c,d counter-clockwise; flat normal
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
@@ -34,6 +34,15 @@ class Geo {
     this.quad(P(x1, y0, z0), P(x0, y0, z0), P(x0, y1, z0), P(x1, y1, z0), col);           // -z
     this.quad(P(x1, y0, z1), P(x1, y0, z0), P(x1, y1, z0), P(x1, y1, z1), col);           // +x
     this.quad(P(x0, y0, z0), P(x0, y0, z1), P(x0, y1, z1), P(x0, y1, z0), col);           // -x
+  }
+  // extrude a convex polygon (x,y pairs, counter-clockwise seen from +z) from z0 to z1
+  extr(poly, z0, z1, col, frontCol) {
+    const n = poly.length;
+    for (let i = 1; i < n - 1; i++) {
+      this.tri([poly[0][0], poly[0][1], z1], [poly[i][0], poly[i][1], z1], [poly[i + 1][0], poly[i + 1][1], z1], [0, 0, 1], frontCol || col);
+      this.tri([poly[0][0], poly[0][1], z0], [poly[i + 1][0], poly[i + 1][1], z0], [poly[i][0], poly[i][1], z0], [0, 0, -1], col);
+    }
+    for (let i = 0; i < n; i++) { const a = poly[i], b = poly[(i + 1) % n]; this.quad([a[0], a[1], z1], [a[0], a[1], z0], [b[0], b[1], z0], [b[0], b[1], z1], col); }
   }
   // cylinder along arbitrary axis from A to B
   cyl(A, B, r0, r1, seg, col, capCol) {
@@ -56,7 +65,7 @@ class Geo {
 // ---------- world layout ----------
 // The cut runs along x = 0 from the foot (+z) to the summit at z = SZ. Sun sits in the plane of the cut.
 const SZ = -300, MH = qf('mh', 208), ML = qf('ml', 140), PAD = 10, CUTW = qf('cw', 3.3);
-const SUN_EL = qf('el', 62) * Math.PI / 180;
+const SUN_EL = qf('el', 72) * Math.PI / 180;
 const SUN = new THREE.Vector3(0, Math.sin(SUN_EL), -Math.cos(SUN_EL)).normalize();
 const HPAD = MH * Math.exp(-PAD / ML);
 function groundH(x, z) {
@@ -89,8 +98,8 @@ camera.position.copy(CAM); camera.lookAt(LOOK); camera.updateMatrixWorld();
 // ---------- shared GLSL ----------
 const U = {
   sunDir: { value: SUN }, camPos: { value: CAM }, lightVP: { value: new THREE.Matrix4() }, shadowMap: { value: null },
-  shTexel: { value: new THREE.Vector2() }, beamK: { value: qf('beam', 0.00032) }, fogK: { value: qf('fog', 0.0006) },
-  sunI: { value: qf('sun', 4.6) }, ambI: { value: qf('amb', 0.85) },
+  shTexel: { value: new THREE.Vector2() }, beamK: { value: qf('beam', 0.00030) }, fogK: { value: qf('fog', 0.0011) },
+  sunI: { value: qf('sun', 7.5) }, ambI: { value: qf('amb', 0.58) },
 };
 const LIT = `
 uniform vec3 sunDir, camPos; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform vec2 shTexel; uniform float beamK, fogK, sunI, ambI;
@@ -101,10 +110,10 @@ float fbm(vec2 p){ float s=0., a=.5; for(int i=0;i<5;i++){ s+=a*noise(p); p=p*2.
 // the tear in the cloud lets the sun down onto the cut and nowhere else
 float cutMask(vec3 p){
   float w = ${(CUTW + 1.2).toFixed(2)};
-  float m = 1.-smoothstep(w, w+3.2, abs(p.x));
+  float m = 1.-smoothstep(w, w+4.2, abs(p.x));
   m *= smoothstep(${(SZ - 20).toFixed(1)}, ${(SZ - 8).toFixed(1)}, p.z);
   float r = length(p.xz - vec2(0., ${SZ.toFixed(1)}));
-  m = max(m, 1.-smoothstep(13.,24.,r));
+  m = max(m, 1.-smoothstep(22.,33.,r));
   return m;
 }
 float shadowAt(vec3 p){
@@ -117,9 +126,11 @@ float shadowAt(vec3 p){
 vec3 shade(vec3 alb, vec3 n, vec3 p, float ao, float wrap){
   float m = cutMask(p); float sh = m>0.005 ? shadowAt(p+n*0.05) : 0.;
   float ndl = clamp((dot(n,sunDir)+wrap)/(1.+wrap),0.,1.);
-  vec3 sun = vec3(1.,.93,.80)*sunI*ndl*sh*m;
-  vec3 amb = mix(vec3(.10,.12,.10), vec3(.46,.60,.72), n.y*.5+.5)*ao*ambI;
-  amb += vec3(.55,.46,.28)*0.5*exp(-abs(p.x)/9.)*ao*smoothstep(${(SZ - 20).toFixed(1)}, ${(SZ).toFixed(1)}, p.z); // bounce off the lit cut
+  if (wrap > .4) sh *= .18+.82*smoothstep(.34,.62,noise(p.xy*2.7+p.zx*2.1));
+  vec3 sun = vec3(1.,.95,.84)*sunI*ndl*sh*m;
+  vec3 amb = mix(vec3(.05,.07,.06), vec3(.40,.56,.74), n.y*.5+.5)*ao*ambI;
+  amb += vec3(.62,.72,.86)*ambI*ao*0.9*pow(clamp(dot(n, normalize(vec3(-.35,.75,-.55)))*.5+.5,0.,1.),2.);   // the brighter side of the overcast
+  amb += vec3(.70,.56,.32)*0.8*exp(-abs(p.x)/7.)*ao*smoothstep(${(SZ - 20).toFixed(1)}, ${(SZ).toFixed(1)}, p.z); // bounce off the lit cut
   return alb*(sun+amb);
 }
 float beamLen(vec3 d, float t){
@@ -128,18 +139,19 @@ float beamLen(vec3 d, float t){
   float t0 = max(min(a,b),0.), t1 = min(max(a,b),t);
   if (d.z<0.) t1 = min(t1, (${(SZ - 16).toFixed(1)}-camPos.z)/d.z);
   if (d.y>0.) t1 = min(t1, (620.-camPos.y)/d.y);
-  return max(t1-t0,0.);
+  float my = camPos.y + d.y*(t0+t1)*.5;
+  return max(t1-t0,0.)*mix(.10, 1., smoothstep(${(HPAD - 10).toFixed(1)}, ${(HPAD + 150).toFixed(1)}, my));
 }
 vec3 fogged(vec3 c, vec3 p){
   vec3 v = p-camPos; float t = length(v); vec3 d = v/t;
   float hgt = exp(-max(p.y,0.)/160.);
   float f = 1.-exp(-t*fogK*(.55+.9*hgt));
-  c = mix(c, vec3(.20,.27,.31), f);
+  c = mix(c, vec3(.105,.150,.165), f);
   float wsp = fbm(p.xz*0.011 + vec2(p.y*0.035, 4.)); float band = exp(-pow((p.y-78.-40.*noise(p.xz*0.004))/30.,2.));
   wsp = wsp*.75 + .25*fbm(p.xz*0.05 + vec2(p.y*0.09, 1.));
   float mist = smoothstep(.46,.74,wsp)*band*(1.-exp(-t*0.006))*smoothstep(10.,40.,abs(p.x));
-  c = mix(c, vec3(.42,.50,.53), mist*.5);
-  c += vec3(1.,.90,.70)*1.1*(1.-exp(-beamLen(d,t)*beamK));
+  c = mix(c, vec3(.33,.40,.42), mist*.55);
+  c += vec3(1.,.93,.78)*1.0*(1.-exp(-beamLen(d,t)*beamK));
   return c;
 }`;
 const VS = `
@@ -173,22 +185,22 @@ const mat = (frag, opt = {}) => new THREE.ShaderMaterial(Object.assign({ uniform
       // cloud deck
       vec2 wq = p.xz + 160.*vec2(fbm(p.xz*0.003), fbm(p.xz*0.003+7.));
       float n1 = fbm(wq*0.0016 + vec2(2.,5.)), n2 = fbm(wq*0.006 + vec2(9.,1.)), n3 = fbm(wq*0.021 + vec2(1.,4.));
-      float tearW = 46. + 60.*smoothstep(-200.,900., p.z) + (n2-.5)*70. + (n3-.5)*40.;
-      float off = abs(p.x + (n1-.5)*150. + 14.);
-      float gap = 1.-smoothstep(tearW*0.45, tearW*1.5, off);
-      float edge = exp(-max(off-tearW,0.)/110.);
-      gap *= smoothstep(-2600.,-1500., p.z) * (1.-smoothstep(-1500.,-1000., p.z)); edge *= 1.-smoothstep(-1300.,-800., p.z);
+      float ax = atan(d.x, -d.z), ay = asin(d.y);
+      float off = length(vec2((ax + (n1-.5)*.10)/${qf('tw', 0.115).toFixed(3)}, (ay-${qf('ty', 0.368).toFixed(3)})/${qf('th', 0.064).toFixed(3)})) + (fbm(vec2(ax,ay)*9.+3.)-.5)*1.5 + (fbm(vec2(ax,ay)*31.)-.5)*.7;
+      float gap = 1.-smoothstep(.70,.90,off);
+      float edge = exp(-max(off-.85,0.)/.38) * (1.-smoothstep(.43,.50,ay));
             float cd = n1*.5+n2*.32+n3*.18;
-      vec3 cloud = mix(vec3(.030,.045,.065), vec3(.23,.28,.33), smoothstep(.32,.72,cd));
+      vec3 cloud = mix(vec3(.022,.028,.036), vec3(.22,.25,.28), smoothstep(.30,.74,cd));
       cloud *= .8+.5*smoothstep(.35,.7,n3);
-      cloud += vec3(1.,.93,.82)*1.5*edge*edge*(.2+.8*smoothstep(.3,.7,n2*.5+n3*.5));                 // lit lips of the tear
+      cloud += vec3(1.,.95,.86)*2.6*edge*edge*(.2+.8*smoothstep(.3,.7,n2*.5+n3*.5));                 // lit lips of the tear
       float mu = max(dot(d,sunDir),0.);
-      vec3 blue = mix(vec3(.55,.75,1.0), vec3(.20,.42,.85), smoothstep(0.1,.7,d.y))*2.2 + vec3(1.,.9,.7)*pow(mu,6.)*5.;
+      vec3 blue = mix(vec3(.42,.68,1.0), vec3(.12,.34,.90), smoothstep(0.25,.55,d.y))*1.15 + vec3(1.,.9,.7)*pow(mu,6.)*1.2;
       c = mix(cloud, blue, gap);
       float far = 1.-exp(-t*0.00016);
-      c = mix(c, vec3(.20,.26,.31), far);
-      c = mix(c, vec3(.20,.26,.30), smoothstep(0.06,-0.01,d.y));
-      c += vec3(1.,.90,.70)*1.1*(1.-exp(-beamLen(d,4000.)*beamK))*(1.-smoothstep(.36,.50,d.y));
+      c = mix(c, vec3(.10,.15,.20), far*(1.-gap*.95));
+      c = mix(c, vec3(.10,.15,.19), smoothstep(0.06,-0.01,d.y));
+      c += pow(gap,3.)*vec3(1.,.96,.86)*1.5*exp(-abs(ax)/.045);
+      c += vec3(1.,.94,.80)*2.2*(1.-exp(-beamLen(d,4000.)*beamK))*(1.-smoothstep(.40,.50,d.y));
       gl_FragColor = vec4(c,1.);
     }` });
   const s = new THREE.Mesh(new THREE.SphereGeometry(4000, 32, 16), m); s.frustumCulled = false; s.renderOrder = -1; s.userData.noShadow = true; scene.add(s);
@@ -219,7 +231,7 @@ const mat = (frag, opt = {}) => new THREE.ShaderMaterial(Object.assign({ uniform
       vec3 floorC = mix(vec3(.030,.034,.018), vec3(.055,.075,.028), g1);          // needle litter and moss under the trees
       vec3 earth = mix(vec3(.13,.095,.06), vec3(.30,.23,.15), g1*.55+g2*.45);        // trodden earth
       earth = mix(earth, vec3(.55,.45,.30), step(.72,g3)*.5);                    // wood chips
-      earth = mix(earth, vec3(.16,.26,.07), smoothstep(.55,.8,noise(vP.xz*1.7+5.))*smoothstep(1.3,2.8,ax)*.8); // spring grass creeping in at the edges
+      earth = mix(earth, vec3(.10,.16,.05), smoothstep(.55,.8,noise(vP.xz*1.7+5.))*smoothstep(1.3,2.8,ax)*.8); // spring grass creeping in at the edges
       vec3 farC = mix(vec3(.022,.05,.026), vec3(.05,.10,.04), fbm(vP.xz*0.11)) * (.55+.9*noise(vP.xz*0.6)); // unbroken canopy, far off
       float dist = length(vP - camPos);
       vec3 alb = mix(floorC, earth, inCut);
@@ -282,7 +294,7 @@ const treeMat = mat(`
       float o = vC.x-2.;
       if (noise(vUv*5.5+vC.z*40.) < .40 || length(vUv) > .9) discard;
       alb = vI*(.35+.65*o)*(.7+.6*noise(vP.xz*1.7+vP.y))*(.75+.5*vC.z);
-      ao = mix(.15, .9, vC.y)*mix(.35,1.,o);
+      ao = mix(.06, 1.1, vC.y*vC.y)*mix(.25,1.,o);
     }
     else {
       float e = abs(vUv.x), hs = hash(vec2(floor(vUv.y*22.), floor(vC.z*57.)));
@@ -292,9 +304,12 @@ const treeMat = mat(`
       alb = vI * mix(.5, 1.0, vC.x);
       alb = mix(alb, alb*vec3(1.45,1.6,1.0)+vec3(.004,.010,0.), smoothstep(.55,1.,vC.x)); alb *= .7+.6*vC.z;   // this year's growth at the tips
       alb *= .75+.5*noise(vP.xz*2.3);
-      ao = mix(.12, .85, smoothstep(0.0,.95,vC.y)) * mix(.35, 1., vC.x) * (.7+.45*hash(vec2(vC.z*31., vC.y*17.)));
+      ao = mix(.04, 1.15, pow(smoothstep(0.0,1.,vC.y),1.6)) * mix(.22, 1., vC.x) * (.6+.6*hash(vec2(vC.z*31., vC.y*17.)));
     }
     vec3 c = shade(alb, n, vP, ao, .45);
+    float m = cutMask(vP);
+    vec3 vd = normalize(vP-camPos);
+    c += alb*vec3(1.,.95,.6)*sunI*.9*m*ao*pow(max(dot(vd,sunDir),0.),2.)*shadowAt(vP+sunDir*1.5);   // needles lit through from behind
     gl_FragColor = vec4(fogged(c, vP),1.);
   }`, { side: THREE.DoubleSide });
 {
@@ -305,39 +320,39 @@ const treeMat = mat(`
     const x = gx + rr(-.45, .45) * STEP, z = gz + rr(-.45, .45) * STEP;
     const dz = CAM.z - z; if (Math.abs(x) > wedge * Math.max(dz, 0) + 30) continue;
     const r = Math.hypot(x, z - SZ);
-    if (r < 13.5) continue;
+    if (r < 25) continue;
     if (Math.abs(x) < CUTW + 4.6 && z > SZ - 6) { if (Math.abs(x) < CUTW + 1.2 && R() < 0.8) stumps.push([x, z]); continue; }
     if (z < SZ - 70 && Math.abs(x) < 60) continue;
     if (Math.hypot(x - CAM.x, z - CAM.z) < 9) continue;
     if (R() < 0.10) continue;
-    const top = smooth(40, 0, r);
-    const h = rr(15, 25) * (1 - 0.35 * top) * (0.85 + 0.3 * fbm(x * 0.03, z * 0.03, 2));
+    const top = smooth(60, 10, r);
+    const h = (rr(13, 24) + (R() < 0.12 ? rr(4, 10) : 0)) * (1 - 0.45 * top) * (0.75 + 0.5 * fbm(x * 0.03, z * 0.03, 2));
     const kind = R();
     let c;
-    if (kind < 0.62) c = [rr(.030, .042), rr(.070, .090), rr(.030, .042)];        // spruce
-    else if (kind < 0.82) c = [rr(.024, .032), rr(.062, .078), rr(.046, .058)];   // fir, bluer
-    else c = [rr(.06, .085), rr(.125, .16), rr(.028, .04)];                       // larch in new leaf
+    if (kind < 0.62) c = [rr(.030, .046), rr(.058, .078), rr(.030, .040)];        // spruce
+    else if (kind < 0.86) c = [rr(.024, .034), rr(.052, .068), rr(.042, .054)];   // fir, bluer
+    else c = [rr(.055, .075), rr(.095, .12), rr(.030, .04)];                       // larch in new leaf
     const patch = fbm(x * 0.016 + 40, z * 0.016 + 11, 3), low = smooth(120, 20, groundH(x, z));
-    if (patch > 0.56 && kind < 0.7) c = [rr(.065, .09), rr(.135, .17), rr(.028, .04)];
-    if (R() < 0.03 + 0.20 * low * smooth(.45, .62, patch) + 0.04 * low) {         // broadleaf in spring leaf, lower down; a few in flower
+    if (patch > 0.60 && kind < 0.5) c = [rr(.05, .07), rr(.092, .118), rr(.030, .04)];
+    if (dz > 150 && R() < 0.02 + 0.14 * low * smooth(.45, .62, patch) + 0.03 * low) {         // broadleaf in spring leaf, lower down; a few in flower
       const bl = R(), hb = rr(11, 17);
-      const cb = (false) ? [rr(.50, .58), rr(.40, .46), rr(.42, .48)] : (bl < 0.55 ? [rr(.075, .10), rr(.15, .19), rr(.03, .045)] : [rr(.055, .075), rr(.12, .15), rr(.03, .045)]);
+      const cb = (false) ? [rr(.50, .58), rr(.40, .46), rr(.42, .48)] : (bl < 0.55 ? [rr(.065, .085), rr(.115, .14), rr(.03, .045)] : [rr(.05, .068), rr(.095, .12), rr(.03, .045)]);
       lists[NV + Math.floor(R() * NB)].push({ x, z, h: hb, w: hb * rr(.62, .8), ry: R() * 6.28, c: cb, hh: hb }); continue;
     }
-    lists[Math.floor(R() * NV)].push({ x, z, h, w: h * rr(.85, 1.2), ry: R() * 6.28, c, hh: h });
+    lists[Math.floor(R() * NV)].push({ x, z, h, w: h * rr(.62, 1.0), ry: R() * 6.28, c, hh: h });
   }
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
   let total = 0;
   lists.forEach((L, vi) => {
     const im = new THREE.InstancedMesh(vi < NV ? treeGeo(77 + vi * 13) : leafGeo(5 + vi * 7), treeMat, L.length);
-    L.forEach((t, i) => { e.set(rr(-.03, .03), t.ry, rr(-.03, .03)); q.setFromEuler(e); M.compose(new THREE.Vector3(t.x, groundH(t.x, t.z) - 0.3, t.z), q, new THREE.Vector3(t.w, t.hh, t.w)); im.setMatrixAt(i, M); im.setColorAt(i, col.setRGB(t.c[0], t.c[1], t.c[2])); });
+    L.forEach((t, i) => { e.set(rr(-.05, .05), t.ry, rr(-.05, .05)); q.setFromEuler(e); M.compose(new THREE.Vector3(t.x, groundH(t.x, t.z) - 0.3, t.z), q, new THREE.Vector3(t.w, t.hh, t.w)); im.setMatrixAt(i, M); im.setColorAt(i, col.setRGB(t.c[0], t.c[1], t.c[2])); });
     im.frustumCulled = false; scene.add(im); total += L.length;
   });
   console.log('trees', total, 'stumps', stumps.length);
 
   // ---------- what she left along the way: stumps, the steps, stacked timber ----------
   const g = new Geo();
-  const BARK = [.15, .11, .08], CUTF = [.78, .62, .40], TIMB = [.60, .46, .29];
+  const BARK = [.15, .11, .08], CUTF = [.78, .62, .40], TIMB = [.62, .45, .26];
   for (const [x, z] of stumps) {
     if (Math.abs(x) < 1.9) continue;
     const y = groundH(x, z), hh = rr(.25, .5), rad = rr(.24, .42), tl = rr(-.06, .06);
@@ -363,49 +378,70 @@ const treeMat = mat(`
     g.box(Math.min(xa, xb) + .4, Math.min(xa, xb) + .52, y - 1.2, y + .9, zz + .68, zz + .8, BARK); g.box(Math.max(xa, xb) - .9, Math.max(xa, xb) - .78, y - 1.2, y + .9, zz + .68, zz + .8, BARK);
   }
 
-  // ---------- her place on the summit: a hard little house split by the same line ----------
+  // ---------- her place on the summit: a stone-footed timber house, split top to bottom by the same line ----------
   {
-    const S = qf('hs', 1.9), y0 = HPAD, zc = SZ - 1.5;
-    const DK = [.050, .042, .038], DK2 = [.16, .11, .07], DECK = [.50, .39, .26], ROOF = [.10, .095, .09];
-    const X = v => v * S, Y = v => y0 + v * S, Zc = v => zc + v * S;
-    const bx = (x0, x1, a, b, z0, z1, c, tc) => g.box(X(x0), X(x1), Y(a), Y(b), Zc(z0), Zc(z1), c, tc);
-    // plinth posts and deck
-    for (const px of [-3.6, 3.6]) for (const pz of [-2.6, 2.6]) bx(px - .22, px + .22, -1, 1.0, pz - .22, pz + .22, DK);
-    bx(-4.4, 4.4, 1.0, 1.25, -3.3, 4.2, DECK.map(v => v * .5), DECK);
-    // steps up to the deck, on the line
-    for (let i = 0; i < 5; i++) bx(-.9, .9, 0.0 + i * .25 - .05, 0.25 + i * .25 - .05, 4.2 + (4 - i) * .42, 4.2 + (5 - i) * .42, TIMB.map(v => v * .5), TIMB);
-    // two volumes with a passage straight through; roof is one tilted blade
-    const roofY = x => 6.2 + (x + 3.6) / 7.2 * 3.4, gapH = 0.8;
-    const wall = (x0, x1, z0, z1) => { // box with sloped top
-      const a = roofY(x0), b = roofY(x1), P = (x, y, z) => [X(x), Y(y), Zc(z)];
-      g.quad(P(x0, 1.25, z1), P(x1, 1.25, z1), P(x1, b, z1), P(x0, a, z1), DK2);
-      g.quad(P(x1, 1.25, z0), P(x0, 1.25, z0), P(x0, a, z0), P(x1, b, z0), DK);
-      g.quad(P(x1, 1.25, z1), P(x1, 1.25, z0), P(x1, b, z0), P(x1, b, z1), DK);
-      g.quad(P(x0, 1.25, z0), P(x0, 1.25, z1), P(x0, a, z1), P(x0, a, z0), DK);
-    };
-    wall(-3.6, -gapH, -2.6, 2.6); wall(gapH, 3.6, -2.6, 2.6);
-    { // lintel over the passage
-      const P = (x, y, z) => [X(x), Y(y), Zc(z)], a = roofY(-gapH), b = roofY(gapH);
-      g.quad(P(-gapH, 5.3, 2.6), P(gapH, 5.3, 2.6), P(gapH, b, 2.6), P(-gapH, a, 2.6), DK2);
-      g.quad(P(gapH, 5.3, -2.6), P(-gapH, 5.3, -2.6), P(-gapH, a, -2.6), P(gapH, b, -2.6), DK);
-      g.quad(P(-gapH, 5.3, -2.6), P(gapH, 5.3, -2.6), P(gapH, 5.3, 2.6), P(-gapH, 5.3, 2.6), DK);
-    }
-    { // roof slab with overhang
-      const P = (x, y, z) => [X(x), Y(y), Zc(z)], x0 = -4.5, x1 = 4.5, z0 = -3.4, z1 = 3.6, t = .26;
-      const a = roofY(x0), b = roofY(x1);
-      g.quad(P(x0, a + t, z1), P(x1, b + t, z1), P(x1, b + t, z0), P(x0, a + t, z0), ROOF);
-      g.quad(P(x0, a, z0), P(x1, b, z0), P(x1, b, z1), P(x0, a, z1), DK);
-      g.quad(P(x0, a, z1), P(x1, b, z1), P(x1, b + t, z1), P(x0, a + t, z1), DK2);
-      g.quad(P(x1, b, z0), P(x0, a, z0), P(x0, a + t, z0), P(x1, b + t, z0), DK);
-      g.quad(P(x1, b, z1), P(x1, b, z0), P(x1, b + t, z0), P(x1, b + t, z1), DK);
-      g.quad(P(x0, a, z0), P(x0, a, z1), P(x0, a + t, z1), P(x0, a + t, z0), DK);
-    }
+    const y0 = HPAD, Y = v => y0 + v, zc = SZ, i0 = g.p.length, HS = qf('hs', 1.28);
+    const STONE = [.40, .37, .33], TAR = [.07, .055, .045], TAR2 = [.085, .065, .05], SHK = [.16, .14, .12], OAK = [.42, .30, .17];
+    const G = qf('gap', 1.25);                                   // half width of the split
+    const mir = (poly, sx) => sx > 0 ? poly : poly.map(p => [-p[0], p[1]]).reverse();
+    const E = (poly, z0, z1, col, fc) => g.extr(poly.map(p => [p[0], Y(p[1])]), zc + z0, zc + z1, col, fc);
+    // stone terrace, hand-laid, holding the top of the mountain level
+    g.cur = [1, 0];
+    for (const sx of [-1, 1]) E(mir([[1.7, -12], [13.6, -12], [12.2, 2.4], [1.7, 2.4]], sx), -11, 6, STONE);
+    E([[-1.7, -12], [1.7, -12], [1.7, 0], [-1.7, 0]], -11, 6, STONE);
+    for (let i = 0; i < 8; i++) { const k = rr(.85, 1.1); g.box(-1.7, 1.7, Y(i * .3 - .1), Y(i * .3 + .3), zc + 6 - (i + 1) * .55 + 4.4, zc + 6 - i * .55 + 4.4, STONE.map(v => v * .6 * k), STONE.map(v => v * 1.2 * k)); }
+    // two battered stone footings
+    for (const sx of [-1, 1]) E(mir([[G, 2.4], [8.2, 2.4], [7.0, 12.4], [G, 12.4]], sx), -8, 3, STONE);
+    // chimney, on the right
+    E([[3.9, 12], [6.5, 12], [6.3, 30.2], [4.1, 30.2]], -4.6, -1.8, STONE);
+    E([[3.7, 30.2], [6.7, 30.2], [6.7, 30.8], [3.7, 30.8]], -4.9, -1.5, STONE.map(v => v * .8));
+    // tarred timber upper house, jettied out over the stone
+    g.cur = [2, 0];
+    for (const sx of [-1, 1]) E(mir([[G, 12.4], [7.7, 12.4], [7.7, 18.2], [G, 18.2]], sx), -8.5, 3.7, TAR, TAR2);
+    E([[-7.7, 18.2], [7.7, 18.2], [0, 31.6]], -8.5, 3.7, TAR, TAR2);                       // the gable closes over the split
+    E([[-G, 16.6], [G, 16.6], [G, 18.2], [-G, 18.2]], -8.5, 3.7, TAR, TAR2);
+    // woodshed under the long roof, left
+    E([[-12.4, 2.4], [-8.0, 2.4], [-7.7, 17.0], [-12.4, 9.2]], -6.5, 2.2, TAR, TAR2);
+    // joist ends under the jetty, pale where she sawed them
+    g.cur = [0, 0];
+    for (const sx of [-1, 1]) for (let x = G + .5; x < 7.6; x += 1.25) g.box(sx > 0 ? x : -x - .42, sx > 0 ? x + .42 : -x, Y(11.75), Y(12.4), zc + 2.6, zc + 4.25, OAK.map(v => v * .7), OAK);
+    // roof: steep shake roof, the left side running long and low
+    g.cur = [3, 0];
+    const sl = 13.4 / 7.7, ry = x => 31.6 - sl * Math.abs(x);
+    E([[0, 31.6], [9.6, ry(9.6)], [9.6, ry(9.6) + .75], [0, 32.45]], -9.8, 5.3, SHK);
+    E([[0, 32.45], [-13.8, ry(13.8) + .75], [-13.8, ry(13.8)], [0, 31.6]], -9.8, 5.3, SHK);
+    g.cur = [0, 0];
+    g.cyl([0, Y(31.5), zc - 10.4], [0, Y(31.5), zc + 6.4], .42, .42, 8, TAR2, OAK);       // ridge log
+    // chopping block and a stack of split wood on the terrace
+    g.cyl([-5.2, Y(2.4), zc + 4.6], [-5.2, Y(3.3), zc + 4.6], .55, .5, 9, BARK, CUTF);
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 9 - j; i++) g.cyl([3.2 + i * .62 + j * .31, Y(2.7 + j * .52), zc + 3.9], [3.2 + i * .62 + j * .31, Y(2.7 + j * .52), zc + 5.3], .29, .29, 7, BARK, CUTF.map(v => v * rr(.8, 1.1)));
+    for (let i = i0; i < g.p.length; i += 3) { g.p[i] *= HS; g.p[i + 1] = y0 + (g.p[i + 1] - y0) * HS; g.p[i + 2] = zc + (g.p[i + 2] - zc) * HS; }
   }
   const solid = new THREE.Mesh(g.build(), mat(`
     void main(){
       vec3 n = normalize(vN);
       vec3 alb = vC * (.8+.4*noise(vP.xz*9.+vP.y*7.));
-      vec3 c = shade(alb, n, vP, .9, 0.);
+      float ao = .9, wrap = 0.;
+      float u = vP.x*abs(n.z) + vP.z*abs(n.x), yy = vP.y - ${HPAD.toFixed(2)};
+      float rs = length(vP.xz - vec2(0., ${SZ.toFixed(1)}));
+      if (vUv.x > .5) wrap = .32;
+      if (vUv.x > .5 && vUv.x < 1.5) {            // laid stone: uneven courses, each block its own grey
+        float row = floor(yy/.85 + .25*noise(vec2(u*.4, yy*.3))); float fr = fract(yy/.85 + .25*noise(vec2(u*.4, yy*.3)));
+        float uu = u/(1.1+.9*hash(vec2(row,3.))) + hash(vec2(row,7.))*9.; float cell = floor(uu), fu = fract(uu);
+        float hb = hash(vec2(cell,row));
+        alb = vC*mix(vec3(.62,.60,.58), vec3(1.25,1.18,1.05), hb)*(.8+.4*noise(vec2(u,yy)*5.));
+        alb = mix(alb, vec3(.20,.24,.10), smoothstep(.62,.9,noise(vec2(u,yy)*.9+3.))*smoothstep(8.,0.,yy)*.6);      // moss low down
+        float joint = min(min(fr,1.-fr)*.85, min(fu,1.-fu)*1.4);
+        ao *= mix(.25, 1., smoothstep(.02,.10,joint));
+      } else if (vUv.x > 1.5 && vUv.x < 2.5) {    // tarred boards, upright
+        float bd = u/.62; float cell = floor(bd), fb = fract(bd);
+        alb = vC*(.7+.7*hash(vec2(cell,1.)))*(.85+.3*noise(vec2(u*9., yy*.7)));
+        ao *= mix(.3, 1., smoothstep(.0,.10,min(fb,1.-fb)));
+      } else if (vUv.x > 2.5) {                   // split shakes
+        float rw = fract(vP.y/.55); alb = vC*(.7+.6*hash(vec2(floor(vP.y/.55), floor(vP.z/.4+hash(vec2(floor(vP.y/.55),2.))))))*mix(.6,1.,smoothstep(0.,.25,rw));
+      }
+      vec3 c = shade(alb, n, vP, ao, wrap);
+      c += alb*vec3(1.,.84,.58)*sunI*${qf('bounce', 0.06).toFixed(3)}*(.25+.75*max(n.z,0.))*(1.-smoothstep(32.,44.,rs))*smoothstep(-14.,4.,yy);   // light thrown back up off the sunlit ground
       gl_FragColor = vec4(fogged(c, vP),1.);
     }`));
   solid.frustumCulled = false; scene.add(solid);
@@ -421,7 +457,7 @@ const treeMat = mat(`
   lcam.position.copy(C).addScaledVector(SUN, 500); lcam.lookAt(C); lcam.updateMatrixWorld();
   const inv = lcam.matrixWorld.clone().invert(), v = new THREE.Vector3();
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
-  for (let z = SZ - 40; z <= CAM.z + 30; z += 10) for (const x of [-30, 30]) for (const dy of [-2, 34]) {
+  for (let z = SZ - 40; z <= CAM.z + 30; z += 10) for (const x of [-30, 30]) for (const dy of [-2, 54]) {
     v.set(x, groundH(0, z) + dy, z).applyMatrix4(inv); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); z0 = Math.min(z0, -v.z); z1 = Math.max(z1, -v.z);
   }
   lcam.left = x0; lcam.right = x1; lcam.bottom = y0; lcam.top = y1; lcam.near = Math.max(1, z0 - 20); lcam.far = z1 + 20; lcam.updateProjectionMatrix();
@@ -460,12 +496,12 @@ const mFinal = new THREE.ShaderMaterial({
     vec3 c = texture2D(t,vUv).rgb*k;
     c += texture2D(b0,vUv).rgb*.10 + texture2D(b1,vUv).rgb*.10 + texture2D(b2,vUv).rgb*.09;   // lens glow off the lit line
     c *= expo;
-    vec2 q = vUv-.5; c *= 1.-dot(q,q)*.55;                                                    // natural falloff
+    vec2 q = vUv-.5; c *= 1.-dot(q,q)*.75; c *= mix(.55, 1., smoothstep(0.,.22,vUv.y));                                                    // natural falloff
     c = aces(c*1.05);
     float l = dot(c, vec3(.2126,.7152,.0722));
-    c = mix(c, c*vec3(.90,1.0,1.06), (1.-smoothstep(0.,.45,l))*.7);                           // cool the shadows
+    c = mix(c, c*vec3(.95,1.0,1.02), (1.-smoothstep(0.,.45,l))*.7);                           // cool the shadows
     c = mix(c, c*vec3(1.05,1.0,.93), smoothstep(.55,1.,l)*.6);                                // warm the highlights
-    c = mix(vec3(l), c, 1.10);
+    c = mix(vec3(l), c, 1.18); c = mix(c, c*c*(3.-2.*c), .45);
     c = pow(c, vec3(1./2.2));
     c += (h(gl_FragCoord.xy)+h(gl_FragCoord.xy+7.)-1.)*.014;                                  // film grain
     gl_FragColor = vec4(c,1.);
