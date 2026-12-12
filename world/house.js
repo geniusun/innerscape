@@ -176,7 +176,7 @@ const DETAIL = `      vec3 an = abs(n); vec2 q = an.y > .7 ? vP.xz : (an.z > an.
         wrap = .2;
         guv = q/3.2 + (an.y > .7 ? vec2(.37,.11) : vec2(0.)); vec4 s = texture2D(tWall, guv); vec4 s2 = texture2D(tRock, q*.9);
         float st = smoothstep(.14,.22,s.g);
-        vec3 stone = vC*(.42+.86*s.r)*(.5+1.0*s2.r)*mix(vec3(.95,.98,1.04), vec3(1.06,1.,.92), smoothstep(.5,1.5,s.r*2.));
+        vec3 stone = vC*(.25+1.2*s.r)*(.8+.4*s2.r)*mix(vec3(.90,.96,1.08), vec3(1.10,1.,.86), smoothstep(.5,1.5,s.r*2.));
         alb = mix(vec3(.21,.20,.185)*(.7+.6*s2.r), stone, st);
         float ms = smoothstep(.55,.8,texture2D(tRock, q*.11+.6).r*.75 + (1.-st)*.12 + smoothstep(1.2,-1.,yy)*.15)*smoothstep(6.,0.,yy)*(1.-flat_*.4);
         alb = mix(alb, vec3(.085,.115,.045)*(.6+.9*s2.r), ms*.75);                           // moss low down, thickest in the joints
@@ -223,6 +223,7 @@ const DETAIL = `      vec3 an = abs(n); vec2 q = an.y > .7 ? vP.xz : (an.z > an.
         alb = mix(alb, vec3(.030,.042,.016)*(.5+1.1*s2.r)*mix(vec3(1.), vec3(1.3,1.2,.75), smoothstep(.6,.9,s2.g)), ms*.7);   // moss in the seams and on the ends
         alb *= mix(.6, 1., topf);                                                                             // the faces stay damp
         ao *= (.5+.5*smoothstep(.1,.5,s.g))*mix(1., .55, smoothstep(.3,1.,rim));
+        alb = mix(vC*(.12+.62*s.r)*(.62+.66*s2.r)*vec3(.94,.97,1.03), alb, uWalk);                           // from the poster's distance the line stays as pale as it was
         gsl = ((s.ba-.5)*4.5 + (s2.ba-.5)*3.)*mix(.45, 1., step(.5, n.y));
       } else {                                    // forged iron
         vec4 s = texture2D(tRock, q*4.); alb = vC*(.6+.9*s.r); alb = mix(alb, vec3(.16,.075,.04), smoothstep(.55,.8,texture2D(tRock,q*1.3).r)*.5); gsl = (s.ba-.5)*2.5; iron = 1.;
