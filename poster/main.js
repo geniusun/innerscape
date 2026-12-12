@@ -6,7 +6,7 @@ const qf = (k, d) => parseFloat(Q.get(k) || d);
 const SCALE = qf('s', 1);
 const W = Math.round(1080 * SCALE), H = Math.round(1920 * SCALE);
 const NFRAMES = parseInt(Q.get('n') || '12');
-const LINE = ['整座山，只有这一条是直的。'];
+const LINE = ['整座山', '只有这一条是直的'];
 
 // ---------- utils ----------
 function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -55,7 +55,7 @@ class Geo {
 
 // ---------- world layout ----------
 // The cut runs along x = 0 from the foot (+z) to the summit at z = SZ. Sun sits in the plane of the cut.
-const SZ = -300, MH = qf('mh', 185), ML = qf('ml', 140), PAD = 10, CUTW = qf('cw', 3.4);
+const SZ = -300, MH = qf('mh', 185), ML = qf('ml', 140), PAD = 10, CUTW = qf('cw', 3.3);
 const SUN_EL = qf('el', 62) * Math.PI / 180;
 const SUN = new THREE.Vector3(0, Math.sin(SUN_EL), -Math.cos(SUN_EL)).normalize();
 const HPAD = MH * Math.exp(-PAD / ML);
@@ -63,10 +63,13 @@ function groundH(x, z) {
   const r = Math.hypot(x, z - SZ);
   let h = Math.min(MH * Math.exp(-r / ML), HPAD);
   const off = smooth(7, 55, Math.abs(x)) * smooth(14, 60, r);
-  h += (fbm(x * 0.011 + 3.1, z * 0.011 + 8.2, 4) - 0.5) * 80 * off;
+  h += (fbm(x * 0.011 + 3.1, z * 0.011 + 8.2, 4) - 0.5) * 85 * off;
+  h += 30 * Math.exp(-(Math.pow(x + 88, 2) + Math.pow(z + 262, 2)) / 2600) - 16 * Math.exp(-(Math.pow(x - 70, 2) + Math.pow(z + 230, 2)) / 1800);
   h += Math.max(0, x) * 0.10 * off - Math.max(0, -x) * 0.06 * off;   // right shoulder higher than left       // shoulders and gullies away from the cut
   h += (fbm(x * 0.06, z * 0.06, 3) - 0.5) * 5 * off;
-  if (z < SZ - 40) h -= smooth(SZ - 40, SZ - 260, z) * 60;                 // falls away behind
+  const far = smooth(30, 110, Math.abs(x));
+  h = Math.max(h, far * (150 * Math.exp(-(Math.pow(x - 190, 2) * .5 + Math.pow(z + 620, 2)) / 30000) + (fbm(x * 0.02, z * 0.02, 3) - .5) * 26));
+  h = Math.max(h, far * (165 * Math.exp(-(Math.pow(x + 210, 2) * .5 + Math.pow(z + 760, 2)) / 36000) + (fbm(x * 0.02 + 9, z * 0.02, 3) - .5) * 26));                 // falls away behind
   return h;
 }
 
@@ -86,8 +89,8 @@ camera.position.copy(CAM); camera.lookAt(LOOK); camera.updateMatrixWorld();
 // ---------- shared GLSL ----------
 const U = {
   sunDir: { value: SUN }, camPos: { value: CAM }, lightVP: { value: new THREE.Matrix4() }, shadowMap: { value: null },
-  shTexel: { value: new THREE.Vector2() }, beamK: { value: qf('beam', 0.00055) }, fogK: { value: qf('fog', 0.0005) },
-  sunI: { value: qf('sun', 6.5) }, ambI: { value: qf('amb', 0.62) },
+  shTexel: { value: new THREE.Vector2() }, beamK: { value: qf('beam', 0.00032) }, fogK: { value: qf('fog', 0.0006) },
+  sunI: { value: qf('sun', 4.6) }, ambI: { value: qf('amb', 0.85) },
 };
 const LIT = `
 uniform vec3 sunDir, camPos; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform vec2 shTexel; uniform float beamK, fogK, sunI, ambI;
@@ -97,8 +100,8 @@ float noise(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.-2.*f);
 float fbm(vec2 p){ float s=0., a=.5; for(int i=0;i<5;i++){ s+=a*noise(p); p=p*2.03+vec2(7.1,3.3); a*=.5; } return s; }
 // the tear in the cloud lets the sun down onto the cut and nowhere else
 float cutMask(vec3 p){
-  float w = 5.0 + (noise(vec2(p.z*0.045, 3.))-.5)*3.5;
-  float m = 1.-smoothstep(w, w+6., abs(p.x + (noise(vec2(p.z*0.018,9.))-.5)*4.));
+  float w = ${(CUTW + 1.2).toFixed(2)};
+  float m = 1.-smoothstep(w, w+3.2, abs(p.x));
   m *= smoothstep(${(SZ - 20).toFixed(1)}, ${(SZ - 8).toFixed(1)}, p.z);
   float r = length(p.xz - vec2(0., ${SZ.toFixed(1)}));
   m = max(m, 1.-smoothstep(13.,24.,r));
@@ -132,6 +135,9 @@ vec3 fogged(vec3 c, vec3 p){
   float hgt = exp(-max(p.y,0.)/160.);
   float f = 1.-exp(-t*fogK*(.55+.9*hgt));
   c = mix(c, vec3(.20,.27,.31), f);
+  float wsp = fbm(p.xz*0.011 + vec2(p.y*0.035, 4.)); float band = exp(-pow((p.y-78.-40.*noise(p.xz*0.004))/30.,2.));
+  float mist = smoothstep(.42,.72,wsp)*band*(1.-exp(-t*0.006))*smoothstep(10.,40.,abs(p.x));
+  c = mix(c, vec3(.42,.50,.53), mist*.55);
   c += vec3(1.,.90,.70)*1.1*(1.-exp(-beamLen(d,t)*beamK));
   return c;
 }`;
@@ -169,7 +175,7 @@ const mat = (frag, opt = {}) => new THREE.ShaderMaterial(Object.assign({ uniform
       float off = abs(p.x + (n1-.5)*150. + 14.);
       float gap = 1.-smoothstep(tearW*0.45, tearW*1.5, off);
       float edge = exp(-max(off-tearW,0.)/110.);
-      gap *= smoothstep(-2600.,-1500., p.z) * (1.-smoothstep(-1150.,-650., p.z)); edge *= 1.-smoothstep(-1000.,-300., p.z);
+      gap *= smoothstep(-2600.,-1500., p.z) * (1.-smoothstep(-1500.,-1000., p.z)); edge *= 1.-smoothstep(-1300.,-800., p.z);
             vec3 cloud = mix(vec3(.045,.065,.09), vec3(.20,.25,.30), smoothstep(.3,.8,n1*.6+n2*.4));
       cloud += vec3(1.,.93,.82)*1.3*edge*edge*(.35+.65*n2);                 // lit lips of the tear
       float mu = max(dot(d,sunDir),0.);
@@ -178,7 +184,7 @@ const mat = (frag, opt = {}) => new THREE.ShaderMaterial(Object.assign({ uniform
       float far = 1.-exp(-t*0.00016);
       c = mix(c, vec3(.20,.26,.31), far);
       c = mix(c, vec3(.20,.26,.30), smoothstep(0.06,-0.01,d.y));
-      c += vec3(1.,.90,.70)*1.1*(1.-exp(-beamLen(d,4000.)*beamK))*(1.-smoothstep(.40,.58,d.y));
+      c += vec3(1.,.90,.70)*1.1*(1.-exp(-beamLen(d,4000.)*beamK))*(1.-smoothstep(.36,.50,d.y));
       gl_FragColor = vec4(c,1.);
     }` });
   const s = new THREE.Mesh(new THREE.SphereGeometry(4000, 32, 16), m); s.frustumCulled = false; s.renderOrder = -1; s.userData.noShadow = true; scene.add(s);
@@ -207,8 +213,8 @@ const mat = (frag, opt = {}) => new THREE.ShaderMaterial(Object.assign({ uniform
       inCut = max(inCut, 1.-smoothstep(11.,14.5, r + (noise(vP.xz*0.5)-.5)*3.));
       float g1 = fbm(vP.xz*0.9), g2 = noise(vP.xz*7.), g3 = noise(vP.xz*23.);
       vec3 floorC = mix(vec3(.030,.034,.018), vec3(.055,.075,.028), g1);          // needle litter and moss under the trees
-      vec3 earth = mix(vec3(.30,.22,.14), vec3(.47,.38,.25), g1*.6+g2*.4);        // trodden earth
-      earth = mix(earth, vec3(.66,.55,.38), step(.72,g3)*.55);                    // wood chips
+      vec3 earth = mix(vec3(.20,.145,.09), vec3(.36,.28,.18), g1*.6+g2*.4);        // trodden earth
+      earth = mix(earth, vec3(.55,.45,.30), step(.72,g3)*.5);                    // wood chips
       earth = mix(earth, vec3(.16,.26,.07), smoothstep(.55,.8,noise(vP.xz*1.7+5.))*smoothstep(1.3,2.8,ax)*.8); // spring grass creeping in at the edges
       vec3 farC = mix(vec3(.022,.05,.026), vec3(.05,.10,.04), fbm(vP.xz*0.11)) * (.55+.9*noise(vP.xz*0.6)); // unbroken canopy, far off
       float dist = length(vP - camPos);
@@ -226,7 +232,7 @@ function treeGeo(seed) {
   const g = new Geo(), r = rng(seed);
   for (let i = 0; i < 5; i++) { const a0 = i / 5 * 6.2832, a1 = (i + 1) / 5 * 6.2832; g.v([Math.cos(a0) * .014, 0, Math.sin(a0) * .014], [Math.cos(a0), 0, Math.sin(a0)], [-1, 0, 0], [0, 0]); g.v([0, 0.97, 0], [0, 1, 0], [-1, 1, 0], [0, 0]); g.v([Math.cos(a1) * .014, 0, Math.sin(a1) * .014], [Math.cos(a1), 0, Math.sin(a1)], [-1, 0, 0], [0, 0]); }
   for (let i = 0; i < 8; i++) { const a0 = i / 8 * 6.2832, a1 = (i + 1) / 8 * 6.2832, rb = .1; g.v([Math.cos(a0) * rb, .14, Math.sin(a0) * rb], [Math.cos(a0)*.8, .6, Math.sin(a0)*.8], [.12, .3, .5], [0, 0]); g.v([0, 0.99, 0], [0, 1, 0], [.3, 1, .5], [0, 0]); g.v([Math.cos(a1) * rb, .14, Math.sin(a1) * rb], [Math.cos(a1)*.8, .6, Math.sin(a1)*.8], [.12, .3, .5], [0, 0]); }
-  const NW = 19;
+  const NW = 24;
   for (let k = 0; k < NW; k++) {
     const f = k / (NW - 1), y = 0.13 + 0.86 * Math.pow(f, 0.95);
     const L = (0.205 * Math.pow(1 - f, 0.8) + 0.02) * (0.85 + 0.3 * r());
@@ -247,31 +253,57 @@ function treeGeo(seed) {
   }
   return g.build();
 }
+function leafGeo(seed) {
+  const g = new Geo(), r = rng(seed);
+  for (let i = 0; i < 5; i++) { const a0 = i / 5 * 6.2832, a1 = (i + 1) / 5 * 6.2832; g.v([Math.cos(a0) * .02, 0, Math.sin(a0) * .02], [Math.cos(a0), 0, Math.sin(a0)], [-1, 0, 0], [0, 0]); g.v([0, 0.6, 0], [0, 1, 0], [-1, 1, 0], [0, 0]); g.v([Math.cos(a1) * .02, 0, Math.sin(a1) * .02], [Math.cos(a1), 0, Math.sin(a1)], [-1, 0, 0], [0, 0]); }
+  const lobes = []; for (let i = 0; i < 6; i++) lobes.push([(r() - .5) * .3, .5 + r() * .32, (r() - .5) * .3, .17 + r() * .09]);
+  lobes.push([0, .62, 0, .26]);
+  for (let i = 0; i < 150; i++) {
+    const lb = lobes[i % lobes.length], th = r() * 6.2832, ph = Math.acos(1 - r() * 1.25), sr = lb[3] * (0.75 + r() * .3);
+    const ox = Math.sin(ph) * Math.cos(th), oy = Math.cos(ph), oz = Math.sin(ph) * Math.sin(th);
+    const c = [lb[0] + ox * sr, lb[1] + oy * sr * .9, lb[2] + oz * sr];
+    const n = new THREE.Vector3(ox, oy + .7, oz).normalize(), t = new THREE.Vector3(-oz, 0, ox).normalize(); if (t.lengthSq() < .5) t.set(1, 0, 0);
+    const b = new THREE.Vector3().crossVectors(n, t), rad = .05 + r() * .04, rd = r(), yf = Math.min(1, Math.max(0, (c[1] - .3) / .6)), outer = 2 + Math.min(1, Math.hypot(c[0], c[2]) / .34 * .5 + yf * .5);
+    const P = a => [c[0] + (t.x * Math.cos(a) + b.x * Math.sin(a)) * rad, c[1] + (t.y * Math.cos(a) + b.y * Math.sin(a)) * rad, c[2] + (t.z * Math.cos(a) + b.z * Math.sin(a)) * rad];
+    const nn = [n.x, n.y, n.z];
+    for (let k = 0; k < 6; k++) { const a0 = k / 6 * 6.2832, a1 = (k + 1) / 6 * 6.2832; g.v(c, nn, [outer, yf, rd], [0, 0]); g.v(P(a0), nn, [outer, yf, rd], [Math.cos(a0), Math.sin(a0)]); g.v(P(a1), nn, [outer, yf, rd], [Math.cos(a1), Math.sin(a1)]); }
+  }
+  return g.build();
+}
 const treeMat = mat(`
   void main(){
     vec3 alb; float ao; vec3 n = normalize(vN);
     if (vC.x < -0.5) { alb = vec3(.07,.05,.04); ao = .5; }
+    else if (vC.x > 1.5) {
+      float o = vC.x-2.;
+      if (noise(vUv*5.5+vC.z*40.) < .40 || length(vUv) > .9) discard;
+      alb = vI*(.35+.65*o)*(.7+.6*noise(vP.xz*1.7+vP.y))*(.75+.5*vC.z);
+      ao = mix(.15, .9, vC.y)*mix(.35,1.,o);
+    }
     else {
       float e = abs(vUv.x), hs = hash(vec2(floor(vUv.y*22.), floor(vC.z*57.)));
-      if (e > 0.6+0.4*hs) discard;
+      float twig = abs(fract(vUv.y*15. - e*2.2 + vC.z*3.) - .5);
+      float env = (0.55+0.45*hs);
+      if (e > env || (e > 0.10 && twig > 0.30 - e*0.10)) discard;
       alb = vI * mix(.5, 1.0, vC.x);
       alb = mix(alb, alb*vec3(1.45,1.6,1.0)+vec3(.004,.010,0.), smoothstep(.55,1.,vC.x)); alb *= .7+.6*vC.z;   // this year's growth at the tips
       alb *= .75+.5*noise(vP.xz*2.3);
-      ao = mix(.16, 1., smoothstep(0.0,.9,vC.y)) * mix(.4, 1., vC.x);
+      ao = mix(.12, .85, smoothstep(0.0,.95,vC.y)) * mix(.35, 1., vC.x) * (.7+.45*hash(vec2(vC.z*31., vC.y*17.)));
     }
     vec3 c = shade(alb, n, vP, ao, .45);
     gl_FragColor = vec4(fogged(c, vP),1.);
   }`, { side: THREE.DoubleSide });
 {
-  const NV = 4, lists = Array.from({ length: NV }, () => []);
+  const NV = 4, NB = 3, lists = Array.from({ length: NV + NB }, () => []);
   const STEP = qf('sp', 3.9), wedge = qf('wedge', 0.36);
   const stumps = [];
-  for (let gz = SZ - 60; gz < CAM.z + 10; gz += STEP) for (let gx = -210; gx < 210; gx += STEP) {
+  for (let gz = SZ - 230; gz < CAM.z + 10; gz += STEP) for (let gx = -290; gx < 290; gx += STEP) {
     const x = gx + rr(-.45, .45) * STEP, z = gz + rr(-.45, .45) * STEP;
     const dz = CAM.z - z; if (Math.abs(x) > wedge * Math.max(dz, 0) + 30) continue;
     const r = Math.hypot(x, z - SZ);
     if (r < 13.5) continue;
-    if (Math.abs(x) < CUTW + 0.5 && z > SZ) { if (R() < 0.75) stumps.push([x, z]); continue; }
+    if (Math.abs(x) < CUTW + 4.6 && z > SZ - 6) { if (Math.abs(x) < CUTW + 1.2 && R() < 0.8) stumps.push([x, z]); continue; }
+    if (z < SZ - 70 && Math.abs(x) < 60) continue;
     if (Math.hypot(x - CAM.x, z - CAM.z) < 9) continue;
     if (R() < 0.10) continue;
     const top = smooth(40, 0, r);
@@ -280,14 +312,20 @@ const treeMat = mat(`
     let c;
     if (kind < 0.62) c = [rr(.030, .042), rr(.070, .090), rr(.030, .042)];        // spruce
     else if (kind < 0.82) c = [rr(.024, .032), rr(.062, .078), rr(.046, .058)];   // fir, bluer
-    else if (kind < 0.975) c = [rr(.06, .085), rr(.125, .16), rr(.028, .04)];       // larch in new leaf
-    else c = [rr(.50, .62), rr(.40, .47), rr(.40, .47)];                          // wild cherry in flower
-    lists[Math.floor(R() * NV)].push({ x, z, h, w: h * rr(.85, 1.2) * (kind >= 0.975 ? 1.25 : 1), ry: R() * 6.28, c, hh: kind >= 0.975 ? h * 0.62 : h });
+    else c = [rr(.06, .085), rr(.125, .16), rr(.028, .04)];                       // larch in new leaf
+    const patch = fbm(x * 0.016 + 40, z * 0.016 + 11, 3), low = smooth(120, 20, groundH(x, z));
+    if (patch > 0.56 && kind < 0.7) c = [rr(.065, .09), rr(.135, .17), rr(.028, .04)];
+    if (R() < 0.03 + 0.20 * low * smooth(.45, .62, patch) + 0.04 * low) {         // broadleaf in spring leaf, lower down; a few in flower
+      const bl = R(), hb = rr(11, 17);
+      const cb = (bl < 0.12 && Math.abs(x) > 22) ? [rr(.50, .58), rr(.40, .46), rr(.42, .48)] : (bl < 0.55 ? [rr(.075, .10), rr(.15, .19), rr(.03, .045)] : [rr(.055, .075), rr(.12, .15), rr(.03, .045)]);
+      lists[NV + Math.floor(R() * NB)].push({ x, z, h: hb, w: hb * rr(.62, .8), ry: R() * 6.28, c: cb, hh: hb }); continue;
+    }
+    lists[Math.floor(R() * NV)].push({ x, z, h, w: h * rr(.85, 1.2), ry: R() * 6.28, c, hh: h });
   }
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
   let total = 0;
   lists.forEach((L, vi) => {
-    const im = new THREE.InstancedMesh(treeGeo(77 + vi * 13), treeMat, L.length);
+    const im = new THREE.InstancedMesh(vi < NV ? treeGeo(77 + vi * 13) : leafGeo(5 + vi * 7), treeMat, L.length);
     L.forEach((t, i) => { e.set(rr(-.03, .03), t.ry, rr(-.03, .03)); q.setFromEuler(e); M.compose(new THREE.Vector3(t.x, groundH(t.x, t.z) - 0.3, t.z), q, new THREE.Vector3(t.w, t.hh, t.w)); im.setMatrixAt(i, M); im.setColorAt(i, col.setRGB(t.c[0], t.c[1], t.c[2])); });
     im.frustumCulled = false; scene.add(im); total += L.length;
   });
@@ -295,10 +333,10 @@ const treeMat = mat(`
 
   // ---------- what she left along the way: stumps, the steps, stacked timber ----------
   const g = new Geo();
-  const BARK = [.075, .055, .042], CUTF = [.78, .62, .40], TIMB = [.60, .46, .29];
+  const BARK = [.15, .11, .08], CUTF = [.78, .62, .40], TIMB = [.60, .46, .29];
   for (const [x, z] of stumps) {
-    if (Math.abs(x) < 1.5) continue;
-    const y = groundH(x, z), hh = rr(.35, .75), rad = rr(.2, .36), tl = rr(-.06, .06);
+    if (Math.abs(x) < 1.9) continue;
+    const y = groundH(x, z), hh = rr(.25, .5), rad = rr(.24, .42), tl = rr(-.06, .06);
     const k = rr(.85, 1.1);
     g.cyl([x, y - .3, z], [x + tl, y + hh, z + tl], rad * 1.25, rad, 9, BARK, [CUTF[0] * k, CUTF[1] * k, CUTF[2] * k]);
   }
@@ -315,15 +353,16 @@ const treeMat = mat(`
   for (let i = 0; i < 26; i++) {
     const zz = CAM.z - 30 - i * rr(11, 15) - rr(0, 5), side = R() < .5 ? -1 : 1; if (zz < SZ + 20) break;
     const x0 = side * rr(2.1, 2.6), len = rr(2.6, 4.2), y = groundH(x0, zz);
-    const sl = groundH(x0, zz - len) - y;
-    for (let j = 0; j < 3; j++) { const rad = rr(.16, .24), ox = side * j * .36, k = rr(.85, 1.1); g.cyl([x0 + ox, y + rad, zz], [x0 + ox, y + sl + rad, zz - len], rad, rad * .9, 8, BARK, [CUTF[0] * k, CUTF[1] * k, CUTF[2] * k]); }
-    if (R() < .6) { const rad = .2; g.cyl([x0 + side * .18, y + .52, zz - .1], [x0 + side * .18, y + sl + .52, zz - len * .9], rad, rad * .9, 8, BARK, CUTF); }
+    const xa = side * 1.9, xb = side * (1.9 + Math.min(len, 3.0));
+    for (let j = 0; j < 3; j++) { const rad = rr(.17, .24), oz = (j - 1) * .42, k = rr(.85, 1.1); g.cyl([xa, groundH(xa, zz + oz) + rad, zz + oz], [xb, groundH(xa, zz + oz) + rad, zz + oz], rad, rad * .9, 8, BARK, [CUTF[0] * k, CUTF[1] * k, CUTF[2] * k]); }
+    for (let j = 0; j < 2; j++) { const rad = .2, oz = (j - .5) * .42; g.cyl([xa, groundH(xa, zz + oz) + .55, zz + oz], [xb - .2, groundH(xa, zz + oz) + .55, zz + oz], rad, rad * .9, 8, BARK, CUTF); }
+    g.box(Math.min(xa, xb) + .4, Math.min(xa, xb) + .52, y - 1.2, y + .9, zz + .68, zz + .8, BARK); g.box(Math.max(xa, xb) - .9, Math.max(xa, xb) - .78, y - 1.2, y + .9, zz + .68, zz + .8, BARK);
   }
 
   // ---------- her place on the summit: a hard little house split by the same line ----------
   {
     const S = qf('hs', 1.9), y0 = HPAD, zc = SZ - 1.5;
-    const DK = [.050, .042, .038], DK2 = [.075, .062, .052], DECK = [.50, .39, .26], ROOF = [.10, .095, .09];
+    const DK = [.050, .042, .038], DK2 = [.16, .11, .07], DECK = [.50, .39, .26], ROOF = [.10, .095, .09];
     const X = v => v * S, Y = v => y0 + v * S, Zc = v => zc + v * S;
     const bx = (x0, x1, a, b, z0, z1, c, tc) => g.box(X(x0), X(x1), Y(a), Y(b), Zc(z0), Zc(z1), c, tc);
     // plinth posts and deck
@@ -332,7 +371,7 @@ const treeMat = mat(`
     // steps up to the deck, on the line
     for (let i = 0; i < 5; i++) bx(-.9, .9, 0.0 + i * .25 - .05, 0.25 + i * .25 - .05, 4.2 + (4 - i) * .42, 4.2 + (5 - i) * .42, TIMB.map(v => v * .5), TIMB);
     // two volumes with a passage straight through; roof is one tilted blade
-    const roofY = x => 6.2 + (x + 3.6) / 7.2 * 3.4, gapH = 0.62;
+    const roofY = x => 6.2 + (x + 3.6) / 7.2 * 3.4, gapH = 0.8;
     const wall = (x0, x1, z0, z1) => { // box with sloped top
       const a = roofY(x0), b = roofY(x1), P = (x, y, z) => [X(x), Y(y), Zc(z)];
       g.quad(P(x0, 1.25, z1), P(x1, 1.25, z1), P(x1, b, z1), P(x0, a, z1), DK2);
@@ -343,9 +382,9 @@ const treeMat = mat(`
     wall(-3.6, -gapH, -2.6, 2.6); wall(gapH, 3.6, -2.6, 2.6);
     { // lintel over the passage
       const P = (x, y, z) => [X(x), Y(y), Zc(z)], a = roofY(-gapH), b = roofY(gapH);
-      g.quad(P(-gapH, 4.6, 2.6), P(gapH, 4.6, 2.6), P(gapH, b, 2.6), P(-gapH, a, 2.6), DK2);
-      g.quad(P(gapH, 4.6, -2.6), P(-gapH, 4.6, -2.6), P(-gapH, a, -2.6), P(gapH, b, -2.6), DK);
-      g.quad(P(-gapH, 4.6, -2.6), P(gapH, 4.6, -2.6), P(gapH, 4.6, 2.6), P(-gapH, 4.6, 2.6), DK);
+      g.quad(P(-gapH, 5.3, 2.6), P(gapH, 5.3, 2.6), P(gapH, b, 2.6), P(-gapH, a, 2.6), DK2);
+      g.quad(P(gapH, 5.3, -2.6), P(-gapH, 5.3, -2.6), P(-gapH, a, -2.6), P(gapH, b, -2.6), DK);
+      g.quad(P(-gapH, 5.3, -2.6), P(gapH, 5.3, -2.6), P(gapH, 5.3, 2.6), P(-gapH, 5.3, 2.6), DK);
     }
     { // roof slab with overhang
       const P = (x, y, z) => [X(x), Y(y), Zc(z)], x0 = -4.5, x1 = 4.5, z0 = -3.4, z1 = 3.6, t = .26;
@@ -460,8 +499,8 @@ function drawType() {
   x.font = `400 96px ${serif}`; x.letterSpacing = '36px'; x.fillText('小满的', 540 + 18, 236);
   x.font = `400 40px ${lat}`; x.letterSpacing = '30px'; x.fillText('INNERSCAPE', 540 + 15, 306);
   x.shadowBlur = 22; x.shadowColor = 'rgba(4,8,8,0.85)'; x.fillStyle = 'rgba(246,238,220,0.95)';
-  x.font = `400 37px ${serif}`; x.letterSpacing = '12px';
-  LINE.forEach((s, i) => x.fillText(s, 540 + 6, 1790 + i * 62 - (LINE.length - 1) * 62));
+  x.font = `400 38px ${serif}`; x.letterSpacing = '0px';
+  LINE.forEach((s, i) => [...s].forEach((ch, j) => x.fillText(ch, 912 - i * 64, 1330 + i * 58 + j * 56)));   // set upright, parallel to the cut
 }
 function shot() { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.drawImage(canvas, 0, 0); x.drawImage(tc, 0, 0, W, H); return c.toDataURL('image/png'); }
 (async () => { try { await Promise.race([Promise.all([document.fonts.load('400 96px "Noto Serif SC"', '小满的' + LINE.join('')), document.fonts.load('400 40px "Cormorant Garamond"', 'INNERSCAPE')]), new Promise(r => setTimeout(r, 6000))]); } catch (e) { } drawType(); window.TYPE_READY = true; })();
