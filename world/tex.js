@@ -107,28 +107,98 @@ function bark(S, aniso) {
   return pack(S, Hm, Tn, 14, aniso);
 }
 
-// a spruce bough seen flat: a stem, side twigs raked forward with air between them, short needles all round each twig
+// a spruce bough seen flat, root at v=0: a stem, side twigs raked forward with air between them, each carrying its own smaller twigs,
+// needles standing off every one. R tone (old needles dark, outer ones lighter), G this year's growth at the twig ends, B bare wood.
 function bough(S, aniso) {
   const cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d'), r = rng(31), k = S / 512;
   x.clearRect(0, 0, S, S); x.lineCap = 'round';
-  const twig = (x0, y0, ang, len, sub) => {
-    const n = Math.max(5, len / (2.6 * k) | 0), bend = (r() - .5) * .35;
-    let px = x0, py = y0; const pts = [[px, py]];
+  const twig = (x0, y0, ang, len, depth) => {
+    const n = Math.max(4, len / (2.1 * k) | 0), bend = (r() - .5) * .45, pts = [[x0, y0, ang]];
+    let px = x0, py = y0;
     for (let i = 1; i <= n; i++) { const a = ang + bend * i / n; px += Math.cos(a) * len / n; py += Math.sin(a) * len / n; pts.push([px, py, a]); }
+    if (depth < 2) { const stp = Math.max(3, (depth ? 7 : 6) + (r() * 3 | 0)); for (let i = 2; i < n - 1; i += stp) { const p = pts[i], t = i / n, sd = (i / stp | 0) % 2 ? 1 : -1; for (const s2 of depth ? [sd] : [-1, 1]) { const l2 = len * (1 - t * .8) * (.26 + r() * .2) + 5 * k; twig(p[0], p[1], p[2] + s2 * (.5 + r() * .35), l2, depth + 1); } } }
     for (let i = 1; i <= n; i++) {
-      const p = pts[i], t = i / n;
-      for (const s of [-1, 1]) { const g = 70 + r() * 185 | 0, a = p[2] + s * (.7 + r() * .6), l = (5.5 + r() * 4) * k * (1 - t * .35); x.strokeStyle = `rgb(${g},${g},${g})`; x.lineWidth = (1.1 + r() * .7) * k; x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(p[0] + Math.cos(a) * l, p[1] + Math.sin(a) * l); x.stroke(); }
-      if (sub && i > 2 && i < n - 2 && i % 7 === 3) twig(p[0], p[1], p[2] + (r() < .5 ? -1 : 1) * (.5 + r() * .3), len * (1 - t) * (.35 + r() * .25), false);
+      const p = pts[i], t = i / n, tip = Math.max(0, (t - .62) / .38) * (depth ? 1 : .5), dark = depth ? 1 : .75;
+      for (const s of [-1, 1, r() < .5 ? -1 : 1]) {
+        const tone = (55 + r() * 120 + 60 * t) * dark | 0, gg = Math.min(255, tip * (150 + r() * 105)) | 0, a = p[2] + s * (.4 + r() * .75), l = (4.2 + r() * 3.6) * k * (1 - t * .3);
+        x.strokeStyle = `rgb(${tone},${gg},0)`; x.lineWidth = (.85 + r() * .55) * k; x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(p[0] + Math.cos(a) * l, p[1] + Math.sin(a) * l); x.stroke();
+      }
     }
-    x.strokeStyle = 'rgb(60,60,60)'; x.lineWidth = (sub ? 2.2 : 1.3) * k; x.beginPath(); x.moveTo(x0, y0); for (const p of pts) x.lineTo(p[0], p[1]); x.stroke();
+    x.strokeStyle = 'rgb(70,0,210)'; x.lineWidth = [2.4, 1.3, .8][depth] * k; x.beginPath(); x.moveTo(x0, y0); for (let i = 0; i < pts.length - 2; i++) x.lineTo(pts[i][0], pts[i][1]); x.stroke();
   };
-  const NT = 15;
-  for (let i = 0; i < NT; i++) { const t = .03 + i * .062 + r() * .012; for (const s of [-1, 1]) twig(S / 2, S * (t + (s > 0 ? .02 : 0)), Math.PI / 2 + s * (.78 + r() * .22), S * (.47 - t * .36) * (.75 + r() * .35), true); }
-  twig(S / 2, S * .005, Math.PI / 2, S * .97, false);
-  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = aniso; t.premultiplyAlpha = false;
+  const NT = 13;
+  for (let i = 0; i < NT; i++) {
+    const V = .02 + i / NT * .93 + r() * .02, prof = V < .12 ? .5 + V / .12 * .5 : 1 - .72 * Math.pow((V - .12) / .88, 1.25);
+    for (const s of [-1, 1]) { const an = .8 + r() * .28, y0 = S * (V + (s > 0 ? .025 : 0)); let len = S * .46 / Math.sin(an) * prof * (.78 + r() * .22); len = Math.min(len, (S * .985 - y0) / Math.cos(an)); twig(S / 2, y0, Math.PI / 2 + s * an, len, 0); }
+  }
+  twig(S / 2, S * .005, Math.PI / 2, S * .97, 2);
+  x.strokeStyle = 'rgb(70,0,210)'; x.lineWidth = 3 * k; x.beginPath(); x.moveTo(S / 2, 0); x.lineTo(S / 2, S * .9); x.stroke();
+  const im = x.getImageData(0, 0, S, S).data, d = new Uint8Array(im.length);
+  for (let i = 0; i < im.length; i += 4) { const a = im[i + 3]; if (a < 10) { d[i] = 105; d[i + 1] = 30; d[i + 2] = 0; d[i + 3] = a; } else { d[i] = im[i]; d[i + 1] = im[i + 1]; d[i + 2] = im[i + 2]; d[i + 3] = a; } }   // no black fringe in the mips
+  const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true;
+  return t;
+}
+
+// trodden forest soil, one 2.4 m tile: RGB colour (stored gamma 2, x0.3 in the shader), A height.
+// soil crumbs and grit, loose stones, fallen needles in ones and pairs, a few leaves and twigs. Nothing runs in a line.
+function dirt(S, aniso) {
+  const k = S / 1024, r = rng(808);
+  const base = fbmT(S, 4, 4, 7, 401, false, .62), damp = fbmT(S, 3, 3, 5, 402), fine = fbmT(S, 128, 128, 2, 403), clod = fbmT(S, 40, 40, 3, 404, true);
+  const mk = () => { const c = document.createElement('canvas'); c.width = c.height = S; return c; };
+  const cc = mk(), ch = mk(), xc = cc.getContext('2d'), xh = ch.getContext('2d');
+  const ic = xc.createImageData(S, S), ih = xh.createImageData(S, S);
+  for (let i = 0; i < S * S; i++) {
+    const sp = r(), t = base[i] * .6 + fine[i] * .2 + clod[i] * .2, d = 1 - .38 * sst(.45, .65, damp[i]);
+    let R = (78 + 86 * t) * d, G = (60 + 66 * t) * d, B = (44 + 44 * t) * d;
+    if (sp < .035) { R += 55; G += 50; B += 42; } else if (sp > .955) { R *= .55; G *= .55; B *= .55; }           // grit, and the holes between crumbs
+    ic.data[i * 4] = R; ic.data[i * 4 + 1] = G; ic.data[i * 4 + 2] = B; ic.data[i * 4 + 3] = 255;
+    const h = 60 + 70 * base[i] + 46 * clod[i] + 22 * fine[i] + (sp < .035 ? 22 : sp > .955 ? -22 : 0);
+    ih.data[i * 4] = ih.data[i * 4 + 1] = ih.data[i * 4 + 2] = h; ih.data[i * 4 + 3] = 255;
+  }
+  xc.putImageData(ic, 0, 0); xh.putImageData(ih, 0, 0);
+  const wrap = (x, y, rad, fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { const X = x + ox, Y = y + oy; if (X < -rad || X > S + rad || Y < -rad || Y > S + rad) continue; fn(X, Y); } };
+  const rgb = (c, f = 1) => `rgb(${c[0] * f | 0},${c[1] * f | 0},${c[2] * f | 0})`;
+  // loose stones: mostly grit, a few the size of an egg
+  const SC = [[128, 124, 116], [112, 104, 94], [146, 134, 116], [96, 94, 92], [138, 112, 88], [160, 154, 142]];
+  for (let i = 0; i < 620; i++) {
+    const x = r() * S, y = r() * S, q = r(), rad = (1.6 + q * q * q * 15 + (r() < .02 ? 10 : 0)) * k, el = .55 + r() * .4, an = r() * 3.14, c = SC[r() * SC.length | 0], f = .75 + r() * .45, top = 150 + r() * 90;
+    wrap(x, y, rad * 1.6, (X, Y) => {
+      xc.fillStyle = 'rgba(30,22,16,.55)'; xc.beginPath(); xc.ellipse(X + rad * .12, Y + rad * .15, rad * 1.18, rad * el * 1.18, an, 0, 6.2832); xc.fill();     // the earth it sits in
+      xc.fillStyle = rgb(c, f); xc.beginPath(); xc.ellipse(X, Y, rad, rad * el, an, 0, 6.2832); xc.fill();
+      if (rad > 4 * k) { xc.fillStyle = rgb(c, f * (r() < .5 ? .8 : 1.15)); xc.beginPath(); xc.ellipse(X + rad * .2, Y - rad * .1, rad * .55, rad * el * .45, an + .6, 0, 6.2832); xc.fill(); }
+      const g = xh.createRadialGradient(X, Y, 0, X, Y, rad); g.addColorStop(0, `rgba(${top},${top},${top},1)`); g.addColorStop(.6, `rgba(${top},${top},${top},.85)`); g.addColorStop(1, `rgba(${top},${top},${top},0)`);
+      xh.fillStyle = g; xh.beginPath(); xh.ellipse(X, Y, rad, rad * el, an, 0, 6.2832); xh.fill();
+    });
+  }
+  // last year's leaves, curled and brown
+  const LC = [[132, 96, 52], [112, 78, 44], [150, 116, 62], [92, 66, 42]];
+  for (let i = 0; i < 46; i++) {
+    const x = r() * S, y = r() * S, l = (9 + r() * 9) * k, w = l * (.42 + r() * .2), an = r() * 6.28, c = LC[r() * LC.length | 0], f = .8 + r() * .4;
+    wrap(x, y, l * 1.5, (X, Y) => {
+      xc.fillStyle = rgb(c, f); xc.beginPath(); xc.ellipse(X, Y, l, w, an, 0, 6.2832); xc.fill();
+      xc.strokeStyle = rgb(c, f * .6); xc.lineWidth = Math.max(1, k); xc.beginPath(); xc.moveTo(X - Math.cos(an) * l, Y - Math.sin(an) * l); xc.lineTo(X + Math.cos(an) * l * 1.25, Y + Math.sin(an) * l * 1.25); xc.stroke();
+      xh.fillStyle = 'rgba(190,190,190,.55)'; xh.beginPath(); xh.ellipse(X, Y, l, w, an, 0, 6.2832); xh.fill();
+    });
+  }
+  // twigs
+  for (let i = 0; i < 26; i++) {
+    const x = r() * S, y = r() * S, an = r() * 6.28, l = (30 + r() * 80) * k, bend = (r() - .5) * .8, w = (1.6 + r() * 1.8) * k, c = [78 + r() * 30, 60 + r() * 22, 46 + r() * 14];
+    wrap(x, y, l * 1.2, (X, Y) => { for (const [cx, st] of [[xc, rgb(c)], [xh, 'rgba(215,215,215,.8)']]) { cx.strokeStyle = st; cx.lineWidth = Math.max(1, w); cx.lineCap = 'round'; cx.beginPath(); cx.moveTo(X, Y); cx.quadraticCurveTo(X + Math.cos(an + bend) * l * .5, Y + Math.sin(an + bend) * l * .5, X + Math.cos(an) * l, Y + Math.sin(an) * l); cx.stroke(); } });
+  }
+  // needles: every which way, singly and in pairs joined at the base
+  const NC = [[150, 98, 52], [172, 132, 78], [118, 78, 44], [136, 108, 62], [96, 70, 46]];
+  for (let i = 0; i < 2400; i++) {
+    const x = r() * S, y = r() * S, an = r() * 6.28, l = (11 + r() * 13) * k, c = NC[r() * NC.length | 0], f = .8 + r() * .4, pair = r() < .45, a2 = an + (r() < .5 ? -1 : 1) * (.18 + r() * .3), cv = (r() - .5) * .25, al = .75 + r() * .25;
+    wrap(x, y, l * 1.2, (X, Y) => { for (const [cx, st] of [[xc, `rgba(${c[0] * f | 0},${c[1] * f | 0},${c[2] * f | 0},${al})`], [xh, 'rgba(200,200,200,.5)']]) {
+      cx.strokeStyle = st; cx.lineWidth = Math.max(1, 1.15 * k); cx.lineCap = 'round';
+      for (const a of pair ? [an, a2] : [an]) { cx.beginPath(); cx.moveTo(X, Y); cx.quadraticCurveTo(X + Math.cos(a + cv) * l * .5, Y + Math.sin(a + cv) * l * .5, X + Math.cos(a) * l, Y + Math.sin(a) * l); cx.stroke(); } } });
+  }
+  const C = xc.getImageData(0, 0, S, S).data, Hh = xh.getImageData(0, 0, S, S).data, d = new Uint8Array(S * S * 4);
+  for (let i = 0; i < S * S; i++) { d[i * 4] = C[i * 4]; d[i * 4 + 1] = C[i * 4 + 1]; d[i * 4 + 2] = C[i * 4 + 2]; d[i * 4 + 3] = Hh[i * 4]; }
+  const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true;
   return t;
 }
 
 export function makeTextures(S, aniso) {
-  return { tRock: rock(S, aniso), tWall: wall(S, aniso), tWood: wood(S, aniso), tBark: bark(S, aniso), tBough: bough(S, aniso) };
+  return { tRock: rock(S, aniso), tWall: wall(S, aniso), tWood: wood(S, aniso), tBark: bark(S, aniso), tBough: bough(S, aniso), tDirt: dirt(S, aniso) };
 }

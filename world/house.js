@@ -207,16 +207,23 @@ const DETAIL = `      vec3 an = abs(n); vec2 q = an.y > .7 ? vP.xz : (an.z > an.
         gsl = (s.ba-.5)*3.;
       } else if (vUv.x < 5.5) {                   // stone treads of the stair, split by hand
         wrap = .12;
-        vec2 o = vC.rg*37.; guv = q*.5+o; vec4 s = texture2D(tRock, guv), s2 = texture2D(tRock, q*2.3+o.yx);
-        alb = vC*(.12+.62*s.r)*(.62+.66*s2.r)*vec3(.94,.97,1.03);
-        alb = mix(alb, alb*vec3(1.12,1.,.84), smoothstep(.5,.75,texture2D(tRock, q*.17+o).g)*.5);                         // iron staining
+        vec2 o = vC.rg*37.; guv = q*.5+o; vec4 s = texture2D(tRock, guv), s2 = texture2D(tRock, q*2.3+o.yx), s3 = texture2D(tRock, q*.19+o.yx*.7);
+        float hueK = fract(vC.r*91.7), topf = smoothstep(.45,.75,n.y);
+        alb = vC*mix(vec3(.150,.146,.140), vec3(.172,.146,.112), hueK)*(.30+1.45*s.r)*(.55+.9*s2.r);        // grey to grey-brown, every stone its own
+        alb *= mix(.55, 1.08, smoothstep(.3,.62,s3.g));                                                      // darker mineral bands through the block
+        alb = mix(alb, alb*vec3(1.3,.95,.62), smoothstep(.5,.72,s3.r*1.6-.2*s.g)*.55);                       // iron staining
+        alb = mix(alb, vec3(.125,.135,.105)*(.7+.6*s2.r), smoothstep(.60,.68,s2.g)*smoothstep(.45,.62,s3.b)*.55);   // pale crust lichen in spots
         float rim = vA.x;
         float lowf = texture2D(tRock, vP.xz*.09).r;
-        alb = mix(alb, vec3(.105,.08,.055)*(.6+.8*s2.r), smoothstep(.5,.95,rim+(s.g-.5)*.5)*.75);                         // earth packed into the edges
-        float ms = smoothstep(.66,.95, rim*.42 + lowf*.5 + (1.-s.g)*.25 + s2.g*.12);
-        alb = mix(alb, vec3(.055,.085,.028)*(.5+1.1*s2.r)*mix(vec3(1.), vec3(1.35,1.25,.7), smoothstep(.6,.9,s2.g)), ms*.7);   // moss in the seams and on the ends
+        vec4 dd = texture2D(tDirt, vP.xz/1.9 + o);
+        float mud = smoothstep(.42,.72, rim*.55 + (1.-s.g)*.5 + lowf*.45 + (dd.a-.5)*.3)*topf;
+        alb = mix(alb, dd.rgb*dd.rgb*.26, mud*.85);                                                          // trodden earth and needles lying in the hollows and along the edges
+        alb = mix(alb, vec3(.040,.030,.021)*(.6+.8*s2.r), smoothstep(.5,.95,rim+(s.g-.5)*.5)*.75);                         // wet earth packed into the edges
+        float ms = smoothstep(.62,.92, rim*.42 + lowf*.5 + (1.-s.g)*.25 + s2.g*.12);
+        alb = mix(alb, vec3(.036,.058,.018)*(.5+1.1*s2.r)*mix(vec3(1.), vec3(1.35,1.25,.7), smoothstep(.6,.9,s2.g)), ms*.75);   // moss in the seams and on the ends
+        alb *= mix(.6, 1., topf);                                                                             // the faces stay damp
         ao *= (.5+.5*smoothstep(.1,.5,s.g))*mix(1., .55, smoothstep(.3,1.,rim));
-        gsl = ((s.ba-.5)*4. + (s2.ba-.5)*2.5)*mix(.45, 1., step(.5, n.y));
+        gsl = ((s.ba-.5)*4.5 + (s2.ba-.5)*3.)*mix(.45, 1., step(.5, n.y));
       } else {                                    // forged iron
         vec4 s = texture2D(tRock, q*4.); alb = vC*(.6+.9*s.r); alb = mix(alb, vec3(.16,.075,.04), smoothstep(.55,.8,texture2D(tRock,q*1.3).r)*.5); gsl = (s.ba-.5)*2.5; iron = 1.;
       }

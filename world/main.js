@@ -139,14 +139,14 @@ camera.position.copy(CAM); camera.lookAt(LOOK); camera.updateMatrixWorld();
 const TEXQ = parseInt(Q.get('tex') || '0') || ((matchMedia('(pointer:coarse)').matches || (navigator.deviceMemory || 8) < 4) ? 512 : 1024);
 const TEX = makeTextures(TEXQ, Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 const U = {
-  tRock: { value: TEX.tRock }, tWall: { value: TEX.tWall }, tWood: { value: TEX.tWood }, tBark: { value: TEX.tBark }, tBough: { value: TEX.tBough }, uWalk: { value: 0 },
+  tRock: { value: TEX.tRock }, tWall: { value: TEX.tWall }, tWood: { value: TEX.tWood }, tBark: { value: TEX.tBark }, tBough: { value: TEX.tBough }, tDirt: { value: TEX.tDirt }, uWalk: { value: 0 },
   sunDir: { value: SUN }, camPos: { value: CAM }, lightVP: { value: new THREE.Matrix4() }, shadowMap: { value: null },
   shTexel: { value: new THREE.Vector2() }, beamK: { value: qf('beam', 0.00030) }, fogK: { value: qf('fog', 0.0011) },
   sunI: { value: qf('sun', 7.5) }, ambI: { value: qf('amb', 0.58) },
   tearY: { value: 0.368 }, tearW: { value: 0.115 }, tearH: { value: 0.064 },
 };
 const LIT = `
-uniform sampler2D tRock, tWall, tWood, tBark, tBough; uniform float uWalk;
+uniform sampler2D tRock, tWall, tWood, tBark, tBough, tDirt; uniform float uWalk;
 uniform vec3 sunDir, camPos; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform vec2 shTexel; uniform float beamK, fogK, sunI, ambI, tearY, tearW, tearH;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.-2.*f);
@@ -220,6 +220,22 @@ void main(){
   gl_Position = projectionMatrix*viewMatrix*wp;
 }`;
 const BUMP = `
+vec3 bumpH(vec3 n, float h){
+  vec3 dpx = dFdx(vP), dpy = dFdy(vP); float hx = dFdx(h), hy = dFdy(h);
+  vec3 r1 = cross(dpy, n), r2 = cross(n, dpx); float det = dot(dpx, r1);
+  return normalize(abs(det)*n - sign(det)*(hx*r1 + hy*r2));
+}
+// a boot print pressed into soft earth: fore part and heel; x returns how deep, y the bars of the sole
+vec2 bootPrint(vec2 p){
+  vec2 cs = vec2(.86,.71), c = floor(p/cs); float hh = hash(c+3.7);
+  if (hh > .42) return vec2(0.);
+  vec2 f = p - (c+.5)*cs - (vec2(hash(c+7.3),hash(c+11.9))-.5)*vec2(.42,.3);
+  float a = (hash(c+17.1)-.5)*.7, ca = cos(a), sa = sin(a); f = vec2(ca*f.x - sa*f.y, sa*f.x + ca*f.y);
+  f.x += f.y*f.y*1.6*(hh < .21 ? 1. : -1.);
+  float fore = length((f - vec2(0.,-.055))/vec2(.050,.088)), heel = length((f - vec2(0.,.105))/vec2(.040,.046));
+  float d = min(fore, heel);
+  return vec2(1.-smoothstep(.78,1.02,d), smoothstep(.35,.5,abs(fract(f.y*38.)-.5)));
+}
 vec3 bumpN(vec3 n, vec2 uv, vec2 g){
   vec3 dp1 = dFdx(vP), dp2 = dFdy(vP); vec2 d1 = dFdx(uv), d2 = dFdy(uv);
   vec3 p2 = cross(dp2, n), p1 = cross(n, dp1);
@@ -299,16 +315,25 @@ const mat = (frag, opt = {}) => new THREE.ShaderMaterial(Object.assign({ uniform
       float top = 1.-smoothstep(20.,28.,r + (noise(vP.xz*0.5)-.5)*4.);
       alb = mix(alb, mix(vec3(.26,.22,.17), vec3(.40,.36,.30), g1*.5+g2*.5), top);                 // bare rock and earth around her terrace
       if (uWalk > .5) {
-        float nearK = 1.-smoothstep(30.,80.,dist);
-        vec4 d1 = texture2D(tRock, vP.xz*.37), d2 = texture2D(tRock, vP.xz*2.3+.31), d3 = texture2D(tBark, vP.xz*vec2(1.7,1.1));
-        vec3 det = alb*(.3+.75*d1.r)*(.5+.8*d2.r)*.8;
-        det = mix(det, vec3(.34,.33,.31)*(.6+.8*d1.r), smoothstep(.60,.66,d2.g)*smoothstep(.45,.6,d1.g)*.9);            // stones in the dirt
-        vec4 d4 = texture2D(tRock, vP.zx*5.1+.7);
-        det = mix(det, vec3(.42,.33,.20)*(.6+.8*d4.r), smoothstep(.60,.66,d4.g)*smoothstep(.5,.62,d3.r*.5+d1.g*.5)*inCut*.7);   // chips and splinters
-        det = mix(det, vec3(.07,.10,.03)*(.5+d2.r), smoothstep(.5,.7,d3.g*.5+d1.r*.4)*smoothstep(1.2,3.,ax)*.6);             // moss and low weeds toward the edges
-        det = mix(det, vec3(.045,.03,.02), smoothstep(.5,.2,d1.g)*.5*inCut);                                           // damp hollows
-        alb = mix(alb, det, nearK); ao *= mix(1., .55+.45*smoothstep(.2,.6,d2.g), nearK);
-        n = bumpN(n, vP.xz, ((d1.ba-.5)*5. + (d2.ba-.5)*5.)*nearK);
+        float nearK = 1.-smoothstep(40.,110.,dist);
+        alb = mix(alb, alb*.42, inCut);                                                              // up close the eye has settled: earth is earth-dark, not sand
+        vec2 pr = vec2(.8*vP.x - .6*vP.z, .6*vP.x + .8*vP.z);
+        vec4 da = texture2D(tDirt, vP.xz/2.4), db = texture2D(tDirt, pr/3.3 + .37);
+        float wm = smoothstep(.42,.58, noise(vP.xz*.37+9.) + (da.a-db.a)*.25);                        // two layers of the same ground, never the same patch twice in a row
+        vec4 D = mix(da, db, wm);
+        float lf = fbm(vP.xz*.21+3.), lum = dot(D.rgb, vec3(.34));
+        vec3 soil = D.rgb*D.rgb*.30*(.62+.75*lf);
+        soil = mix(soil, soil*vec3(.55,.5,.48), smoothstep(.55,.3,D.a)*smoothstep(.4,.6,noise(vP.xz*.9+2.))*.8);    // damp in the hollows
+        float hgt = D.a*.022;
+        float lane = inCut*smoothstep(1.32,1.5,ax)*(1.-smoothstep(2.5,3.1,ax))*(1.-top);
+        vec2 bp = bootPrint(vP.xz + vec2(noise(vP.zz*.3)*.6, 0.))*lane*(1.-smoothstep(12.,30.,dist));
+        soil = mix(soil, soil*vec3(.58,.55,.52)*(.8+.3*bp.y), bp.x*.85); hgt = mix(hgt, .004 + .003*bp.y + D.a*.004, bp.x);
+        vec3 litter = floorC*(.25+2.1*lum*lum*2.)*mix(vec3(1.5,1.,.7), vec3(.9,1.1,.8), g1);          // under the trees: needles on needles
+        vec3 det = mix(litter, soil, inCut);
+        float ms = smoothstep(.5,.72, noise(vP.xz*1.3+5.)*.6 + (1.-D.a)*.45)*smoothstep(1.3,3.,ax)*.75*(1.-top);
+        det = mix(det, vec3(.032,.052,.015)*(.5+1.4*lum), ms);                                         // moss and low weeds toward the edges
+        alb = mix(alb, det, nearK); ao *= mix(1., (.55+.45*smoothstep(.25,.6,D.a))*(1.-.35*bp.x), nearK);
+        n = bumpH(n, hgt*nearK*smoothstep(60.,8.,dist));
       }
       vec3 c = shade(alb, n, vP, ao, 0.);
       c += alb*vec3(1.,.88,.66)*sunI*.11*top;                                                    // light thrown around the summit
@@ -344,6 +369,48 @@ function treeGeo(seed, lo) {
   }
   return g.build();
 }
+// the same spruce for standing under: every bough a sagging spine with two raked wings and sprays hanging off it, dead snags low on the trunk
+function treeGeoNear(seed) {
+  const g = new Geo(), r = rng(seed);
+  const ring = (y, rad, n) => Array.from({ length: n + 1 }, (_, i) => { const a = i / n * 6.2832; return [[Math.cos(a) * rad, y, Math.sin(a) * rad], [Math.cos(a), .05, Math.sin(a)]]; });
+  const TR = [[0, .034], [.012, .024], [.05, .0205], [.5, .0105], [.97, .0008]];
+  for (let s = 0; s < TR.length - 1; s++) { const A = ring(TR[s][0], TR[s][1], 9), B = ring(TR[s + 1][0], TR[s + 1][1], 9); for (let i = 0; i < 9; i++) { for (const [p, c] of [[A[i], 0], [B[i], 1], [B[i + 1], 1], [A[i], 0], [B[i + 1], 1], [A[i + 1], 0]]) g.v(p[0], p[1], [-1, TR[s + c][0], 0], [0, 0]); } }
+  for (let i = 0; i < 7; i++) {                     // snags: dead branches the tree has shaded out
+    const a = r() * 6.2832, y = .035 + r() * .09, l = .02 + r() * .05, dx = Math.cos(a), dz = Math.sin(a), tr = .0022;
+    const tip = [dx * (l + .02), y - l * .25, dz * (l + .02)], b = [[dx * .015 - dz * tr, y, dz * .015 + dx * tr], [dx * .015 + dz * tr, y, dz * .015 - dx * tr], [dx * .015, y + tr * 2, dz * .015]];
+    for (let j = 0; j < 3; j++) { const p = b[j], q = b[(j + 1) % 3]; g.v(p, [dx, .3, dz], [-1, y, 0], [0, 0]); g.v(tip, [dx, .3, dz], [-1, y, 0], [0, 0]); g.v(q, [dx, .3, dz], [-1, y, 0], [0, 0]); }
+  }
+  for (let i = 0; i < 8; i++) { const a0 = i / 8 * 6.2832, a1 = (i + 1) / 8 * 6.2832, rb = .1; g.v([Math.cos(a0) * rb, .14, Math.sin(a0) * rb], [Math.cos(a0) * .8, .6, Math.sin(a0) * .8], [.12, .3, .5], [0, 0]); g.v([0, 0.99, 0], [0, 1, 0], [.3, 1, .5], [0, 0]); g.v([Math.cos(a1) * rb, .14, Math.sin(a1) * rb], [Math.cos(a1) * .8, .6, Math.sin(a1) * .8], [.12, .3, .5], [0, 0]); }
+  const NW = 26, TS = [0, .3, .64, 1], SH = [.34, 1, .86, .3];
+  for (let k = 0; k < NW; k++) {
+    const f = k / (NW - 1), y = 0.13 + 0.86 * Math.pow(f, 0.95);
+    const L = (0.205 * Math.pow(1 - f, 0.8) + 0.02) * (0.85 + 0.3 * r());
+    const nb = f < 0.5 ? 6 : (f < 0.85 ? 5 : 4), a0 = r() * 6.2832;
+    for (let j = 0; j < nb; j++) {
+      const a = a0 + j / nb * 6.2832 + (r() - .5) * .7, l = L * (0.6 + .7 * r()), droop = 0.5 * l * (1 - f * 0.5), wd = l * 0.40, rd = r();
+      const dx = Math.cos(a), dz = Math.sin(a), px = -dz, pz = dx, yy = y + (r() - .5) * 0.03;
+      const qa = -.2 * droop - .1 * l, qb = -.8 * droop + .2 * l;
+      const sp = t => [dx * l * t, yy + qa * t + qb * t * t + .1 * l * smooth(.65, 1, t), dz * l * t];
+      for (const s of [-1, 1]) {
+        const tilt = .38 + r() * .4, ct = Math.cos(tilt), st = Math.sin(tilt), n = [px * s * st + dx * .2, ct, pz * s * st + dz * .2];
+        const E = TS.map((t, i) => { const p = sp(t), h = wd * SH[i] * (.85 + r() * .3), fw = h * .25; return [p[0] + px * s * h * ct + dx * fw, p[1] - h * st, p[2] + pz * s * h * ct + dz * fw]; });
+        for (let i = 0; i < 3; i++) {
+          const A = sp(TS[i]), B = sp(TS[i + 1]), cA = [TS[i] * .6, f, rd], cB = [TS[i + 1] * .6, f, rd], eA = [Math.min(1, TS[i] * .6 + .45), f, rd], eB = [Math.min(1, TS[i + 1] * .6 + .45), f, rd];
+          g.v(A, n, cA, [0, TS[i]]); g.v(E[i], n, eA, [s, TS[i]]); g.v(E[i + 1], n, eB, [s, TS[i + 1]]);
+          g.v(A, n, cA, [0, TS[i]]); g.v(E[i + 1], n, eB, [s, TS[i + 1]]); g.v(B, n, cB, [0, TS[i + 1]]);
+        }
+      }
+      for (const t of [.28 + r() * .1, .52 + r() * .1, .78 + r() * .1]) {          // sprays hanging from the bough, across it
+        const p = sp(t), h = wd * (.75 + r() * .4) * (1 - t * .35), hang = h * (.75 + r() * .5), fw = hang * (.2 + r() * .5), sk = (r() - .5) * .5, n = [dx * .75, .55, dz * .75];
+        const ax = px + dx * sk, az = pz + dz * sk, c0 = [t * .5, f, rd], c1 = [Math.min(1, t * .5 + .5), f, rd];
+        const A = [p[0] - ax * h * .5, p[1] + h * .08, p[2] - az * h * .5], B = [p[0] + ax * h * .5, p[1] + h * .08, p[2] + az * h * .5];
+        const C = [p[0] + ax * h + dx * fw, p[1] - hang, p[2] + az * h + dz * fw], D = [p[0] - ax * h + dx * fw, p[1] - hang, p[2] - az * h + dz * fw];
+        g.v(A, n, c0, [-.5, .3]); g.v(B, n, c0, [.5, .3]); g.v(C, n, c1, [1, 1]); g.v(A, n, c0, [-.5, .3]); g.v(C, n, c1, [1, 1]); g.v(D, n, c1, [-1, 1]);
+      }
+    }
+  }
+  return g.build();
+}
 function leafGeo(seed) {
   const g = new Geo(), r = rng(seed);
   for (let i = 0; i < 5; i++) { const a0 = i / 5 * 6.2832, a1 = (i + 1) / 5 * 6.2832; g.v([Math.cos(a0) * .02, 0, Math.sin(a0) * .02], [Math.cos(a0), 0, Math.sin(a0)], [-1, 0, 0], [0, 0]); g.v([0, 0.6, 0], [0, 1, 0], [-1, 1, 0], [0, 0]); g.v([Math.cos(a1) * .02, 0, Math.sin(a1) * .02], [Math.cos(a1), 0, Math.sin(a1)], [-1, 0, 0], [0, 0]); }
@@ -373,11 +440,11 @@ const treeMat = mat(`
       if (uWalk > .5) {
         vec2 buv = vec2(an*.4775, vP.y*.42 + vI.r*9.); vec4 s = texture2D(tBark, buv); vec4 s2 = texture2D(tRock, buv*.31);
         float nearK = 1.-smoothstep(25.,60.,length(vP-camPos));
-        vec3 bk = mix(vec3(.028,.021,.017), vec3(.21,.15,.105), s.r*.62)*mix(vec3(.85,.9,1.), vec3(1.1,1.,.85), s.g);
+        vec3 bk = mix(vec3(.012,.009,.008), vec3(.105,.082,.064), s.r*s.r*.9)*mix(vec3(.9,.95,1.05), vec3(1.12,1.,.84), s.g);              // grey-brown scales, near-black furrows
         bk = mix(bk, vec3(.17,.20,.13)*(.5+s.r), smoothstep(.5,.75,s2.r*.6+s.g*.4)*.6);                        // lichen
         bk = mix(bk, vec3(.07,.11,.035), smoothstep(.55,.8,s2.g)*(1.-smoothstep(.0,.07,vC.y))*.8);             // moss at the foot
-        alb = mix(alb, bk, nearK); ao = mix(ao, .3+.7*smoothstep(.05,.5,s.g), nearK);
-        n = bumpN(n, buv, (s.ba-.5)*6.*nearK);
+        alb = mix(alb, bk, nearK); ao = mix(ao, .18+.82*smoothstep(.05,.55,s.g), nearK);
+        n = bumpN(n, buv, (s.ba-.5)*9.*nearK);
       }
     }
     else if (vC.x > 1.5) {
@@ -390,15 +457,16 @@ const treeMat = mat(`
       float e = abs(vUv.x), hs = hash(vec2(floor(vUv.y*22.), floor(vC.z*57.)));
       float twig = abs(fract(vUv.y*15. - e*2.2 + vC.z*3.) - .5);
       float env = (0.55+0.45*hs);
-      float tk = 1.;
+      float tk = 1., tipF = smoothstep(.55,1.,vC.x), wood = 0.;
       if (uWalk > .5) {
-        float dist = length(vP-camPos);
+        float dist = length(vP-camPos), nk = 1.-smoothstep(25.,70.,dist);
         vec4 b = texture2D(tBough, vec2(vUv.x*.5+.5, vUv.y*.98+.01));
-        if (b.a < mix(.5,.16,smoothstep(6.,60.,dist))) discard;
-        tk = mix(.25+1.25*b.r*b.r, 1., smoothstep(25.,70.,dist));
+        if (b.a < mix(.40,.15,smoothstep(8.,60.,dist))) discard;
+        tk = mix(1., .22+1.75*b.r, nk); tipF = mix(tipF, b.g*.8*(.4+.6*vC.x), nk); wood = b.b*nk*step(b.g,.1);
       } else if (e > env || (e > 0.10 && twig > 0.30 - e*0.10)) discard;
       alb = vI * mix(.5, 1.0, vC.x) * tk;
-      alb = mix(alb, alb*vec3(1.45,1.6,1.0)+vec3(.004,.010,0.), smoothstep(.55,1.,vC.x)); alb *= .7+.6*vC.z;   // this year's growth at the tips
+      alb = mix(alb, alb*vec3(1.45,1.6,1.0)+vec3(.004,.010,0.), tipF); alb *= .7+.6*vC.z;   // this year's growth at the tips
+      alb = mix(alb, vec3(.05,.036,.026)*(.6+.8*vC.z), wood);
       alb *= .75+.5*noise(vP.xz*2.3);
       ao = mix(.04, 1.15, pow(smoothstep(0.0,1.,vC.y),1.6)) * mix(.22, 1., vC.x) * (.6+.6*hash(vec2(vC.z*31., vC.y*17.)));
     }
@@ -448,9 +516,10 @@ const treeMat = mat(`
     if (!L.length) return;
     const im = new THREE.InstancedMesh(geo, treeMat, L.length);
     L.forEach((t, i) => { e.set(t.tx, t.ry, t.tz); q.setFromEuler(e); M.compose(P3.set(t.x, groundH(t.x, t.z) - 0.3, t.z), q, S3.set(t.w, t.hh, t.w)); im.setMatrixAt(i, M); im.setColorAt(i, col.setRGB(t.c[0], t.c[1], t.c[2])); });
-    im.computeBoundingSphere(); grp.add(im); total += L.length;
+    im.computeBoundingSphere(); grp.add(im); total += L.length; return im;
   }
-  const chunk = L => { const m = new Map(); L.forEach(t => { const k = Math.floor(t.z / 70) * 2 + (t.x < 0 ? 1 : 0); if (!m.has(k)) m.set(k, []); m.get(k).push(t); }); return [...m.values()]; };
+  const geoNear = []; for (let vi = 0; vi < NV; vi++) geoNear.push(treeGeoNear(77 + vi * 13)); LOD.trees = [];
+  const chunk = (L, cs = 70) => { const m = new Map(); L.forEach(t => { const k = Math.floor(t.z / cs) * 2 + (t.x < 0 ? 1 : 0); if (!m.has(k)) m.set(k, []); m.get(k).push(t); }); return [...m.values()]; };
   // walk-only trees: the forest outside what the poster sees, and the young spruce thicket that walls the walkable strip
   const NEAR = 22, extra = Array.from({ length: NV }, () => []), thick = Array.from({ length: NV }, () => []);
   for (let gz = SZ - 230; gz < 175; gz += 5.6) for (let gx = -300; gx < 300; gx += 5.6) {
@@ -466,7 +535,11 @@ const treeMat = mat(`
   const grpPoster = new THREE.Group(), grpWalk = new THREE.Group(); scene.add(grpPoster, grpWalk); grpWalk.visible = false; LOD.poster = grpPoster; LOD.walk = grpWalk;
   lists.forEach((L, vi) => {
     const near = L.filter(t => Math.abs(t.x) < NEAR), far = L.filter(t => Math.abs(t.x) >= NEAR);
-    chunk(near).forEach(c => inst(geoHi[vi], c, scene));
+    if (vi < NV) {
+      const cl = near.filter(t => Math.abs(t.x) < 15), rest = near.filter(t => Math.abs(t.x) >= 15);
+      chunk(rest).forEach(c => inst(geoHi[vi], c, scene));
+      chunk(cl, 32).forEach(c => { const a = inst(geoHi[vi], c, scene), b = inst(geoNear[vi], c, scene); b.visible = false; LOD.trees.push({ zc: c.reduce((s, t) => s + t.z, 0) / c.length, a, b }); });
+    } else chunk(near).forEach(c => inst(geoHi[vi], c, scene));
     inst(geoHi[vi], far, grpPoster);
     chunk(far).forEach(c => inst(geoLo[vi], c, grpWalk));
     L.forEach(t => { if (Math.abs(t.x) < 26) COL.push([t.x, t.z, Math.max(.22, .02 * t.w) + .28]); });
@@ -803,7 +876,7 @@ function enter(instant) {
   setTimeout(() => { const g = $('ghost'); if (g) g.remove(); wrap.style.display = 'none'; }, 1500);
 }
 const sm5 = t => t * t * t * (t * (t * 6 - 15) + 10), lerp = (a, b, t) => a + (b - a) * t;
-const FREEZE = parseInt(Q.get('freeze') || '0');
+const FREEZE = parseInt(Q.get('freeze') || '0'), TREE_R = qf('tr', TEXQ < 1024 ? 40 : 56);
 function tick(now) {
   if (!FREEZE || fcount < FREEZE) requestAnimationFrame(tick);
   const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now;
@@ -833,6 +906,7 @@ function tick(now) {
     if (atDoor !== capOn) { capOn = atDoor; document.body.classList.toggle('door', atDoor && HUD); }
   }
   for (const im of LOD.grass) im.visible = Math.abs(im.userData.zc - camera.position.z) < 75;
+  for (const t of LOD.trees) { const nr = Math.abs(t.zc - camera.position.z) < TREE_R; t.b.visible = nr; t.a.visible = !nr; }
   renderWalk(); fcount++;
   if (fcount === (FREEZE || 3)) window.READY = true;
   if (adaptive && fcount > 20) { slow = slow * .95 + (dt > .04 ? 1 : 0) * .05; if (slow > .6 && qual > .5) { qual = Math.max(.5, qual * .8); slow = 0; fcount = 4; resizeWalk(); } }
