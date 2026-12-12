@@ -116,20 +116,20 @@ function bough(S, aniso) {
     const n = Math.max(4, len / (2.1 * k) | 0), bend = (r() - .5) * .45, pts = [[x0, y0, ang]];
     let px = x0, py = y0;
     for (let i = 1; i <= n; i++) { const a = ang + bend * i / n; px += Math.cos(a) * len / n; py += Math.sin(a) * len / n; pts.push([px, py, a]); }
-    if (depth < 2) { const stp = Math.max(3, (depth ? 7 : 6) + (r() * 3 | 0)); for (let i = 2; i < n - 1; i += stp) { const p = pts[i], t = i / n, sd = (i / stp | 0) % 2 ? 1 : -1; for (const s2 of depth ? [sd] : [-1, 1]) { const l2 = len * (1 - t * .8) * (.26 + r() * .2) + 5 * k; twig(p[0], p[1], p[2] + s2 * (.5 + r() * .35), l2, depth + 1); } } }
+    if (depth < 2) { const stp = (depth ? 9 : 11) + (r() * 4 | 0); for (let i = 3 + (r() * 4 | 0); i < n - 1; i += stp) { const p = pts[i], t = i / n, sd = (i / stp | 0) % 2 ? 1 : -1; for (const s2 of depth ? [sd] : [-1, 1]) { const l2 = depth ? (9 + r() * 9) * k : len * (1 - t * .75) * (.16 + r() * .14) + 8 * k; twig(p[0], p[1], p[2] + s2 * (.5 + r() * .35), l2, depth + 1); } } }
     for (let i = 1; i <= n; i++) {
       const p = pts[i], t = i / n, tip = Math.max(0, (t - .62) / .38) * (depth ? 1 : .5), dark = depth ? 1 : .75;
       for (const s of [-1, 1, r() < .5 ? -1 : 1]) {
-        const tone = (55 + r() * 120 + 60 * t) * dark | 0, gg = Math.min(255, tip * (150 + r() * 105)) | 0, a = p[2] + s * (.4 + r() * .75), l = (4.2 + r() * 3.6) * k * (1 - t * .3);
+        const tone = (55 + r() * 120 + 60 * t) * dark | 0, gg = Math.min(255, tip * (150 + r() * 105)) | 0, a = p[2] + s * (.4 + r() * .75), l = (3.6 + r() * 3.0) * k * (1 - t * .3);
         x.strokeStyle = `rgb(${tone},${gg},0)`; x.lineWidth = (.85 + r() * .55) * k; x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(p[0] + Math.cos(a) * l, p[1] + Math.sin(a) * l); x.stroke();
       }
     }
-    x.strokeStyle = 'rgb(70,0,210)'; x.lineWidth = [2.4, 1.3, .8][depth] * k; x.beginPath(); x.moveTo(x0, y0); for (let i = 0; i < pts.length - 2; i++) x.lineTo(pts[i][0], pts[i][1]); x.stroke();
+    x.strokeStyle = 'rgb(70,0,210)'; x.lineWidth = [1.7, .95, .6][depth] * k; x.beginPath(); x.moveTo(x0, y0); for (let i = 0; i < pts.length - 2; i++) x.lineTo(pts[i][0], pts[i][1]); x.stroke();
   };
-  const NT = 13;
+  const NT = 10;
   for (let i = 0; i < NT; i++) {
     const V = .02 + i / NT * .93 + r() * .02, prof = V < .12 ? .5 + V / .12 * .5 : 1 - .72 * Math.pow((V - .12) / .88, 1.25);
-    for (const s of [-1, 1]) { const an = .8 + r() * .28, y0 = S * (V + (s > 0 ? .025 : 0)); let len = S * .46 / Math.sin(an) * prof * (.78 + r() * .22); len = Math.min(len, (S * .985 - y0) / Math.cos(an)); twig(S / 2, y0, Math.PI / 2 + s * an, len, 0); }
+    for (const s of [-1, 1]) { const an = .8 + r() * .28, y0 = S * (V + (s > 0 ? .025 : 0)); let len = S * .40 / Math.sin(an) * prof * (.7 + r() * .3); len = Math.min(len, (S * .985 - y0) / Math.cos(an)); twig(S / 2, y0, Math.PI / 2 + s * an, len, 0); }
   }
   twig(S / 2, S * .005, Math.PI / 2, S * .97, 2);
   x.strokeStyle = 'rgb(70,0,210)'; x.lineWidth = 3 * k; x.beginPath(); x.moveTo(S / 2, 0); x.lineTo(S / 2, S * .9); x.stroke();
@@ -149,22 +149,23 @@ function dirt(S, aniso) {
   const ic = xc.createImageData(S, S), ih = xh.createImageData(S, S);
   for (let i = 0; i < S * S; i++) {
     const sp = r(), t = base[i] * .6 + fine[i] * .2 + clod[i] * .2, d = 1 - .38 * sst(.45, .65, damp[i]);
-    let R = (78 + 86 * t) * d, G = (60 + 66 * t) * d, B = (44 + 44 * t) * d;
-    if (sp < .035) { R += 55; G += 50; B += 42; } else if (sp > .955) { R *= .55; G *= .55; B *= .55; }           // grit, and the holes between crumbs
+    let R = (70 + 74 * t) * d, G = (59 + 62 * t) * d, B = (48 + 48 * t) * d;
+    if (sp < .03) { R += 34; G += 31; B += 27; } else if (sp > .97) { R *= .72; G *= .72; B *= .72; }           // grit, and the holes between crumbs
     ic.data[i * 4] = R; ic.data[i * 4 + 1] = G; ic.data[i * 4 + 2] = B; ic.data[i * 4 + 3] = 255;
-    const h = 60 + 70 * base[i] + 46 * clod[i] + 22 * fine[i] + (sp < .035 ? 22 : sp > .955 ? -22 : 0);
+    const h = 60 + 70 * base[i] + 46 * clod[i] + 22 * fine[i] + (sp < .03 ? 22 : sp > .97 ? -18 : 0);
     ih.data[i * 4] = ih.data[i * 4 + 1] = ih.data[i * 4 + 2] = h; ih.data[i * 4 + 3] = 255;
   }
   xc.putImageData(ic, 0, 0); xh.putImageData(ih, 0, 0);
   const wrap = (x, y, rad, fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { const X = x + ox, Y = y + oy; if (X < -rad || X > S + rad || Y < -rad || Y > S + rad) continue; fn(X, Y); } };
   const rgb = (c, f = 1) => `rgb(${c[0] * f | 0},${c[1] * f | 0},${c[2] * f | 0})`;
   // loose stones: mostly grit, a few the size of an egg
-  const SC = [[128, 124, 116], [112, 104, 94], [146, 134, 116], [96, 94, 92], [138, 112, 88], [160, 154, 142]];
-  for (let i = 0; i < 620; i++) {
-    const x = r() * S, y = r() * S, q = r(), rad = (1.6 + q * q * q * 15 + (r() < .02 ? 10 : 0)) * k, el = .55 + r() * .4, an = r() * 3.14, c = SC[r() * SC.length | 0], f = .75 + r() * .45, top = 150 + r() * 90;
+  const SC = [[104, 100, 94], [92, 86, 78], [116, 106, 92], [80, 78, 76], [108, 90, 72], [124, 118, 108]];
+  for (let i = 0; i < 520; i++) {
+    const x = r() * S, y = r() * S, q = r(), rad = (1.4 + q * q * q * q * 13 + (r() < .012 ? 9 : 0)) * k, el = .55 + r() * .4, an = r() * 3.14, c = SC[r() * SC.length | 0], f = .75 + r() * .45, top = 150 + r() * 90;
     wrap(x, y, rad * 1.6, (X, Y) => {
       xc.fillStyle = 'rgba(30,22,16,.55)'; xc.beginPath(); xc.ellipse(X + rad * .12, Y + rad * .15, rad * 1.18, rad * el * 1.18, an, 0, 6.2832); xc.fill();     // the earth it sits in
       xc.fillStyle = rgb(c, f); xc.beginPath(); xc.ellipse(X, Y, rad, rad * el, an, 0, 6.2832); xc.fill();
+      if (rad > 3 * k) { xc.beginPath(); xc.ellipse(X + Math.cos(an + 1) * rad * .45, Y + Math.sin(an + 1) * rad * .45, rad * .7, rad * el * .8, an + .9, 0, 6.2832); xc.fill(); xc.fillStyle = 'rgba(52,40,30,.5)'; xc.beginPath(); xc.ellipse(X - Math.cos(an) * rad * .5, Y + rad * el * .5, rad * .6, rad * el * .45, an, 0, 6.2832); xc.fill(); }   // a second lobe; earth washed over one side
       if (rad > 4 * k) { xc.fillStyle = rgb(c, f * (r() < .5 ? .8 : 1.15)); xc.beginPath(); xc.ellipse(X + rad * .2, Y - rad * .1, rad * .55, rad * el * .45, an + .6, 0, 6.2832); xc.fill(); }
       const g = xh.createRadialGradient(X, Y, 0, X, Y, rad); g.addColorStop(0, `rgba(${top},${top},${top},1)`); g.addColorStop(.6, `rgba(${top},${top},${top},.85)`); g.addColorStop(1, `rgba(${top},${top},${top},0)`);
       xh.fillStyle = g; xh.beginPath(); xh.ellipse(X, Y, rad, rad * el, an, 0, 6.2832); xh.fill();
@@ -186,7 +187,7 @@ function dirt(S, aniso) {
     wrap(x, y, l * 1.2, (X, Y) => { for (const [cx, st] of [[xc, rgb(c)], [xh, 'rgba(215,215,215,.8)']]) { cx.strokeStyle = st; cx.lineWidth = Math.max(1, w); cx.lineCap = 'round'; cx.beginPath(); cx.moveTo(X, Y); cx.quadraticCurveTo(X + Math.cos(an + bend) * l * .5, Y + Math.sin(an + bend) * l * .5, X + Math.cos(an) * l, Y + Math.sin(an) * l); cx.stroke(); } });
   }
   // needles: every which way, singly and in pairs joined at the base
-  const NC = [[150, 98, 52], [172, 132, 78], [118, 78, 44], [136, 108, 62], [96, 70, 46]];
+  const NC = [[128, 92, 58], [146, 120, 82], [104, 76, 50], [120, 100, 68], [88, 68, 50]];
   for (let i = 0; i < 2400; i++) {
     const x = r() * S, y = r() * S, an = r() * 6.28, l = (11 + r() * 13) * k, c = NC[r() * NC.length | 0], f = .8 + r() * .4, pair = r() < .45, a2 = an + (r() < .5 ? -1 : 1) * (.18 + r() * .3), cv = (r() - .5) * .25, al = .75 + r() * .25;
     wrap(x, y, l * 1.2, (X, Y) => { for (const [cx, st] of [[xc, `rgba(${c[0] * f | 0},${c[1] * f | 0},${c[2] * f | 0},${al})`], [xh, 'rgba(200,200,200,.5)']]) {

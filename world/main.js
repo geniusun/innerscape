@@ -322,7 +322,7 @@ const mat = (frag, opt = {}) => new THREE.ShaderMaterial(Object.assign({ uniform
         float wm = smoothstep(.42,.58, noise(vP.xz*.37+9.) + (da.a-db.a)*.25);                        // two layers of the same ground, never the same patch twice in a row
         vec4 D = mix(da, db, wm);
         float lf = fbm(vP.xz*.21+3.), lum = dot(D.rgb, vec3(.34));
-        vec3 soil = D.rgb*D.rgb*.30*(.62+.75*lf);
+        vec3 soil = D.rgb*D.rgb*.35*(.62+.75*lf);
         soil = mix(soil, soil*vec3(.55,.5,.48), smoothstep(.55,.3,D.a)*smoothstep(.4,.6,noise(vP.xz*.9+2.))*.8);    // damp in the hollows
         float hgt = D.a*.022;
         float lane = inCut*smoothstep(1.32,1.5,ax)*(1.-smoothstep(2.5,3.1,ax))*(1.-top);
@@ -401,11 +401,11 @@ function treeGeoNear(seed) {
         }
       }
       for (const t of [.28 + r() * .1, .52 + r() * .1, .78 + r() * .1]) {          // sprays hanging from the bough, across it
-        const p = sp(t), h = wd * (.75 + r() * .4) * (1 - t * .35), hang = h * (.75 + r() * .5), fw = hang * (.2 + r() * .5), sk = (r() - .5) * .5, n = [dx * .75, .55, dz * .75];
+        const p = sp(t), h = wd * (.5 + r() * .3) * (1 - t * .35), hang = h * (1.5 + r() * .7), fw = hang * (.2 + r() * .5), sk = (r() - .5) * .5, n = [dx * .75, .55, dz * .75];
         const ax = px + dx * sk, az = pz + dz * sk, c0 = [t * .5, f, rd], c1 = [Math.min(1, t * .5 + .5), f, rd];
-        const A = [p[0] - ax * h * .5, p[1] + h * .08, p[2] - az * h * .5], B = [p[0] + ax * h * .5, p[1] + h * .08, p[2] + az * h * .5];
+        const A = [p[0] - ax * h * .85, p[1] + h * .08, p[2] - az * h * .85], B = [p[0] + ax * h * .85, p[1] + h * .08, p[2] + az * h * .85];
         const C = [p[0] + ax * h + dx * fw, p[1] - hang, p[2] + az * h + dz * fw], D = [p[0] - ax * h + dx * fw, p[1] - hang, p[2] - az * h + dz * fw];
-        g.v(A, n, c0, [-.5, .3]); g.v(B, n, c0, [.5, .3]); g.v(C, n, c1, [1, 1]); g.v(A, n, c0, [-.5, .3]); g.v(C, n, c1, [1, 1]); g.v(D, n, c1, [-1, 1]);
+        g.v(A, n, c0, [-.9, .0]); g.v(B, n, c0, [.9, .0]); g.v(C, n, c1, [.9, 1]); g.v(A, n, c0, [-.9, .0]); g.v(C, n, c1, [.9, 1]); g.v(D, n, c1, [-.9, 1]);   // a whole small bough, hung by its root
       }
     }
   }
@@ -440,7 +440,7 @@ const treeMat = mat(`
       if (uWalk > .5) {
         vec2 buv = vec2(an*.4775, vP.y*.42 + vI.r*9.); vec4 s = texture2D(tBark, buv); vec4 s2 = texture2D(tRock, buv*.31);
         float nearK = 1.-smoothstep(25.,60.,length(vP-camPos));
-        vec3 bk = mix(vec3(.012,.009,.008), vec3(.105,.082,.064), s.r*s.r*.9)*mix(vec3(.9,.95,1.05), vec3(1.12,1.,.84), s.g);              // grey-brown scales, near-black furrows
+        vec3 bk = mix(vec3(.014,.011,.009), vec3(.125,.098,.076), clamp(s.r*1.7-.25,0.,1.))*mix(vec3(.9,.95,1.05), vec3(1.12,1.,.84), s.g);              // grey-brown scales, near-black furrows
         bk = mix(bk, vec3(.17,.20,.13)*(.5+s.r), smoothstep(.5,.75,s2.r*.6+s.g*.4)*.6);                        // lichen
         bk = mix(bk, vec3(.07,.11,.035), smoothstep(.55,.8,s2.g)*(1.-smoothstep(.0,.07,vC.y))*.8);             // moss at the foot
         alb = mix(alb, bk, nearK); ao = mix(ao, .18+.82*smoothstep(.05,.55,s.g), nearK);
@@ -457,18 +457,19 @@ const treeMat = mat(`
       float e = abs(vUv.x), hs = hash(vec2(floor(vUv.y*22.), floor(vC.z*57.)));
       float twig = abs(fract(vUv.y*15. - e*2.2 + vC.z*3.) - .5);
       float env = (0.55+0.45*hs);
-      float tk = 1., tipF = smoothstep(.55,1.,vC.x), wood = 0.;
+      float tk = 1., tipF = smoothstep(.55,1.,vC.x), wood = 0., lift = 0.;
       if (uWalk > .5) {
         float dist = length(vP-camPos), nk = 1.-smoothstep(25.,70.,dist);
         vec4 b = texture2D(tBough, vec2(vUv.x*.5+.5, vUv.y*.98+.01));
-        if (b.a < mix(.40,.15,smoothstep(8.,60.,dist))) discard;
-        tk = mix(1., .22+1.75*b.r, nk); tipF = mix(tipF, b.g*.8*(.4+.6*vC.x), nk); wood = b.b*nk*step(b.g,.1);
+        if (b.a < mix(.5,.15,smoothstep(34.,95.,dist))) discard;                                   // keep the air between the twigs for as long as the eye could find it
+        tk = mix(1., .22+1.75*b.r, nk); tipF = mix(tipF, b.g*.8*(.4+.6*vC.x), nk); wood = b.b*nk*step(b.g,.1); lift = nk;
       } else if (e > env || (e > 0.10 && twig > 0.30 - e*0.10)) discard;
       alb = vI * mix(.5, 1.0, vC.x) * tk;
       alb = mix(alb, alb*vec3(1.45,1.6,1.0)+vec3(.004,.010,0.), tipF); alb *= .7+.6*vC.z;   // this year's growth at the tips
       alb = mix(alb, vec3(.05,.036,.026)*(.6+.8*vC.z), wood);
       alb *= .75+.5*noise(vP.xz*2.3);
       ao = mix(.04, 1.15, pow(smoothstep(0.0,1.,vC.y),1.6)) * mix(.22, 1., vC.x) * (.6+.6*hash(vec2(vC.z*31., vC.y*17.)));
+      ao = mix(ao, max(ao, .30+.25*vC.x), lift);                                                  // standing under them, the low boughs are not a black wall
     }
     vec3 c = shade(alb, n, vP, ao, .45);
     float m = cutMask(vP);
