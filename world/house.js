@@ -279,7 +279,13 @@ export function solidFrag(HPAD, SZ, bounce, detail) {
         vec3 pc = vec3(a0, vP.y, 0.) - lamp, rdl = vec3(ra, vd.y, ri); float tcl = clamp(-dot(pc, rdl), 0., tt); vec3 cl = pc + rdl*tcl;
         g += vec3(1.,.72,.40)*(3.5*exp(-dot(cl,cl)*30.) + .25*exp(-dot(cl,cl)*2.5));                            // the lamp and the air round it
         g *= .55+.45*vC.r;
-        g = mix(g, vec3(.30,.38,.46)*.9, fr*.6 + .04);
+        if (uWalk < .5) {                                                               // the poster keeps its windows exactly as they were
+          float v = noise(vec2(u*.9, yy*.8)+3.), v2 = noise(vec2(u*3.1, yy*2.3)+11.);
+          float shelf = smoothstep(.35,.5,noise(vec2(u*.7+5., floor(yy*1.6)*3.7)));
+          g = vC*(1.15 + 1.5*v) * (.55+.45*v2) * mix(.62, 1., shelf);
+          g += vec3(1.,.8,.5)*1.6*smoothstep(.78,.95,noise(vec2(u*.55, yy*.6)+7.));
+          g = mix(g, vec3(.30,.38,.46), fr*.6);
+        } else g = mix(g, vec3(.30,.38,.46)*.9, fr*.6 + .04);
         gl_FragColor = vec4(fogged(g, vP),1.); return;
       }
 ${detail ? DETAIL : LEGACY}
