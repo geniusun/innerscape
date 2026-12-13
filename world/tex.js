@@ -70,10 +70,11 @@ function wall(S, aniso) {
     let s = st[0]; for (const q of st) if (xx >= q[0]) s = q;
     const dx = Math.min(xx - s[0], s[0] + s[1] - xx), dy = Math.min(y - rw[0], rw[0] + rw[1] - y), rc = .03 + .06 * s[3];
     let e = dx < rc && dy < rc ? rc - Math.hypot(rc - dx, rc - dy) : Math.min(dx, dy);                       // corners knocked round
-    e -= .009 + .012 * s[3] + (surf[i] - .5) * .022;                                                             // joints as wide as the stones left them
+    e -= .006 + .010 * s[3] + (surf[i] - .5) * .020;                                                             // joints as wide as the stones left them
     const body = sst(0, .05, e), sp = rs(), tone = .66 + (s[2] - .42) * .58;
-    Hm[i] = e < 0 ? .05 + .05 * fine[i] + .03 * surf[i] : .2 + body * (.3 + .25 * s[3]) + (surf[i] - .5) * .5 * body + (rid[i] - .5) * .22 * body + fine[i] * .06 + sp * .04;   // a rough face that stands proud of its bed
-    Tn[i] = e < 0 ? .95 + .3 * (fine[i] - .5) + (sp - .5) * .3 : tone * (.6 + .8 * surf[i]) * (.85 + .3 * fine[i]) * (.9 + .2 * (rid[i] - .5)) + (sp - .5) * .14;
+    const fx = (xx - s[0]) / s[1] - .5, fy = (y - rw[0]) / rw[1] - .5, tilt = (Math.sin(s[3] * 91.7) * fx * s[1] + Math.cos(s[3] * 57.3) * fy * rw[1]) * .55;   // every face set at its own angle
+    Hm[i] = e < 0 ? .05 + .05 * fine[i] + .03 * surf[i] : .2 + body * (.3 + .25 * s[3] + tilt) + (surf[i] - .5) * .5 * body + (rid[i] - .5) * .22 * body + fine[i] * .06 + sp * .04;   // a rough face that stands proud of its bed
+    Tn[i] = e < 0 ? .78 + .3 * (fine[i] - .5) + (sp - .5) * .3 : tone * (.6 + .8 * surf[i]) * (.85 + .3 * fine[i]) * (.9 + .2 * (rid[i] - .5)) + (sp - .5) * .14;
   }
   return pack(S, Hm, Tn, 12, aniso);
 }
@@ -210,25 +211,25 @@ function needle(S, aniso) {
   x.clearRect(0, 0, S, S); x.lineCap = 'round';
   const twigs = [];
   const twig = (x0, y0, ang, len, depth) => {
-    const n = Math.max(5, len / (3.1 * k) | 0), bend = (r() - .5) * .3, pts = [];
+    const n = Math.max(5, len / (5.2 * k) | 0), bend = (r() - .5) * .3, pts = [];
     let px = x0, py = y0;
     for (let i = 0; i <= n; i++) { const a = ang + bend * i / n; pts.push([px, py, a, i / n]); px += Math.cos(a) * len / n; py += Math.sin(a) * len / n; }
     twigs.push([pts, depth]);
-    if (depth < 2) { let sd = r() < .5 ? 1 : -1; for (let i = (depth ? 10 : 6) + (r() * 6 | 0); i < n - 8; i += 15 + (r() * 9 | 0)) { const p = pts[i]; twig(p[0], p[1], p[2] + sd * (.55 + r() * .3), len * (1 - p[3]) * (.5 + r() * .25) + 26 * k, depth + 1); sd = -sd; } }
+    if (depth < 1) { let sd = r() < .5 ? 1 : -1; for (let i = (depth ? 8 : 5) + (r() * 5 | 0); i < n - 6; i += 12 + (r() * 7 | 0)) { const p = pts[i]; twig(p[0], p[1], p[2] + sd * (.5 + r() * .25), len * (1 - p[3]) * (.3 + r() * .15) + 30 * k, depth + 1); sd = -sd; } }
   };
   twig(S * .5, 2, Math.PI / 2, S * .9, 0);
   twigs.sort((a, b) => a[1] - b[1]);
   for (const pass of [0, 1]) for (const [pts, depth] of twigs) {
     if (pass === 0) { x.strokeStyle = 'rgb(70,0,255)'; x.lineWidth = Math.max(1.2, (3.4 - depth) * k); x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.stroke(); continue; }
     for (const p of pts) for (let j = 0; j < 3; j++) {
-      const young = Math.max(0, (p[3] - .72) / .28), sd = j === 2 ? (r() - .5) * .5 : (j ? 1 : -1) * (.5 + r() * .65), a = p[2] + sd, l = (j === 2 ? 9 + r() * 8 : 15 + r() * 10) * k * (1 - young * .3);
+      const young = Math.max(0, (p[3] - .72) / .28), sd = j === 2 ? (r() - .5) * .5 : (j ? 1 : -1) * (.6 + r() * .55), a = p[2] + sd, l = (j === 2 ? 12 + r() * 10 : 24 + r() * 12) * k * (1 - young * .3);
       const tone = 70 + r() * 150 | 0, g = young > 0 && r() < .5 + young ? 150 + r() * 100 | 0 : 0, cvn = (r() - .5) * .3;
-      x.strokeStyle = `rgb(${tone},${g},0)`; x.lineWidth = Math.max(1.1, 1.5 * k);
+      x.strokeStyle = `rgb(${tone},${g},0)`; x.lineWidth = Math.max(2, 2.9 * k);
       x.beginPath(); x.moveTo(p[0], p[1]); x.quadraticCurveTo(p[0] + Math.cos(a + cvn) * l * .5, p[1] + Math.sin(a + cvn) * l * .5, p[0] + Math.cos(a) * l, p[1] + Math.sin(a) * l); x.stroke();
     }
   }
   const im = x.getImageData(0, 0, S, S).data, d = new Uint8Array(S * S * 4);
-  for (let i = 0; i < S * S; i++) { const a = im[i * 4 + 3]; d[i * 4] = a ? im[i * 4] : 110; d[i * 4 + 1] = im[i * 4 + 1]; d[i * 4 + 2] = im[i * 4 + 2]; d[i * 4 + 3] = a; }
+  for (let i = 0; i < S * S; i++) { const a = im[i * 4 + 3]; d[i * 4] = a ? im[i * 4] : 110; d[i * 4 + 1] = im[i * 4 + 1]; d[i * 4 + 2] = im[i * 4 + 2]; d[i * 4 + 3] = Math.min(255, a * 1.7); }
   const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true;
   return t;
 }

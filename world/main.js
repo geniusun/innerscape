@@ -227,7 +227,7 @@ vec3 fogged(vec3 c, vec3 p){
   if (uWalk > .5) {                                   // damp air standing between the trunks: each rank of trees paler than the one in front
     float off = smoothstep(4.,15.,abs(p.x))*smoothstep(26.,40.,length(p.xz - vec2(0., ${SZ.toFixed(1)})));
     float lay = .7+.6*noise(vec2(p.x*.045+p.z*.06, p.y*.16+p.z*.02));
-    c = mix(c, mix(vec3(.095,.14,.15), vec3(.20,.235,.20), exp(-abs(p.x)/24.)), (1.-exp(-t*.013*lay))*off*.85);
+    c = mix(c, mix(vec3(.095,.14,.15), vec3(.20,.235,.20), exp(-abs(p.x)/24.)), (1.-exp(-t*.017*lay))*off*.88);
   }
   float band = exp(-pow((p.y-78.-40.*noise(p.xz*0.004))/30.,2.));
   if (band > .02 && t > 25.) {
@@ -366,7 +366,7 @@ const mat = (frag, opt = {}) => new THREE.ShaderMaterial(Object.assign({ uniform
         float lane = inCut*smoothstep(1.32,1.5,ax)*(1.-smoothstep(2.5,3.1,ax))*(1.-top);
         vec2 bp = bootPrint(vP.xz + vec2(noise(vP.zz*.3)*.6, 0.))*lane*(1.-smoothstep(12.,30.,dist));
         soil = mix(soil, soil*vec3(.58,.55,.52)*(.8+.3*bp.y), bp.x*.85); hgt = mix(hgt, .004 + .003*bp.y + D.a*.004, bp.x);
-        vec3 litter = floorC*(.25+2.1*lum*lum*2.)*mix(vec3(1.5,1.,.7), vec3(.9,1.1,.8), g1);          // under the trees: needles on needles
+        vec3 litter = floorC*(.25+2.1*lum*lum*2.)*mix(vec3(2.6,1.55,.95), vec3(1.2,1.6,1.0), smoothstep(.35,.6,g1));          // under the trees: needles on needles
         vec3 det = mix(litter, soil, inCut);
         float ms = smoothstep(.5,.72, noise(vP.xz*1.3+5.)*.6 + (1.-D.a)*.45)*smoothstep(1.3,3.,ax)*.75*(1.-top);
         det = mix(det, vec3(.032,.052,.015)*(.5+1.4*lum), ms);                                         // moss and low weeds toward the edges
@@ -409,6 +409,7 @@ function treeGeo(seed, lo) {
   return g.build();
 }
 // the same spruce for standing under: every bough a sagging spine with two raked wings and sprays hanging off it, dead snags low on the trunk
+const NEEDLE_ROWS = (Q.get('tex') === '512' || matchMedia('(pointer:coarse)').matches || (navigator.deviceMemory || 8) < 4) ? [-1, 1] : [-1, 1, -2, 2];   // phones carry half the twig ends
 function treeGeoNear(seed) {
   const g = new Geo(), r = rng(seed);
   const ring = (y, rad, n) => Array.from({ length: n + 1 }, (_, i) => { const a = i / n * 6.2832; return [[Math.cos(a) * rad, y, Math.sin(a) * rad], [Math.cos(a), .05, Math.sin(a)]]; });
@@ -417,7 +418,7 @@ function treeGeoNear(seed) {
   for (let i = 0; i < 7; i++) {                     // snags: dead branches the tree has shaded out
     const a = r() * 6.2832, y = .035 + r() * .09, l = .02 + r() * .05, dx = Math.cos(a), dz = Math.sin(a), tr = .0022;
     const tip = [dx * (l + .02), y - l * .25, dz * (l + .02)], b = [[dx * .015 - dz * tr, y, dz * .015 + dx * tr], [dx * .015 + dz * tr, y, dz * .015 - dx * tr], [dx * .015, y + tr * 2, dz * .015]];
-    for (let j = 0; j < 3; j++) { const p = b[j], q = b[(j + 1) % 3]; g.v(p, [dx, .3, dz], [-1, y, 0], [0, 0]); g.v(tip, [dx, .3, dz], [-1, y, 0], [0, 0]); g.v(q, [dx, .3, dz], [-1, y, 0], [0, 0]); }
+    for (let j = 0; j < 3; j++) { const p = b[j], q = b[(j + 1) % 3]; g.v(p, [dx, .3, dz], [-1, y, 1], [0, 0]); g.v(tip, [dx, .3, dz], [-1, y, 1], [0, 0]); g.v(q, [dx, .3, dz], [-1, y, 1], [0, 0]); }
   }
   for (let i = 0; i < 8; i++) { const a0 = i / 8 * 6.2832, a1 = (i + 1) / 8 * 6.2832, rb = .1; g.v([Math.cos(a0) * rb, .14, Math.sin(a0) * rb], [Math.cos(a0) * .8, .6, Math.sin(a0) * .8], [.12, .3, .5], [0, 0]); g.v([0, 0.99, 0], [0, 1, 0], [.3, 1, .5], [0, 0]); g.v([Math.cos(a1) * rb, .14, Math.sin(a1) * rb], [Math.cos(a1) * .8, .6, Math.sin(a1) * .8], [.12, .3, .5], [0, 0]); }
   const NW = 26, TS = [0, .3, .64, 1], SH = [.34, 1, .86, .3];
@@ -428,6 +429,7 @@ function treeGeoNear(seed) {
     for (let j = 0; j < nb; j++) {
       const a = a0 + j / nb * 6.2832 + (r() - .5) * .7, l = L * (0.6 + .7 * r()), droop = 0.5 * l * (1 - f * 0.5), wd = l * 0.40, rd = r();
       const dx = Math.cos(a), dz = Math.sin(a), px = -dz, pz = dx, yy = y + (r() - .5) * 0.03;
+      g.aux = [f < .32 ? 1 : 0, 0, 0];
       const qa = -.2 * droop - .1 * l, qb = -.8 * droop + .2 * l;
       const sp = t => [dx * l * t, yy + qa * t + qb * t * t + .1 * l * smooth(.65, 1, t), dz * l * t];
       for (const s of [-1, 1]) {
@@ -439,13 +441,14 @@ function treeGeoNear(seed) {
           g.v(A, n, cA, [0, TS[i]]); g.v(E[i + 1], n, eB, [s, TS[i + 1]]); g.v(B, n, cB, [0, TS[i + 1]]);
         }
       }
-      if (f < .47) {                                                                // low enough to walk up to: twig ends with every needle on them
+      if (f < .32) {                                                                // low enough to walk up to: twig ends with every needle on them
         const cl = .027 + r() * .008, nt = Math.max(2, Math.round(l / .021));
-        for (let i = 0; i <= nt; i++) for (const s of i === nt ? [0] : [-1, 1]) {
-          const t = i === nt ? .97 : (.22 + .78 * (i + r() * .6) / nt), p = sp(Math.min(1, t)), out = i === nt ? 0 : .55 + r() * .5, fwd = i === nt ? 1 : .45 + r() * .4, dn = -(.25 + r() * .6);
+        for (let i = 0; i <= nt; i++) for (const s0 of i === nt ? [0] : NEEDLE_ROWS) {
+          const s = Math.sign(s0), row = Math.abs(s0) > 1 ? 1 : 0, t = i === nt ? .97 : (.22 + .78 * (i + r() * .6) / nt) * (row ? .8 : 1), p = sp(Math.min(1, t)), out = i === nt ? 0 : .55 + r() * .5, fwd = i === nt ? 1 : .45 + r() * .4, dn = -(.25 + r() * .6);
+          if (row) { const h = wd * (.35 + r() * .3) * Math.sin(Math.min(1, t * 1.15) * 3.1416), sg = s; p[0] += px * sg * h + dx * h * .3; p[1] -= h * .45; p[2] += pz * sg * h + dz * h * .3; }
           let vx = px * s * out + dx * fwd, vy = dn, vz = pz * s * out + dz * fwd; const vl = Math.hypot(vx, vy, vz); vx /= vl; vy /= vl; vz /= vl;
-          const root = [p[0] + px * s * wd * .25 * r(), p[1] - .004 * r(), p[2] + pz * s * wd * .25 * r()], c2 = cl * (.75 + r() * .5), tip = [root[0] + vx * c2, root[1] + vy * c2 * .8, root[2] + vz * c2];
-          let wx = -vz, wz = vx; const wl = Math.hypot(wx, wz) || 1, hw = c2 * .46, tw = (r() - .5) * .5; wx *= hw / wl; wz *= hw / wl; const wy = tw * hw * .8;
+          const root = [p[0] + px * s * wd * .25 * r(), p[1] - .004 * r(), p[2] + pz * s * wd * .25 * r()], c2 = cl * (.95 + r() * .6), tip = [root[0] + vx * c2, root[1] + vy * c2 * .8, root[2] + vz * c2];
+          let wx = -vz, wz = vx; const wl = Math.hypot(wx, wz) || 1, hw = c2 * .36, tw = (r() - .5) * .5; wx *= hw / wl; wz *= hw / wl; const wy = tw * hw * .8;
           const n = [dx * .3 + px * s * .2, .92, dz * .3 + pz * s * .2], cc = [4, f, r()];
           const A = [root[0] - wx, root[1] - wy, root[2] - wz], B = [root[0] + wx, root[1] + wy, root[2] + wz], C = [tip[0] + wx, tip[1] + wy, tip[2] + wz], D = [tip[0] - wx, tip[1] - wy, tip[2] - wz];
           g.v(A, n, cc, [-1, 0]); g.v(B, n, cc, [1, 0]); g.v(C, n, cc, [1, 1]); g.v(A, n, cc, [-1, 0]); g.v(C, n, cc, [1, 1]); g.v(D, n, cc, [-1, 1]);
@@ -495,12 +498,13 @@ const treeMat = mat(`
         bk = mix(bk, vec3(.17,.20,.13)*(.5+s.r), smoothstep(.5,.75,s2.r*.6+s.g*.4)*.6);                        // lichen
         bk = mix(bk, vec3(.07,.11,.035), smoothstep(.55,.8,s2.g)*(1.-smoothstep(.0,.07,vC.y))*.8);             // moss at the foot
         alb = mix(alb, bk, nearK); ao = mix(ao, .18+.82*smoothstep(.05,.55,s.g), nearK);
+        alb *= 1.-.72*vC.z;                                                                                    // dead snags: dark, dry twigs
         n = bumpN(n, buv, (s.ba-.5)*9.*nearK);
       }
     }
     else if (vC.x > 3.5) {                   // twig ends close to: needle by needle
       float dist = length(vP-camPos); vec4 b = texture2D(tNeedle, vec2(vUv.x*.5+.5, vUv.y));
-      if (dist > 30. || b.a < mix(.42,.8,smoothstep(14.,30.,dist))) discard;
+      if (dist > 30. || b.a < .3) discard;
       alb = vI*(.30+1.55*b.r)*(.75+.5*vC.z);
       alb = mix(alb, alb*vec3(1.5,1.7,1.0)+vec3(.005,.012,0.), b.g*.85);
       alb = mix(alb, vec3(.055,.040,.028), step(.5,b.b)*step(b.g,.1));
@@ -521,7 +525,7 @@ const treeMat = mat(`
       if (uWalk > .5) {
         float dist = length(vP-camPos), nk = 1.-smoothstep(25.,70.,dist);
         vec4 b = texture2D(tBough, vec2(vUv.x*.5+.5, vUv.y*.98+.01));
-        if (b.a < mix(.5,.15,smoothstep(34.,95.,dist))) discard;                                   // keep the air between the twigs for as long as the eye could find it
+        if (b.a < mix(.5,.15,smoothstep(34.,95.,dist)) || (vA.x > .5 && b.b < .5 && dist < 5.)) discard;                     // close to, the twig ends carry the needles and this is only the wood                                   // keep the air between the twigs for as long as the eye could find it
         tk = mix(1., .22+1.75*b.r, nk); tipF = mix(tipF, b.g*.8*(.4+.6*vC.x), nk); wood = b.b*nk*step(b.g,.1); lift = nk;
       } else if (e > env || (e > 0.10 && twig > 0.30 - e*0.10)) discard;
       alb = vI * mix(.5, 1.0, vC.x) * tk;
@@ -533,6 +537,7 @@ const treeMat = mat(`
     }
     vec3 c = shade(alb, n, vP, ao, .45);
     float m = cutMask(vP);
+    c += alb*vec3(.42,.56,.62)*ambI*uWalk*(1.-.7*m)*(.5+.5*smoothstep(-.2,.6,n.y))*(vC.x < -.5 ? .25 : 1.);           // sky light scattered down among the boughs
     vec3 vd = normalize(vP-camPos);
     c += alb*vec3(1.,.95,.6)*sunI*.9*m*ao*pow(max(dot(vd,sunDir),0.),2.)*shadowAt(vP+sunDir*1.5);   // needles lit through from behind
     gl_FragColor = vec4(fogged(c, vP),1.);
@@ -631,7 +636,7 @@ const treeMat = mat(`
     let x = -w + sk + (RS() - .5) * .3; const xe = w + sk + (RS() - .5) * .3;
     while (x < xe - .22) {
       let wi = .34 + RS() * RS() * 1.15; if (xe - x - wi < .3) wi = xe - x;
-      const di = Math.min(.74, .36 + RS() * .22 + wi * .16), kk = k * (.8 + RS() * .4), hue = (RS() - .5) * .09, c = [TIMB[0] * kk * (1 + hue), TIMB[1] * kk, TIMB[2] * kk * (1 - hue)];
+      const di = Math.min(.8, .42 + RS() * .22 + wi * .17), kk = k * (.8 + RS() * .4), hue = (RS() - .5) * .09, c = [TIMB[0] * kk * (1 + hue), TIMB[1] * kk, TIMB[2] * kk * (1 - hue)];
       const czz = z - .03 + (RS() - .5) * .16, lift = (RS() - .5) * .08 + (wi > .9 ? .02 : 0);
       if (RS() > .09) stone(g, x + wi / 2, czz, wi - .01, di, y + 0.085 + lift, y - 0.35, c, RS, sl);
       else if (RS() < .6) stone(g, x + wi * (.3 + RS() * .4), czz + (RS() - .5) * .2, .2 + RS() * .14, .18 + RS() * .1, y + 0.04 + RS() * .04, y - 0.3, c, RS, sl);   // one gone, a cobble kicked into the gap

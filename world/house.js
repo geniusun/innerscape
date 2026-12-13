@@ -196,11 +196,15 @@ const DETAIL = `      vec3 an = abs(n); vec2 q = an.y > .7 ? vP.xz : (an.z > an.
         guv = q/3.2 + (an.y > .7 ? vec2(.37,.11) : vec2(0.)); vec4 s = texture2D(tWall, guv); vec4 s2 = texture2D(tRock, q*.9);
         float st = smoothstep(.13,.22,s.g);
         vec3 stone = vC*(.25+1.2*s.r)*(.8+.4*s2.r)*mix(vec3(.93,.97,1.05), vec3(1.07,1.,.90), smoothstep(.5,1.5,s.r*2.));
-        alb = mix(vC*vec3(.80,.77,.72)*(.55+.5*s.r)*(.75+.5*s2.r), stone, st);
+        stone = mix(stone, vec3(dot(stone,vec3(.33)))*vec3(.94,.98,1.04), .45*uWalk);                             // grey mountain stone, not sandstone
+        vec4 s4 = texture2D(tRock, q*.07+.3);
+        stone *= mix(1., .62+.6*s4.r, uWalk);                                                                    // weather across the whole wall, not block by block
+        stone = mix(stone, stone*vec3(.50,.52,.50), uWalk*smoothstep(.5,.75,s4.g)*smoothstep(${(HOUSE.T + 2.2).toFixed(2)},${(HOUSE.T + 4.8).toFixed(2)},yy + (s4.r-.5)*2.)*(1.-flat_)*.8);   // damp running down from under the eave
+        alb = mix(vC*vec3(.44,.42,.385)*(.55+.5*s.r)*(.55+.9*s2.r)*mix(1., .62+.6*s4.r, uWalk), stone, st);
         float ms = smoothstep(.55,.8,texture2D(tRock, q*.11+.6).r*.75 + (1.-st)*.12 + smoothstep(1.2,-1.,yy)*.15)*smoothstep(6.,0.,yy)*(1.-flat_*.4);
         alb = mix(alb, vec3(.085,.115,.045)*(.6+.9*s2.r), ms*.75);                           // moss low down, thickest in the joints
         alb *= mix(1., .62, flat_);                                                   // trodden flags are darker than the wall faces
-        ao *= .6+.4*smoothstep(.06,.34,s.g); gsl = (s.ba-.5)*6.5 + (s2.ba-.5)*1.5*st;
+        ao *= .72+.28*smoothstep(.06,.34,s.g); gsl = (s.ba-.5)*5. + (s2.ba-.5)*2.2*st;
       } else if (vUv.x < 2.5) {                   // boards: seams, butt joints, nail heads
         wrap = .15;
         float bwid = mix(.31,.19,flat_), bd = u/bwid, cell = floor(bd), fb = fract(bd), hc = hash(vec2(cell,1.));
@@ -239,7 +243,7 @@ const DETAIL = `      vec3 an = abs(n); vec2 q = an.y > .7 ? vP.xz : (an.z > an.
         alb = mix(alb, vec3(.055,.042,.030)*(.4+1.3*dot(dd.rgb,vec3(.33))), mud*.8);                                                          // trodden earth and needles lying in the hollows and along the edges
         alb = mix(alb, vec3(.040,.030,.021)*(.6+.8*s2.r), smoothstep(.5,.95,rim+(s.g-.5)*.5)*.75);                         // wet earth packed into the edges
         float ms = smoothstep(.56,.86, rim*.42 + lowf*.5 + (1.-s.g)*.25 + s2.g*.12);
-        alb = mix(alb, vec3(.040,.068,.017)*(.5+1.1*s2.r)*mix(vec3(1.), vec3(1.3,1.2,.75), smoothstep(.6,.9,s2.g)), ms*.85);   // moss in the seams and on the ends
+        alb = mix(alb, vec3(.030,.047,.016)*(.5+1.1*s2.r)*mix(vec3(1.), vec3(1.3,1.2,.75), smoothstep(.6,.9,s2.g)), ms*.85);   // moss in the seams and on the ends
         alb *= mix(.8, 1., topf);                                                                             // the faces stay damp
         ao *= (.5+.5*smoothstep(.1,.5,s.g))*mix(1., .55, smoothstep(.3,1.,rim));
         alb = mix(vC*(.12+.62*s.r)*(.62+.66*s2.r)*vec3(.94,.97,1.03), alb, uWalk);                           // from the poster's distance the line stays as pale as it was
@@ -260,12 +264,22 @@ export function solidFrag(HPAD, SZ, bounce, detail) {
       float u = mix(vP.x*abs(n.z) + vP.z*abs(n.x), vP.x, flat_), w = mix(yy, vP.z, flat_);
       float rs = length(vP.xz - vec2(0., ${SZ.toFixed(1)}));
       if (vUv.x > 3.5 && vUv.x < 4.5) {           // glass with the room lit behind it
-        float v = noise(vec2(u*.9, yy*.8)+3.), v2 = noise(vec2(u*3.1, yy*2.3)+11.);
-        float shelf = smoothstep(.35,.5,noise(vec2(u*.7+5., floor(yy*1.6)*3.7)));          // things on shelves, a beam, the far wall
-        vec3 g = vC*(1.15 + 1.5*v) * (.55+.45*v2) * mix(.62, 1., shelf);
-        g += vec3(1.,.8,.5)*1.6*smoothstep(.78,.95,noise(vec2(u*.55, yy*.6)+7.));         // the lamp itself, somewhere inside
         vec3 vd = normalize(vP-camPos); float fr = pow(1.-abs(dot(vd,n)),3.);
-        g = mix(g, vec3(.30,.38,.46), fr*.6);
+        float fz = step(.5, abs(n.z)), a0 = mix(vP.z, vP.x, fz), ra = mix(vd.z, vd.x, fz), ri = max(-dot(vd,n), .02);     // the room behind the glass, seen in depth
+        float up = step(${(T + 4.8).toFixed(2)}, yy), yf = ${HPAD.toFixed(2)} + mix(${(T + .25).toFixed(2)}, ${(T + 5.0).toFixed(2)}, up), yc = yf + mix(4.3, 3.4, up);
+        float ac = (floor(a0/8.+.5))*8., tb = 5.2/ri, ty = ((vd.y > 0. ? yc : yf) - vP.y)/(abs(vd.y) < 1e-4 ? 1e-4 : vd.y), tl = ((ra > 0. ? ac+4. : ac-4.) - a0)/(abs(ra) < 1e-4 ? 1e-4 : ra);
+        float tt = min(tb, min(ty, tl)); vec3 h = vec3(a0 + ra*tt, vP.y + vd.y*tt, ri*tt);
+        vec3 wn, wc; vec2 wq;
+        if (tt == tb) { wn = vec3(0.,0.,-1.); wq = h.xy; float shelf = step(.5, fract(h.y*1.7))*step(hash(vec2(floor(h.x*1.1), floor(h.y*1.7))), .55); wc = mix(vec3(.50,.36,.22), vec3(.16,.10,.06), shelf)*(.7+.6*hash(vec2(floor(h.x*9.), floor(h.y*1.7)))*shelf); }
+        else if (tt == ty) { wn = vec3(0., vd.y > 0. ? -1. : 1., 0.); wq = h.xz; wc = vd.y > 0. ? vec3(.30,.20,.12)*(.5+.5*step(.12, fract(h.x*.9))) : vec3(.34,.22,.13)*(.75+.25*hash(vec2(floor(h.x*5.), 1.))); }
+        else { wn = vec3(ra > 0. ? -1. : 1., 0., 0.); wq = h.zy; wc = vec3(.46,.34,.22)*(.8+.2*step(.5, fract(h.y*2.))); }
+        wc *= .75+.5*noise(wq*3.);
+        vec3 lamp = vec3(ac + 1.6*sin(ac*1.3+1.), yf + 2.05, 2.6), L = lamp - h; float ld = dot(L,L);
+        vec3 g = wc*vec3(1.,.66,.36)*(.10 + 5.5*max(dot(wn, L*inversesqrt(ld)), 0.)/(1.+ld*.55));
+        vec3 pc = vec3(a0, vP.y, 0.) - lamp, rdl = vec3(ra, vd.y, ri); float tcl = clamp(-dot(pc, rdl), 0., tt); vec3 cl = pc + rdl*tcl;
+        g += vec3(1.,.72,.40)*(3.5*exp(-dot(cl,cl)*30.) + .25*exp(-dot(cl,cl)*2.5));                            // the lamp and the air round it
+        g *= .55+.45*vC.r;
+        g = mix(g, vec3(.30,.38,.46)*.9, fr*.6 + .04);
         gl_FragColor = vec4(fogged(g, vP),1.); return;
       }
 ${detail ? DETAIL : LEGACY}
