@@ -102,6 +102,32 @@ function slab(g, x0, x1, z0, z1, yt, yb, col, r) {
   g.aux = keep;
 }
 
+// one stone carried up and bedded by hand: an irregular outline, its own thickness, lean and turn, sometimes a corner gone.
+function stone(g, cx, cz, w, d, yt, yb, col, r, sl = 0) {
+  const n = 9 + (r() * 4 | 0), yaw = (r() - .5) * .6, cy = Math.cos(yaw), sy = Math.sin(yaw), ex = 2.3 + r() * 3.2;
+  const tx = (r() - .5) * .16, tz = (r() - .5) * .12 - sl * .55, chip = r() < .45 ? r() * 6.2832 : -9, chipD = .55 + r() * .3;
+  const V = [[[cx, yt + (r() - .5) * .014, cz], [0, 0, 0], r() * .12]], T = [], bot = [];
+  const ph = r() * 6.28, lob = .05 + r() * .09;
+  for (let i = 0; i < n; i++) {
+    const a = (i + (r() - .5) * .6) / n * 6.2832, ca = Math.cos(a), sa = Math.sin(a);
+    let rad = Math.pow(Math.pow(Math.abs(ca), ex) + Math.pow(Math.abs(sa), ex), -1 / ex) * (.9 + r() * .16) * (1 + lob * Math.sin(a * 2 + ph));
+    if (chip >= 0) { let da = Math.abs(a - chip); da = Math.min(da, 6.2832 - da); if (da < .5) rad *= chipD + (1 - chipD) * da / .5; }
+    const lx = ca * rad * w / 2, lz = sa * rad * d / 2;
+    const P = (k, dy, yy) => { const x = lx * k, z = lz * k; return [cx + x * cy - z * sy, yy === undefined ? yt + x * tx + z * tz + dy : yy, cz + x * sy + z * cy]; };
+    const kin = .74 + r() * .14;
+    V.push([P(kin * .55, (r() - .5) * .02), [0, 0, 0], r() * .15], [P(kin, (r() - .5) * .016), [0, 0, 0], .45], [P(1, -(.014 + r() * r() * .05)), [0, 0, 0], 1]);
+    bot.push(P(1.05 + r() * .05, 0, yb));
+  }
+  for (let i = 0; i < n; i++) { const a = 1 + i * 3, b = 1 + ((i + 1) % n) * 3; T.push([0, b, a], [a, b, b + 1], [a, b + 1, a + 1], [a + 1, b + 1, b + 2], [a + 1, b + 2, a + 2]); }
+  for (const t of T) { const a = V[t[0]][0], b = V[t[1]][0], c = V[t[2]][0], ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; const nn = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; for (const k of t) { const N = V[k][1]; N[0] += nn[0]; N[1] += nn[1]; N[2] += nn[2]; } }
+  for (const v of V) { const N = v[1], l = Math.hypot(N[0], N[1], N[2]) || 1; N[0] /= l; N[1] /= l; N[2] /= l; }
+  for (const t of T) for (const k of t) g.v(V[k][0], V[k][1], col, null, [V[k][2], 0, 0]);
+  const side = col.map(v => v * .85), keep = g.aux; g.aux = [1, 0, 0];
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; g.quad(bot[j], bot[i], V[3 + i * 3][0], V[3 + j * 3][0], side); }
+  g.aux = keep;
+}
+const TUFTS = [];
+
 // ---------- world layout ----------
 // The cut runs along x = 0 from the foot (+z) to the summit at z = SZ. Sun sits in the plane of the cut.
 const SZ = -300, MH = qf('mh', 208), ML = qf('ml', 140), PAD = 10, CUTW = qf('cw', 3.3);
@@ -139,14 +165,14 @@ camera.position.copy(CAM); camera.lookAt(LOOK); camera.updateMatrixWorld();
 const TEXQ = parseInt(Q.get('tex') || '0') || ((matchMedia('(pointer:coarse)').matches || (navigator.deviceMemory || 8) < 4) ? 512 : 1024);
 const TEX = makeTextures(TEXQ, Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 const U = {
-  tRock: { value: TEX.tRock }, tWall: { value: TEX.tWall }, tWood: { value: TEX.tWood }, tBark: { value: TEX.tBark }, tBough: { value: TEX.tBough }, tDirt: { value: TEX.tDirt }, uWalk: { value: 0 },
+  tRock: { value: TEX.tRock }, tWall: { value: TEX.tWall }, tWood: { value: TEX.tWood }, tBark: { value: TEX.tBark }, tBough: { value: TEX.tBough }, tDirt: { value: TEX.tDirt }, tNeedle: { value: TEX.tNeedle }, uWalk: { value: 0 },
   sunDir: { value: SUN }, camPos: { value: CAM }, lightVP: { value: new THREE.Matrix4() }, shadowMap: { value: null },
   shTexel: { value: new THREE.Vector2() }, beamK: { value: qf('beam', 0.00030) }, fogK: { value: qf('fog', 0.0011) },
   sunI: { value: qf('sun', 7.5) }, ambI: { value: qf('amb', 0.58) },
   tearY: { value: 0.368 }, tearW: { value: 0.115 }, tearH: { value: 0.064 },
 };
 const LIT = `
-uniform sampler2D tRock, tWall, tWood, tBark, tBough, tDirt; uniform float uWalk;
+uniform sampler2D tRock, tWall, tWood, tBark, tBough, tDirt, tNeedle; uniform float uWalk;
 uniform vec3 sunDir, camPos; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform vec2 shTexel; uniform float beamK, fogK, sunI, ambI, tearY, tearW, tearH;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.-2.*f);
@@ -172,10 +198,16 @@ vec3 shade(vec3 alb, vec3 n, vec3 p, float ao, float wrap){
   float m = cutMask(p); float sh = m>0.005 ? shadowAt(p+n*0.05) : 0.;
   float ndl = clamp((dot(n,sunDir)+wrap)/(1.+wrap),0.,1.);
   if (wrap > .4) sh *= .18+.82*smoothstep(.34,.62,noise(p.xy*2.7+p.zx*2.1));
-  vec3 sun = vec3(1.,.95,.84)*sunI*ndl*sh*m*mix(1., .40, uWalk);
+  float dap = 0.;
+  if (uWalk > .5) {                                   // walking under them: the same sun finds holes in the canopy beside the cut
+    vec2 q = p.xz - sunDir.xz/sunDir.y*p.y; float a = noise(q*.21+3.), b = noise(q*1.25+11.), c = noise(q*4.3);
+    dap = smoothstep(.50,.68,a)*smoothstep(.45,.62,b*.72+c*.28)*(.3+.7*smoothstep(.3,.7,c))*(1.-m)*(1.-smoothstep(22.,60.,abs(p.x)))*.55;
+  }
+  vec3 sun = vec3(1.,.95,.84)*sunI*ndl*(sh*m + dap)*mix(1., .40, uWalk);
   vec3 amb = mix(vec3(.05,.07,.06), vec3(.40,.56,.74), n.y*.5+.5)*ao*ambI;
   amb += vec3(.62,.72,.86)*ambI*ao*0.9*pow(clamp(dot(n, normalize(vec3(-.35,.75,-.55)))*.5+.5,0.,1.),2.);   // the brighter side of the overcast
   amb += vec3(.70,.56,.32)*0.8*exp(-abs(p.x)/7.)*ao*smoothstep(${(SZ - 20).toFixed(1)}, ${(SZ).toFixed(1)}, p.z); // bounce off the lit cut
+  amb += uWalk*vec3(.40,.54,.62)*ambI*(.30+.70*ao)*.5*(.6+.4*n.y)*(1.-.6*m);   // sky coming down through the crowns: the wood is dim, not black
   return alb*(sun+amb);
 }
 float beamLen(vec3 d, float t){
@@ -192,6 +224,11 @@ vec3 fogged(vec3 c, vec3 p){
   float hgt = exp(-max(p.y,0.)/160.);
   float f = 1.-exp(-t*fogK*(.55+.9*hgt));
   c = mix(c, vec3(.105,.150,.165), f);
+  if (uWalk > .5) {                                   // damp air standing between the trunks: each rank of trees paler than the one in front
+    float off = smoothstep(4.,15.,abs(p.x))*smoothstep(26.,40.,length(p.xz - vec2(0., ${SZ.toFixed(1)})));
+    float lay = .7+.6*noise(vec2(p.x*.045+p.z*.06, p.y*.16+p.z*.02));
+    c = mix(c, mix(vec3(.095,.14,.15), vec3(.20,.235,.20), exp(-abs(p.x)/24.)), (1.-exp(-t*.013*lay))*off*.85);
+  }
   float band = exp(-pow((p.y-78.-40.*noise(p.xz*0.004))/30.,2.));
   if (band > .02 && t > 25.) {
     float wsp = fbm(p.xz*0.011 + vec2(p.y*0.035, 4.));
@@ -315,6 +352,7 @@ const mat = (frag, opt = {}) => new THREE.ShaderMaterial(Object.assign({ uniform
       float top = 1.-smoothstep(20.,28.,r + (noise(vP.xz*0.5)-.5)*4.);
       alb = mix(alb, mix(vec3(.26,.22,.17), vec3(.40,.36,.30), g1*.5+g2*.5), top);                 // bare rock and earth around her terrace
       if (uWalk > .5) {
+        ao = max(ao, .62);
         float nearK = 1.-smoothstep(40.,110.,dist);
         alb = mix(alb, alb*.42, inCut);                                                              // up close the eye has settled: earth is earth-dark, not sand
         vec2 pr = vec2(.8*vP.x - .6*vP.z, .6*vP.x + .8*vP.z);
@@ -332,6 +370,7 @@ const mat = (frag, opt = {}) => new THREE.ShaderMaterial(Object.assign({ uniform
         vec3 det = mix(litter, soil, inCut);
         float ms = smoothstep(.5,.72, noise(vP.xz*1.3+5.)*.6 + (1.-D.a)*.45)*smoothstep(1.3,3.,ax)*.75*(1.-top);
         det = mix(det, vec3(.032,.052,.015)*(.5+1.4*lum), ms);                                         // moss and low weeds toward the edges
+        det = mix(det, vec3(.020,.034,.011)*(.5+1.5*lum), inCut*(1.-smoothstep(1.2,1.7,ax))*smoothstep(.5,.72, noise(vP.xz*1.9+1.)*.65 + (1.-D.a)*.4)*.55*(1.-top));   // moss in the bedding between the stones
         alb = mix(alb, det, nearK); ao *= mix(1., (.55+.45*smoothstep(.25,.6,D.a))*(1.-.35*bp.x), nearK);
         n = bumpH(n, hgt*nearK*smoothstep(60.,8.,dist));
       }
@@ -400,6 +439,18 @@ function treeGeoNear(seed) {
           g.v(A, n, cA, [0, TS[i]]); g.v(E[i + 1], n, eB, [s, TS[i + 1]]); g.v(B, n, cB, [0, TS[i + 1]]);
         }
       }
+      if (f < .47) {                                                                // low enough to walk up to: twig ends with every needle on them
+        const cl = .027 + r() * .008, nt = Math.max(2, Math.round(l / .021));
+        for (let i = 0; i <= nt; i++) for (const s of i === nt ? [0] : [-1, 1]) {
+          const t = i === nt ? .97 : (.22 + .78 * (i + r() * .6) / nt), p = sp(Math.min(1, t)), out = i === nt ? 0 : .55 + r() * .5, fwd = i === nt ? 1 : .45 + r() * .4, dn = -(.25 + r() * .6);
+          let vx = px * s * out + dx * fwd, vy = dn, vz = pz * s * out + dz * fwd; const vl = Math.hypot(vx, vy, vz); vx /= vl; vy /= vl; vz /= vl;
+          const root = [p[0] + px * s * wd * .25 * r(), p[1] - .004 * r(), p[2] + pz * s * wd * .25 * r()], c2 = cl * (.75 + r() * .5), tip = [root[0] + vx * c2, root[1] + vy * c2 * .8, root[2] + vz * c2];
+          let wx = -vz, wz = vx; const wl = Math.hypot(wx, wz) || 1, hw = c2 * .46, tw = (r() - .5) * .5; wx *= hw / wl; wz *= hw / wl; const wy = tw * hw * .8;
+          const n = [dx * .3 + px * s * .2, .92, dz * .3 + pz * s * .2], cc = [4, f, r()];
+          const A = [root[0] - wx, root[1] - wy, root[2] - wz], B = [root[0] + wx, root[1] + wy, root[2] + wz], C = [tip[0] + wx, tip[1] + wy, tip[2] + wz], D = [tip[0] - wx, tip[1] - wy, tip[2] - wz];
+          g.v(A, n, cc, [-1, 0]); g.v(B, n, cc, [1, 0]); g.v(C, n, cc, [1, 1]); g.v(A, n, cc, [-1, 0]); g.v(C, n, cc, [1, 1]); g.v(D, n, cc, [-1, 1]);
+        }
+      }
       for (const t of [.28 + r() * .1, .52 + r() * .1, .78 + r() * .1]) {          // sprays hanging from the bough, across it
         const p = sp(t), h = wd * (.5 + r() * .3) * (1 - t * .35), hang = h * (1.5 + r() * .7), fw = hang * (.2 + r() * .5), sk = (r() - .5) * .5, n = [dx * .75, .55, dz * .75];
         const ax = px + dx * sk, az = pz + dz * sk, c0 = [t * .5, f, rd], c1 = [Math.min(1, t * .5 + .5), f, rd];
@@ -446,6 +497,15 @@ const treeMat = mat(`
         alb = mix(alb, bk, nearK); ao = mix(ao, .18+.82*smoothstep(.05,.55,s.g), nearK);
         n = bumpN(n, buv, (s.ba-.5)*9.*nearK);
       }
+    }
+    else if (vC.x > 3.5) {                   // twig ends close to: needle by needle
+      float dist = length(vP-camPos); vec4 b = texture2D(tNeedle, vec2(vUv.x*.5+.5, vUv.y));
+      if (dist > 30. || b.a < mix(.42,.8,smoothstep(14.,30.,dist))) discard;
+      alb = vI*(.30+1.55*b.r)*(.75+.5*vC.z);
+      alb = mix(alb, alb*vec3(1.5,1.7,1.0)+vec3(.005,.012,0.), b.g*.85);
+      alb = mix(alb, vec3(.055,.040,.028), step(.5,b.b)*step(b.g,.1));
+      ao = max(mix(.04, 1.15, pow(vC.y,1.6)), .5)*(.8+.4*b.r);
+      if (!gl_FrontFacing) n = -n; n = normalize(n + vec3(0.,.8,0.));
     }
     else if (vC.x > 1.5) {
       float o = vC.x-2.;
@@ -567,11 +627,18 @@ const treeMat = mat(`
   while (z > SZ + 9.8) {
     const y = groundH(0, z), sl = (groundH(0, z - 0.5) - y) / 0.5;
     const k = rr(.8, 1.12), w = rr(1.15, 1.35), sk = rr(-.06, .06);
-    const cuts = [-w + sk, w + sk], nst = RS() < .35 ? 2 : 3;
-    for (let i = 1; i < nst; i++) cuts.push(-w + sk + 2 * w * (i / nst + (RS() - .5) * .22)); cuts.sort((a, b) => a - b);
-    for (let i = 0; i < nst; i++) {
-      const kk = k * (.86 + RS() * .28), hue = (RS() - .5) * .07, c = [TIMB[0] * kk * (1 + hue), TIMB[1] * kk, TIMB[2] * kk * (1 - hue)];
-      slab(g, cuts[i] + (i ? .012 + RS() * .02 : 0), cuts[i + 1] - (i < nst - 1 ? .012 + RS() * .02 : 0), z - 0.26 - RS() * .05, z + 0.20 + (RS() - .5) * .07, y + 0.13 + (RS() - .5) * .02, y - 0.35, c, RS);
+    // each row is whatever stones were to hand: wide and narrow, thick and thin, bedded where they sat best
+    let x = -w + sk + (RS() - .5) * .3; const xe = w + sk + (RS() - .5) * .3;
+    while (x < xe - .22) {
+      let wi = .34 + RS() * RS() * 1.15; if (xe - x - wi < .3) wi = xe - x;
+      const di = Math.min(.74, .36 + RS() * .22 + wi * .16), kk = k * (.8 + RS() * .4), hue = (RS() - .5) * .09, c = [TIMB[0] * kk * (1 + hue), TIMB[1] * kk, TIMB[2] * kk * (1 - hue)];
+      const czz = z - .03 + (RS() - .5) * .16, lift = (RS() - .5) * .08 + (wi > .9 ? .02 : 0);
+      if (RS() > .09) stone(g, x + wi / 2, czz, wi - .01, di, y + 0.085 + lift, y - 0.35, c, RS, sl);
+      else if (RS() < .6) stone(g, x + wi * (.3 + RS() * .4), czz + (RS() - .5) * .2, .2 + RS() * .14, .18 + RS() * .1, y + 0.04 + RS() * .04, y - 0.3, c, RS, sl);   // one gone, a cobble kicked into the gap
+      const gap = .025 + RS() * RS() * .11;
+      if (RS() < .8) TUFTS.push([x + wi + gap / 2, czz + (RS() - .5) * di * .7, .32 + RS() * .4]);        // grass finds the joints
+      if (RS() < .6) TUFTS.push([x + wi * RS(), czz + (RS() < .5 ? -1 : 1) * (di / 2 + .03 + RS() * .06), .3 + RS() * .45]);
+      x += wi + gap;
     }
     z -= Math.min(ds / Math.hypot(1, sl), .30 / Math.max(sl, .01));
   }
@@ -636,6 +703,7 @@ const treeMat = mat(`
     const k = Math.floor(zz / CH); if (!chunks.has(k)) chunks.set(k, []);
     chunks.get(k).push([x, zz, .7 + rg() * .8 + edge * .6, rg() * 6.28, rg(), pch]);
   }
+  for (const t of TUFTS) { const k = Math.floor(t[1] / CH); if (!chunks.has(k)) chunks.set(k, []); chunks.get(k).push([t[0], t[1], t[2], rg() * 6.28, rg(), .3 + rg() * .6]); }
   LOD.grass = [];
   for (const [k, L] of chunks) {
     const im = new THREE.InstancedMesh(geo, gm, L.length);

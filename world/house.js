@@ -40,6 +40,13 @@ export function buildHouse(g, y0, zc, rr) {
   { const a = [-9.9, Y(T + 3.85), Z(6.3)], b = [9.9, Y(T + 3.85), Z(6.3)], c = [9.9, Y(T + 4.65), Z(1.0)], d = [-9.9, Y(T + 4.65), Z(1.0)];
     g.quad(a, b, c, d, SHK); const dn = p => [p[0], p[1] - .22, p[2]]; id(0); g.quad(dn(a), dn(d), dn(c), dn(b), k(OAK, .55)); }
   id(0);
+  for (let x = -9.3; x < 9.4; x += 1.24) {                                                                 // rafters carrying the porch roof
+    const keep = g.aux, hw = .055, yF = Y(T + 3.85 - .22 - .17), yB = Y(T + 4.65 - .22 - .17), zF = Z(6.3), zB = Z(1.0), c = k(OAK, rr(.5, .7)); g.aux = [2, (x * 3.77 + 9) % 1, 3];
+    g.quad([x - hw, yF, zF], [x - hw, yB, zB], [x + hw, yB, zB], [x + hw, yF, zF], c);
+    g.quad([x + hw, yF, zF], [x + hw, yB, zB], [x + hw, yB + .19, zB], [x + hw, yF + .19, zF], c);
+    g.quad([x - hw, yF, zF], [x - hw, yF + .19, zF], [x - hw, yB + .19, zB], [x - hw, yB, zB], c);
+    g.aux = keep;
+  }
   B(-9.9, 9.9, T + 3.6, T + 3.86, 6.1, 6.32, k(OAK, .8));
   g.cyl([0, Y(ry(0) + .5), Z(-13.9)], [0, Y(ry(0) + .5), Z(3.4)], .3, .3, 8, WOOD2, OAK);                 // ridge log
   for (const sx of [-1, 1]) g.cyl([sx * 14.2, Y(ry(14.2) - .15), Z(-13.8)], [sx * 14.2, Y(ry(14.2) - .15), Z(3.3)], .22, .22, 7, WOOD2, OAK);  // eave purlins
@@ -153,6 +160,12 @@ const DETAIL = `      vec3 an = abs(n); vec2 q = an.y > .7 ? vP.xz : (an.z > an.
             float grey = smoothstep(.3,.7,wv.g*.6+s.g*.5) * .75;
             alb = mix(alb, vec3(dot(alb,vec3(.33)))*vec3(.92,.95,1.0)*1.05, grey);                                         // silvered where the weather gets at it
             alb *= mix(.62, 1., smoothstep(0., .5, yy - 2.65 + wv.r*.3));                                 // dark at the foot from rain splash
+            float dr = step(abs(vP.x),1.5)*step(abs(lz-1.09),.05)*step(.5,n.z)*uWalk;                     // the door leaves
+            float hd = length(vec2(abs(vP.x)-.30, yy-${(HOUSE.T + 1.52).toFixed(2)})/vec2(.30,.50));
+            alb = mix(alb, alb*vec3(.50,.44,.38), dr*(1.-smoothstep(.25,1.,hd + (wv.g-.5)*.5))*.7);        // darkened where hands push it
+            float kick = dr*(1.-smoothstep(${(HOUSE.T + .3).toFixed(2)},${(HOUSE.T + 1.0).toFixed(2)},yy + (wv.r-.5)*.5));
+            alb = mix(alb, vec3(dot(alb,vec3(.33)))*vec3(1.25,1.22,1.18)+.012, kick*(.35+.5*smoothstep(.45,.7,s.r)));   // scuffed pale and dusty at the foot
+            alb *= 1.-.5*dr*smoothstep(.62,.8,texture2D(tRock, vec2(vP.x*.9, yy*.08)+vA.y).g)*step(.3,wv.r);     // rain streaks
             ao *= .6+.4*s.g; gsl = (s.ba-.5)*3.5;
           }
         } else if (vA.z > .5) {                   // end grain: rings, heart, drying cracks, the marks of the cut
@@ -169,19 +182,25 @@ const DETAIL = `      vec3 an = abs(n); vec2 q = an.y > .7 ? vP.xz : (an.z > an.
           alb *= .93+.12*kerf; gsl = dr*(kerf-.5)*.5 + (t2.ba-.5)*1.2; guv = e;
           alb = mix(alb, alb*vec3(.55,.56,.52), smoothstep(.45,.75,t1.r*.7+texture2D(tRock,e*.25+sd).g*.5)*.7);         // weather and dirt
           ao *= 1.-.5*crack;
+        } else if (n.y < -.5) {                   // the porch ceiling: boards laid over the rafters, running front to back
+          float bd = vP.x/.165, cell = floor(bd), fb = fract(bd), hc = hash(vec2(cell,5.)), edge = min(fb,1.-fb)*.165;
+          guv = vec2(vP.x*2.+hc*7.3, vP.z*.5+hc*5.1); vec4 s = texture2D(tWood, guv); vec4 s2 = texture2D(tRock, vP.xz*.3);
+          alb = vC*(.65+.6*hc)*(.35+.95*s.r)*(.8+.4*s2.r); alb *= mix(.12, 1., smoothstep(.0015,.005,edge));
+          alb = mix(alb, alb*vec3(.5,.5,.52), smoothstep(.55,.75,s2.g)*.6);                                   // old damp
+          ao *= .55+.45*smoothstep(0.,.02,edge); gsl = (s.ba-.5)*3.;
         } else {
           vec4 s = texture2D(tWood, q*vec2(2.,.5)); alb = vC*(.5+.75*s.r); gsl = (s.ba-.5)*3.; guv = q*vec2(2.,.5);
         }
       } else if (vUv.x < 1.5) {                   // laid stone: uneven courses, each block its own grey, mortar set back
         wrap = .2;
         guv = q/3.2 + (an.y > .7 ? vec2(.37,.11) : vec2(0.)); vec4 s = texture2D(tWall, guv); vec4 s2 = texture2D(tRock, q*.9);
-        float st = smoothstep(.14,.22,s.g);
-        vec3 stone = vC*(.25+1.2*s.r)*(.8+.4*s2.r)*mix(vec3(.90,.96,1.08), vec3(1.10,1.,.86), smoothstep(.5,1.5,s.r*2.));
-        alb = mix(vec3(.21,.20,.185)*(.7+.6*s2.r), stone, st);
+        float st = smoothstep(.13,.22,s.g);
+        vec3 stone = vC*(.25+1.2*s.r)*(.8+.4*s2.r)*mix(vec3(.93,.97,1.05), vec3(1.07,1.,.90), smoothstep(.5,1.5,s.r*2.));
+        alb = mix(vC*vec3(.80,.77,.72)*(.55+.5*s.r)*(.75+.5*s2.r), stone, st);
         float ms = smoothstep(.55,.8,texture2D(tRock, q*.11+.6).r*.75 + (1.-st)*.12 + smoothstep(1.2,-1.,yy)*.15)*smoothstep(6.,0.,yy)*(1.-flat_*.4);
         alb = mix(alb, vec3(.085,.115,.045)*(.6+.9*s2.r), ms*.75);                           // moss low down, thickest in the joints
         alb *= mix(1., .62, flat_);                                                   // trodden flags are darker than the wall faces
-        ao *= .25+.75*smoothstep(.1,.3,s.g); gsl = (s.ba-.5)*5. + (s2.ba-.5)*1.5*st;
+        ao *= .6+.4*smoothstep(.06,.34,s.g); gsl = (s.ba-.5)*6.5 + (s2.ba-.5)*1.5*st;
       } else if (vUv.x < 2.5) {                   // boards: seams, butt joints, nail heads
         wrap = .15;
         float bwid = mix(.31,.19,flat_), bd = u/bwid, cell = floor(bd), fb = fract(bd), hc = hash(vec2(cell,1.));
@@ -213,15 +232,15 @@ const DETAIL = `      vec3 an = abs(n); vec2 q = an.y > .7 ? vP.xz : (an.z > an.
         alb *= mix(.55, 1.08, smoothstep(.3,.62,s3.g));                                                      // darker mineral bands through the block
         alb = mix(alb, alb*vec3(1.16,.98,.78), smoothstep(.55,.78,s3.r*1.6-.2*s.g)*.4);                       // iron staining
         alb = mix(alb, vec3(.150,.158,.135)*(.7+.6*s2.r), smoothstep(.58,.66,s2.g)*smoothstep(.45,.62,s3.b)*.6);   // pale crust lichen in spots
-        float rim = vA.x;
+        float rim = vA.x*mix(.5, 1., topf)*(.35+.65*smoothstep(.30,.62,texture2D(tRock, vP.xz*.31+o).g + (s3.r-.5)*.4));   // moss and earth take some edges and leave others bare
         float lowf = texture2D(tRock, vP.xz*.09).r;
         vec4 dd = texture2D(tDirt, vP.xz/1.9 + o);
         float mud = smoothstep(.62,.9, rim*.6 + (1.-s.g)*.5 + lowf*.4 + (dd.a-.5)*.2)*topf;
         alb = mix(alb, vec3(.055,.042,.030)*(.4+1.3*dot(dd.rgb,vec3(.33))), mud*.8);                                                          // trodden earth and needles lying in the hollows and along the edges
         alb = mix(alb, vec3(.040,.030,.021)*(.6+.8*s2.r), smoothstep(.5,.95,rim+(s.g-.5)*.5)*.75);                         // wet earth packed into the edges
-        float ms = smoothstep(.62,.92, rim*.42 + lowf*.5 + (1.-s.g)*.25 + s2.g*.12);
-        alb = mix(alb, vec3(.030,.042,.016)*(.5+1.1*s2.r)*mix(vec3(1.), vec3(1.3,1.2,.75), smoothstep(.6,.9,s2.g)), ms*.7);   // moss in the seams and on the ends
-        alb *= mix(.6, 1., topf);                                                                             // the faces stay damp
+        float ms = smoothstep(.56,.86, rim*.42 + lowf*.5 + (1.-s.g)*.25 + s2.g*.12);
+        alb = mix(alb, vec3(.040,.068,.017)*(.5+1.1*s2.r)*mix(vec3(1.), vec3(1.3,1.2,.75), smoothstep(.6,.9,s2.g)), ms*.85);   // moss in the seams and on the ends
+        alb *= mix(.8, 1., topf);                                                                             // the faces stay damp
         ao *= (.5+.5*smoothstep(.1,.5,s.g))*mix(1., .55, smoothstep(.3,1.,rim));
         alb = mix(vC*(.12+.62*s.r)*(.62+.66*s2.r)*vec3(.94,.97,1.03), alb, uWalk);                           // from the poster's distance the line stays as pale as it was
         gsl = ((s.ba-.5)*4.5 + (s2.ba-.5)*3.)*mix(.45, 1., step(.5, n.y));
@@ -250,13 +269,26 @@ export function solidFrag(HPAD, SZ, bounce, detail) {
         gl_FragColor = vec4(fogged(g, vP),1.); return;
       }
 ${detail ? DETAIL : LEGACY}
+      float por = (1.-smoothstep(9.5,11.5,abs(vP.x)))*smoothstep(.9,1.1,lz)*(1.-smoothstep(5.6,6.6,lz))*(1.-smoothstep(${(T + 4.4).toFixed(2)},${(T + 4.9).toFixed(2)},yy))*step(${(T - .1).toFixed(2)},yy)*uWalk;
+      float pd = max(6.4 - lz, .25), pdb = max(7.4 - lz, .5), phh = clamp(${(T + 3.7).toFixed(2)} - yy, .03, 4.), py = max(yy - ${T.toFixed(2)}, .02);
+      float skyv = n.y > .5 ? 1.1*(1. - pd/sqrt(pd*pd+phh*phh)) : (n.y < -.5 ? .05 : .9*phh/sqrt(phh*phh+pd*pd));       // how much sky each surface sees out under the eave
+      float bnc = n.y > .5 ? 0. : (n.y < -.5 ? .5*(1. - pdb/sqrt(pdb*pdb+py*py)) : .5*py/sqrt(py*py+pdb*pdb)*(.3+.7*max(n.z,0.)));   // and how much of the sunlit terrace
+      skyv *= mix(1., .45+.55*smoothstep(0.,.3,py), step(n.y,.5));                                                           // the foot of the wall sits in its own shade
+      float door = step(abs(vP.x),1.5)*step(lz,1.2)*step(yy,${(T + 3.15).toFixed(2)});
+      skyv *= mix(1., (.5+.5*smoothstep(0.,.22,1.5-abs(vP.x)))*(.5+.5*smoothstep(0.,.35,${(T + 3.15).toFixed(2)}-yy)), door);   // the door stands back in its frame
+      ao *= mix(1., clamp(skyv, .05, 1.), por);
       vec3 c = shade(alb, n, vP, ao, wrap);
+      c += alb*vec3(1.,.84,.60)*sunI*.085*bnc*por;                                                                           // light thrown in off the terrace
       if (iron > .5) { vec3 vd = normalize(vP-camPos); vec3 rf = reflect(vd, n); c += mix(vec3(.02,.03,.03), vec3(.40,.50,.62), smoothstep(-.2,.6,rf.y))*ambI*(.10+.5*pow(1.-max(dot(-vd,n),0.),4.)); }   // dull sky sheen on forged iron
       c += alb*vec3(1.,.84,.58)*sunI*${bounce.toFixed(3)}*(.25+.75*max(n.z,0.))*(1.-smoothstep(32.,44.,rs))*smoothstep(-14.,4.,yy);   // light thrown back up off the sunlit ground
-      // window light on the porch
-      float por = (1.-smoothstep(9.5,11.5,abs(vP.x)))*smoothstep(.9,1.1,lz)*(1.-smoothstep(4.5,7.5,lz))*(1.-smoothstep(${(T + 4.2).toFixed(2)},${(T + 4.9).toFixed(2)},yy))*step(${(T - .1).toFixed(2)},yy);
-      float wl = exp(-pow((abs(vP.x)-5.1)/2.6,2.)) + .5*exp(-pow((abs(vP.x)-10.2)/1.6,2.));
-      c += alb*vec3(1.,.62,.32)*.38*por*wl*exp(-(lz-1.)/2.2);
+      // window light on the porch: each lit window is a soft lamp the size of itself
+      if (por > .01 || (abs(vP.x) < 12.5 && lz > .9 && lz < 9.)) {
+        float sx = vP.x < 0. ? -1. : 1.;
+        vec3 L1 = vec3(sx*5.1, ${(HPAD + T + 2.25).toFixed(2)}, ${(SZ + 1.1).toFixed(2)}) - vP, L2 = vec3(sx*10.2, ${(HPAD + T + 2.25).toFixed(2)}, ${(SZ + 1.1).toFixed(2)}) - vP;
+        float d1 = dot(L1,L1), d2 = dot(L2,L2);
+        float w1 = max(dot(n, L1)*inversesqrt(d1), 0.)*max(-L1.z, 0.)*inversesqrt(d1)/(d1+2.2)*3.6 + max(dot(n, L2)*inversesqrt(d2), 0.)*max(-L2.z, 0.)*inversesqrt(d2)/(d2+1.5)*1.7;
+        c += alb*vec3(1.,.60,.28)*w1*mix(.45, 1., uWalk);
+      }
       gl_FragColor = vec4(fogged(c, vP),1.);
     }`;
 }

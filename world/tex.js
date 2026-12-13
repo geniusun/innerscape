@@ -68,10 +68,12 @@ function wall(S, aniso) {
     let rw = rows[0]; for (const q of rows) if (y >= q[0]) rw = q;
     const st = rw[2]; let xx = x; while (xx < st[0][0]) xx += M; while (xx >= st[0][0] + M) xx -= M;
     let s = st[0]; for (const q of st) if (xx >= q[0]) s = q;
-    const e = Math.min(xx - s[0], s[0] + s[1] - xx, y - rw[0], rw[0] + rw[1] - y) - .007 - .006 * s[3];
-    const body = sst(0, .012, e), sp = rs();
-    Hm[i] = e < 0 ? .08 + .10 * fine[i] : .2 + body * (.22 + .2 * s[3]) + (surf[i] - .5) * .55 * body + (rid[i] - .5) * .22 * body + fine[i] * .06 + sp * .04;   // a hammer-dressed face, not a cushion
-    Tn[i] = e < 0 ? .62 + .3 * fine[i] : s[2] * (.6 + .8 * surf[i]) * (.85 + .3 * fine[i]) * (.9 + .2 * (rid[i] - .5)) + (sp - .5) * .14;
+    const dx = Math.min(xx - s[0], s[0] + s[1] - xx), dy = Math.min(y - rw[0], rw[0] + rw[1] - y), rc = .03 + .06 * s[3];
+    let e = dx < rc && dy < rc ? rc - Math.hypot(rc - dx, rc - dy) : Math.min(dx, dy);                       // corners knocked round
+    e -= .009 + .012 * s[3] + (surf[i] - .5) * .022;                                                             // joints as wide as the stones left them
+    const body = sst(0, .05, e), sp = rs(), tone = .66 + (s[2] - .42) * .58;
+    Hm[i] = e < 0 ? .05 + .05 * fine[i] + .03 * surf[i] : .2 + body * (.3 + .25 * s[3]) + (surf[i] - .5) * .5 * body + (rid[i] - .5) * .22 * body + fine[i] * .06 + sp * .04;   // a rough face that stands proud of its bed
+    Tn[i] = e < 0 ? .95 + .3 * (fine[i] - .5) + (sp - .5) * .3 : tone * (.6 + .8 * surf[i]) * (.85 + .3 * fine[i]) * (.9 + .2 * (rid[i] - .5)) + (sp - .5) * .14;
   }
   return pack(S, Hm, Tn, 12, aniso);
 }
@@ -79,17 +81,17 @@ function wall(S, aniso) {
 // weathered sawn timber: u across the grain (0.5 m), v along it (2 m)
 function wood(S, aniso) {
   const warp = fbmT(S, 3, 2, 4, 201), fib = fbmT(S, 128, 4, 3, 202), fib2 = fbmT(S, 256, 8, 2, 203), stain = fbmT(S, 4, 2, 4, 204), pore = fbmT(S, 256, 24, 2, 205, true), chk = lattice(S, 40, 2, 206), r = rng(5);
-  const knots = [[.22, .31, .020], [.71, .78, .028], [.55, .12, .014]];
+  const knots = [[.22, .31, .011], [.71, .78, .015], [.55, .12, .008]];
   const Hm = new Float32Array(S * S), Tn = new Float32Array(S * S);
   for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
     const i = py * S + px, u = px / S, v = py / S;
-    let ph = u * 11 + (warp[i] - .5) * 5.5, kd = 0;
-    for (const k of knots) { let du = u - k[0], dv = (v - k[1]); du -= Math.round(du); dv -= Math.round(dv); du *= .5; dv *= 2; const d2 = (du * du + dv * dv * .35) / (k[2] * k[2]); ph += 2.2 * Math.exp(-d2 * .18) * (du > 0 ? 1 : -1); kd = Math.max(kd, Math.exp(-d2)); }
+    let ph = u * 34 + (warp[i] - .5) * 9, kd = 0;
+    for (const k of knots) { let du = u - k[0], dv = (v - k[1]); du -= Math.round(du); dv -= Math.round(dv); du *= .5; dv *= 2; const d2 = (du * du + dv * dv * .35) / (k[2] * k[2]); ph += 3.2 * Math.exp(-d2 * .18) * (du > 0 ? 1 : -1); kd = Math.max(kd, Math.exp(-d2)); }
     const f = ph - Math.floor(ph), late = sst(.55, .9, f) * (1 - sst(.93, 1, f));
     const fb = fib[i] * .6 + fib2[i] * .4;
     const po = sst(.80, .93, pore[i]), ck = 1 - sst(0, .02, Math.abs(chk[i] - .5)) * sst(.45, .6, stain[i]);     // open pores; weather checks along the grain
-    Hm[i] = .35 + .30 * late + .30 * fb - .25 * kd - .2 * po - .3 * (1 - ck);
-    Tn[i] = (1.1 - .5 * late) * (.62 + .76 * fb) * (.75 + .5 * stain[i]) * (1 - .6 * kd) * (1 - .35 * po) * (.45 + .55 * ck) + (r() - .5) * .09;
+    Hm[i] = .35 + .20 * late + .36 * fb - .25 * kd - .2 * po - .3 * (1 - ck);
+    Tn[i] = (1.06 - .3 * late) * (.62 + .76 * fb) * (.75 + .5 * stain[i]) * (1 - .6 * kd) * (1 - .35 * po) * (.45 + .55 * ck) + (r() - .5) * .09;
   }
   return pack(S, Hm, Tn, 10, aniso);
 }
@@ -200,6 +202,37 @@ function dirt(S, aniso) {
   return t;
 }
 
+
+// the end of one spruce twig, about 45 cm of it, root at v=0: needles drawn one by one, standing off the twig all round and raked forward.
+// R tone, G this year's growth, B bare wood, A cover.
+function needle(S, aniso) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d'), r = rng(77), k = S / 512;
+  x.clearRect(0, 0, S, S); x.lineCap = 'round';
+  const twigs = [];
+  const twig = (x0, y0, ang, len, depth) => {
+    const n = Math.max(5, len / (3.1 * k) | 0), bend = (r() - .5) * .3, pts = [];
+    let px = x0, py = y0;
+    for (let i = 0; i <= n; i++) { const a = ang + bend * i / n; pts.push([px, py, a, i / n]); px += Math.cos(a) * len / n; py += Math.sin(a) * len / n; }
+    twigs.push([pts, depth]);
+    if (depth < 2) { let sd = r() < .5 ? 1 : -1; for (let i = (depth ? 10 : 6) + (r() * 6 | 0); i < n - 8; i += 15 + (r() * 9 | 0)) { const p = pts[i]; twig(p[0], p[1], p[2] + sd * (.55 + r() * .3), len * (1 - p[3]) * (.5 + r() * .25) + 26 * k, depth + 1); sd = -sd; } }
+  };
+  twig(S * .5, 2, Math.PI / 2, S * .9, 0);
+  twigs.sort((a, b) => a[1] - b[1]);
+  for (const pass of [0, 1]) for (const [pts, depth] of twigs) {
+    if (pass === 0) { x.strokeStyle = 'rgb(70,0,255)'; x.lineWidth = Math.max(1.2, (3.4 - depth) * k); x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.stroke(); continue; }
+    for (const p of pts) for (let j = 0; j < 3; j++) {
+      const young = Math.max(0, (p[3] - .72) / .28), sd = j === 2 ? (r() - .5) * .5 : (j ? 1 : -1) * (.5 + r() * .65), a = p[2] + sd, l = (j === 2 ? 9 + r() * 8 : 15 + r() * 10) * k * (1 - young * .3);
+      const tone = 70 + r() * 150 | 0, g = young > 0 && r() < .5 + young ? 150 + r() * 100 | 0 : 0, cvn = (r() - .5) * .3;
+      x.strokeStyle = `rgb(${tone},${g},0)`; x.lineWidth = Math.max(1.1, 1.5 * k);
+      x.beginPath(); x.moveTo(p[0], p[1]); x.quadraticCurveTo(p[0] + Math.cos(a + cvn) * l * .5, p[1] + Math.sin(a + cvn) * l * .5, p[0] + Math.cos(a) * l, p[1] + Math.sin(a) * l); x.stroke();
+    }
+  }
+  const im = x.getImageData(0, 0, S, S).data, d = new Uint8Array(S * S * 4);
+  for (let i = 0; i < S * S; i++) { const a = im[i * 4 + 3]; d[i * 4] = a ? im[i * 4] : 110; d[i * 4 + 1] = im[i * 4 + 1]; d[i * 4 + 2] = im[i * 4 + 2]; d[i * 4 + 3] = a; }
+  const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true;
+  return t;
+}
+
 export function makeTextures(S, aniso) {
-  return { tRock: rock(S, aniso), tWall: wall(S, aniso), tWood: wood(S, aniso), tBark: bark(S, aniso), tBough: bough(S, aniso), tDirt: dirt(S, aniso) };
+  return { tRock: rock(S, aniso), tWall: wall(S, aniso), tWood: wood(S, aniso), tBark: bark(S, aniso), tBough: bough(S, aniso), tDirt: dirt(S, aniso), tNeedle: needle(S, aniso) };
 }
