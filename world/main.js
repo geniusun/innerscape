@@ -227,7 +227,7 @@ vec3 fogged(vec3 c, vec3 p){
   if (uWalk > .5) {                                   // damp air standing between the trunks: each rank of trees paler than the one in front
     float off = smoothstep(4.,15.,abs(p.x))*smoothstep(26.,40.,length(p.xz - vec2(0., ${SZ.toFixed(1)})));
     float lay = .7+.6*noise(vec2(p.x*.045+p.z*.06, p.y*.16+p.z*.02));
-    c = mix(c, mix(vec3(.095,.14,.15), vec3(.20,.235,.20), exp(-abs(p.x)/24.)), (1.-exp(-t*.017*lay))*off*.88);
+    c = mix(c, mix(vec3(.095,.14,.15), vec3(.20,.235,.20), exp(-abs(p.x)/24.)), (1.-exp(-t*.021*lay))*off*.88);
   }
   float band = exp(-pow((p.y-78.-40.*noise(p.xz*0.004))/30.,2.));
   if (band > .02 && t > 25.) {
@@ -537,7 +537,7 @@ const treeMat = mat(`
     }
     vec3 c = shade(alb, n, vP, ao, .45);
     float m = cutMask(vP);
-    c += alb*vec3(.42,.56,.62)*ambI*uWalk*(1.-.7*m)*(.5+.5*smoothstep(-.2,.6,n.y))*(vC.x < -.5 ? .25 : 1.);           // sky light scattered down among the boughs
+    c += alb*vec3(.55,.74,.80)*ambI*uWalk*(1.-.7*m)*(.5+.5*smoothstep(-.2,.6,n.y))*(vC.x < -.5 ? .25 : 1.);           // sky light scattered down among the boughs
     vec3 vd = normalize(vP-camPos);
     c += alb*vec3(1.,.95,.6)*sunI*.9*m*ao*pow(max(dot(vd,sunDir),0.),2.)*shadowAt(vP+sunDir*1.5);   // needles lit through from behind
     gl_FragColor = vec4(fogged(c, vP),1.);
