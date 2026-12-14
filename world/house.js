@@ -256,15 +256,16 @@ const DETAIL = `      vec3 an = abs(n); vec2 q = an.y > .7 ? vP.xz : (an.z > an.
 export function solidFrag(HPAD, SZ, bounce, detail) {
   const T = HOUSE.T;
   return `
+    vec3 hnrm(vec3 v){ float l = dot(v,v); return (l > 1e-16 && l < 1e30) ? v*inversesqrt(l) : vec3(0.,1.,0.); }
     void main(){
-      vec3 n = normalize(vN);
+      vec3 n = hnrm(vN);
       vec3 alb = vC; float ao = .9, wrap = 0., iron = 0.;
       float yy = vP.y - ${HPAD.toFixed(2)}, lz = vP.z - (${SZ.toFixed(1)});
       float flat_ = step(.7, n.y);
       float u = mix(vP.x*abs(n.z) + vP.z*abs(n.x), vP.x, flat_), w = mix(yy, vP.z, flat_);
       float rs = length(vP.xz - vec2(0., ${SZ.toFixed(1)}));
       if (vUv.x > 3.5 && vUv.x < 4.5) {           // glass with the room lit behind it
-        vec3 vd = normalize(vP-camPos); float fr = pow(1.-abs(dot(vd,n)),3.);
+        vec3 vd = hnrm(vP-camPos); float fr = pow(clamp(1.-abs(dot(vd,n)),0.,1.),3.);
         float fz = step(.5, abs(n.z)), a0 = mix(vP.z, vP.x, fz), ra = mix(vd.z, vd.x, fz), ri = max(-dot(vd,n), .02);     // the room behind the glass, seen in depth
         float up = step(${(T + 4.8).toFixed(2)}, yy), yf = ${HPAD.toFixed(2)} + mix(${(T + .25).toFixed(2)}, ${(T + 5.0).toFixed(2)}, up), yc = yf + mix(4.3, 3.4, up);
         float ac = (floor(a0/8.+.5))*8., tb = 5.2/ri, ty = ((vd.y > 0. ? yc : yf) - vP.y)/(abs(vd.y) < 1e-4 ? 1e-4 : vd.y), tl = ((ra > 0. ? ac+4. : ac-4.) - a0)/(abs(ra) < 1e-4 ? 1e-4 : ra);
@@ -274,7 +275,7 @@ export function solidFrag(HPAD, SZ, bounce, detail) {
         else if (tt == ty) { wn = vec3(0., vd.y > 0. ? -1. : 1., 0.); wq = h.xz; wc = vd.y > 0. ? vec3(.30,.20,.12)*(.5+.5*step(.12, fract(h.x*.9))) : vec3(.34,.22,.13)*(.75+.25*hash(vec2(floor(h.x*5.), 1.))); }
         else { wn = vec3(ra > 0. ? -1. : 1., 0., 0.); wq = h.zy; wc = vec3(.46,.34,.22)*(.8+.2*step(.5, fract(h.y*2.))); }
         wc *= .75+.5*noise(wq*3.);
-        vec3 lamp = vec3(ac + 1.6*sin(ac*1.3+1.), yf + 2.05, 2.6), L = lamp - h; float ld = dot(L,L);
+        vec3 lamp = vec3(ac + 1.6*sin(ac*1.3+1.), yf + 2.05, 2.6), L = lamp - h; float ld = max(dot(L,L), 1e-4);
         vec3 g = wc*vec3(1.,.66,.36)*(.10 + 5.5*max(dot(wn, L*inversesqrt(ld)), 0.)/(1.+ld*.55));
         vec3 pc = vec3(a0, vP.y, 0.) - lamp, rdl = vec3(ra, vd.y, ri); float tcl = clamp(-dot(pc, rdl), 0., tt); vec3 cl = pc + rdl*tcl;
         g += vec3(1.,.72,.40)*(3.5*exp(-dot(cl,cl)*30.) + .25*exp(-dot(cl,cl)*2.5));                            // the lamp and the air round it
@@ -299,13 +300,13 @@ ${detail ? DETAIL : LEGACY}
       ao *= mix(1., clamp(skyv, .05, 1.), por);
       vec3 c = shade(alb, n, vP, ao, wrap);
       c += alb*vec3(1.,.84,.60)*sunI*.085*bnc*por;                                                                           // light thrown in off the terrace
-      if (iron > .5) { vec3 vd = normalize(vP-camPos); vec3 rf = reflect(vd, n); c += mix(vec3(.02,.03,.03), vec3(.40,.50,.62), smoothstep(-.2,.6,rf.y))*ambI*(.10+.5*pow(1.-max(dot(-vd,n),0.),4.)); }   // dull sky sheen on forged iron
+      if (iron > .5) { vec3 vd = hnrm(vP-camPos); vec3 rf = reflect(vd, n); c += mix(vec3(.02,.03,.03), vec3(.40,.50,.62), smoothstep(-.2,.6,rf.y))*ambI*(.10+.5*pow(clamp(1.-max(dot(-vd,n),0.),0.,1.),4.)); }   // dull sky sheen on forged iron
       c += alb*vec3(1.,.84,.58)*sunI*${bounce.toFixed(3)}*(.25+.75*max(n.z,0.))*(1.-smoothstep(32.,44.,rs))*smoothstep(-14.,4.,yy);   // light thrown back up off the sunlit ground
       // window light on the porch: each lit window is a soft lamp the size of itself
       if (por > .01 || (abs(vP.x) < 12.5 && lz > .9 && lz < 9.)) {
         float sx = vP.x < 0. ? -1. : 1.;
         vec3 L1 = vec3(sx*5.1, ${(HPAD + T + 2.25).toFixed(2)}, ${(SZ + 1.1).toFixed(2)}) - vP, L2 = vec3(sx*10.2, ${(HPAD + T + 2.25).toFixed(2)}, ${(SZ + 1.1).toFixed(2)}) - vP;
-        float d1 = dot(L1,L1), d2 = dot(L2,L2);
+        float d1 = max(dot(L1,L1), 1e-4), d2 = max(dot(L2,L2), 1e-4);
         float w1 = max(dot(n, L1)*inversesqrt(d1), 0.)*max(-L1.z, 0.)*inversesqrt(d1)/(d1+2.2)*3.6 + max(dot(n, L2)*inversesqrt(d2), 0.)*max(-L2.z, 0.)*inversesqrt(d2)/(d2+1.5)*1.7;
         c += alb*vec3(1.,.60,.28)*w1*mix(.45, 1., uWalk);
       }
