@@ -2,11 +2,13 @@
 
 每个人生日里长出来的一片风景。
 
-![铁砂桌](docs/hero.jpg)
+![小满的 Innerscape](poster/shots/g04.png)
 
-样板世界 001 · 铁砂桌：https://geniusun.github.io/innerscape/
+现在的样板世界 · 小满的 Innerscape：https://geniusun.github.io/innerscape/
 
-整个世界是一张桌面。一只锤打的黄铜盘，盘心一块磁石，满盘铁砂沿磁力线立成一片黑色的刺林。你只有一粒米高。
+整座山铺满松林，只有一条笔直的路从山脚开到山顶她自己搭的屋子，正午的光顺着这条路落下来。「整座山，只有这一条是直的。」
+
+更早的样板（铁砂桌，已停用）：https://geniusun.github.io/innerscape/v0/
 
 ## 跑起来
 
