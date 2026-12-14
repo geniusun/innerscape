@@ -265,7 +265,7 @@ camera.position.copy(CAM); camera.lookAt(LOOK); camera.updateMatrixWorld();
 const TEXQ = parseInt(Q.get('tex') || '0') || ((matchMedia('(pointer:coarse)').matches || (navigator.deviceMemory || 8) < 4) ? 512 : 1024);
 const TEX = makeTextures(TEXQ, Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 const U = {
-  tRock: { value: TEX.tRock }, tWall: { value: TEX.tWall }, tWood: { value: TEX.tWood }, tBark: { value: TEX.tBark }, tBough: { value: TEX.tBough }, tDirt: { value: TEX.tDirt }, tNeedle: { value: TEX.tNeedle }, uWalk: { value: 0 }, uT: { value: 0 },
+  tRock: { value: TEX.tRock }, tWall: { value: TEX.tWall }, tWood: { value: TEX.tWood }, tBark: { value: TEX.tBark }, tBough: { value: TEX.tBough }, tDirt: { value: TEX.tDirt }, tNeedle: { value: TEX.tNeedle }, uWalk: { value: 0 }, uT: { value: 0 }, uMist: { value: 1 },
   sunDir: { value: SUN }, camPos: { value: CAM }, lightVP: { value: new THREE.Matrix4() }, shadowMap: { value: null },
   shTexel: { value: new THREE.Vector2() }, beamK: { value: qf('beam', 0.00030) }, fogK: { value: qf('fog', 0.0011) },
   sunI: { value: qf('sun', 7.5) }, ambI: { value: qf('amb', 0.58) },
@@ -273,7 +273,7 @@ const U = {
   uFade: { value: new THREE.Vector2(0, 0) },
 };
 const LIT = `
-uniform sampler2D tRock, tWall, tWood, tBark, tBough, tDirt, tNeedle; uniform float uWalk, uT;
+uniform sampler2D tRock, tWall, tWood, tBark, tBough, tDirt, tNeedle; uniform float uWalk, uT, uMist;
 uniform vec3 sunDir, camPos; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform vec2 shTexel; uniform float beamK, fogK, sunI, ambI, tearY, tearW, tearH;
 // nothing that is not a finite, sane colour may leave a material: one such pixel, once in the glow chain, becomes a black block half the screen wide
 float fin1(float x){ return (x >= 0. && x <= 48.) ? x : (x > 48. ? 48. : 0.); }
@@ -333,7 +333,7 @@ vec3 fogged(vec3 c, vec3 p){
   if (uWalk > .5) {                                   // damp air standing between the trunks: each rank of trees paler than the one in front
     float off = smoothstep(4.,15.,abs(p.x))*smoothstep(26.,40.,length(p.xz - vec2(0., ${SZ.toFixed(1)})));
     float lay = .7+.6*noise(vec2(p.x*.045+p.z*.06 + uT*.035, p.y*.16+p.z*.02 - uT*.012));
-    c = mix(c, mix(vec3(.095,.14,.15), vec3(.20,.235,.20), exp(-abs(p.x)/24.)), (1.-exp(-t*.021*lay))*off*.88);
+    c = mix(c, mix(vec3(.095,.14,.15), vec3(.20,.235,.20), exp(-abs(p.x)/24.)), (1.-exp(-t*.021*lay))*off*.88*uMist);   // uMist: seen from above on the way down the damp air is thin; it gathers as the eye comes down among the trunks
   }
   float bq = (p.y-78.-40.*noise(p.xz*0.004))/30.; float band = exp(-bq*bq);
   if (band > .02 && t > 25.) {
@@ -883,8 +883,8 @@ const FSV = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(positio
 function pass(m, target) { fsQuad.material = m; renderer.setRenderTarget(target); renderer.render(fsScene, fsCam); }
 const mAdd = new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: FSV, fragmentShader: SAFE + `uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = vec4(min(safe(texture2D(t,vUv).rgb), vec3(24.)),1.); }`, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true });
 const mCopy = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, k: { value: 1 }, thr: { value: 0 } }, vertexShader: FSV, fragmentShader: SAFE + `uniform sampler2D t; uniform float k, thr; varying vec2 vUv; void main(){ vec3 c = safe(texture2D(t,vUv).rgb*k); float l = max(c.r,max(c.g,c.b)); c *= smoothstep(thr, thr*2.+.001, l); gl_FragColor = vec4(c,1.); }`, depthTest: false, depthWrite: false });
-const mBright = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, k: { value: 1 }, thr: { value: 1.1 }, px: { value: new THREE.Vector2() } }, vertexShader: FSV, fragmentShader: SAFE + `uniform sampler2D t; uniform float k, thr; uniform vec2 px; varying vec2 vUv;
-  vec4 tap(vec2 o){ vec3 c = min(safe(texture2D(t, vUv+o*px).rgb*k), vec3(6.)); float l = max(c.r,max(c.g,c.b)); c *= smoothstep(thr, thr*2.+.001, l); float w = 1./(1.+max(c.r,max(c.g,c.b))); return vec4(c*w, w); }
+const mBright = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, k: { value: 1 }, thr: { value: 1.1 }, px: { value: new THREE.Vector2() }, kar: { value: 0 } }, vertexShader: FSV, fragmentShader: SAFE + `uniform sampler2D t; uniform float k, thr, kar; uniform vec2 px; varying vec2 vUv;
+  vec4 tap(vec2 o){ vec3 c = min(safe(texture2D(t, vUv+o*px).rgb*k), vec3(mix(48., 6., kar))); float l = max(c.r,max(c.g,c.b)); c *= smoothstep(thr, thr*2.+.001, l); float w = mix(1., 1./(1.+max(c.r,max(c.g,c.b))), kar); return vec4(c*w, w); }
   void main(){ vec4 a = tap(vec2(-1.,-1.))+tap(vec2(1.,-1.))+tap(vec2(-1.,1.))+tap(vec2(1.,1.)); gl_FragColor = vec4(a.rgb/a.a,1.); }`, depthTest: false, depthWrite: false });
 const mBlur = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, d: { value: new THREE.Vector2() } }, vertexShader: FSV, fragmentShader: SAFE + `uniform sampler2D t; uniform vec2 d; varying vec2 vUv; void main(){ vec3 c = texture2D(t,vUv).rgb*.227; c += (texture2D(t,vUv+d*1.385).rgb+texture2D(t,vUv-d*1.385).rgb)*.316; c += (texture2D(t,vUv+d*3.231).rgb+texture2D(t,vUv-d*3.231).rgb)*.070; gl_FragColor = vec4(safe(c),1.); }`, depthTest: false, depthWrite: false });
 const mFinal = new THREE.ShaderMaterial({
@@ -923,8 +923,7 @@ const mFinal = new THREE.ShaderMaterial({
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 const blurRT = (src, tmp, w, h) => { mBlur.uniforms.t.value = src.texture; mBlur.uniforms.d.value.set(1 / w, 0); pass(mBlur, tmp); mBlur.uniforms.t.value = tmp.texture; mBlur.uniforms.d.value.set(0, 1 / h); pass(mBlur, src); };
 function finish(srcTex, k, B, w, h, live) {       // bloom chain + grade to screen
-  if (live) { mBright.uniforms.t.value = srcTex; mBright.uniforms.k.value = k; mBright.uniforms.px.value.set(.5 / w, .5 / h); pass(mBright, B[0]); }   // a moving picture: no single hot pixel may flash the glow
-  else { mCopy.uniforms.t.value = srcTex; mCopy.uniforms.k.value = k; mCopy.uniforms.thr.value = 1.1; pass(mCopy, B[0]); }
+  mBright.uniforms.t.value = srcTex; mBright.uniforms.k.value = k; mBright.uniforms.kar.value = live; mBright.uniforms.px.value.set(.5 / w, .5 / h); pass(mBright, B[0]);   // one bright pass from the poster framing to walking: its weighting eases over (0 plain average, 1 no single hot pixel may flash the glow), never switches
   blurRT(B[0], B[1], w, h);
   mCopy.uniforms.t.value = B[0].texture; mCopy.uniforms.k.value = 1; mCopy.uniforms.thr.value = 0; pass(mCopy, B[2]); blurRT(B[2], B[3], w >> 2, h >> 2); blurRT(B[2], B[3], w >> 2, h >> 2);
   mCopy.uniforms.t.value = B[2].texture; pass(mCopy, B[4]); blurRT(B[4], B[5], w >> 4, h >> 4); blurRT(B[4], B[5], w >> 4, h >> 4);
@@ -1022,15 +1021,16 @@ window.__walk = { P, move, standH, groundH, camera, HPAD, HOUSE, COL, BOX, PR, i
 
 // ---------- realtime render ----------
 const COARSE = matchMedia('(pointer:coarse)').matches || (navigator.deviceMemory || 8) < 4;
-let mode = 'home', rw = 0, rh = 0, rtW = null, wB = [], qual = qf('q', 0), adaptive = !Q.has('q'), fcount = 0, qmax = 1, ema = .033, qsince = 0;
-if (!qual) qual = COARSE ? .45 : .6;          // the first live frames are coarse and cheap; the picture sharpens step by step while the frame rate holds
+let mode = 'home', rw = 0, rh = 0, rtW = null, rtX = null, wB = [], qual = qf('q', 0), adaptive = !Q.has('q'), fcount = 0, ema = .033, qsince = 0, qset = false, dirty = false;
+if (!qual) qual = COARSE ? .45 : .6;          // the first live frames are coarse and cheap; the resolution is then settled once, while the canvas is still fading in
+const RTW = () => new THREE.WebGLRenderTarget(rw, rh, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, samples: 4 });
 function resizeWalk() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2) * qual, iw = window.innerWidth, ih = window.innerHeight;
   let w = iw * dpr, h = ih * dpr; const cap = 2.4e6; if (w * h > cap) { const f = Math.sqrt(cap / (w * h)); w *= f; h *= f; }
   const nw = Math.max(2, Math.round(w)), nh = Math.max(2, Math.round(h)); if (rtW && nw === rw && nh === rh) return; rw = nw; rh = nh;
   renderer.setSize(rw, rh, false);
   if (rtW) { rtW.dispose(); wB.forEach(t => t.dispose()); }
-  rtW = new THREE.WebGLRenderTarget(rw, rh, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, samples: 4 });
+  rtW = RTW(); if (rtX) { rtX.dispose(); rtX = RTW(); }
   const w2 = rw >> 1, h2 = rh >> 1;
   wB = [[w2, h2], [w2, h2], [w2 >> 2, h2 >> 2], [w2 >> 2, h2 >> 2], [w2 >> 4, h2 >> 4], [w2 >> 4, h2 >> 4]].map(s => new THREE.WebGLRenderTarget(Math.max(1, s[0]), Math.max(1, s[1]), HF));
   camera.aspect = rw / rh; camera.updateProjectionMatrix();
@@ -1046,8 +1046,30 @@ function renderWalk() {
   mFinal.uniforms.ctr.value.set(cx, cy);
   const vis = front ? Math.max(0, 1 - Math.max(0, cy - 1) / .9) * Math.max(0, 1 - Math.max(0, Math.abs(cx - .5) - .5) / .6) : 0;
   mFinal.uniforms.rayK.value = RAYK * vis;
-  renderer.setRenderTarget(rtW); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(scene, camera);
-  finish(rtW.texture, 1, wB, rw >> 1, rh >> 1, mode !== 'home');
+  // the poster build and the walking build of the world are both drawn while one dissolves into the other: no cover, no cut
+  const draw = (walk, rt) => { setWorld(walk); renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(scene, camera); };
+  if (xfA < 1) draw(false, rtW);
+  if (xfA > 0) {
+    if (xfA < 1) { if (!rtX) rtX = RTW(); draw(true, rtX); mMix.uniforms.t.value = rtX.texture; mMix.uniforms.a.value = xfA; pass(mMix, rtW); }
+    else { if (rtX) { rtX.dispose(); rtX = null; } draw(true, rtW); }
+  }
+  finish(rtW.texture, 1, wB, rw >> 1, rh >> 1, KAR);
+}
+let xfA = 0, KAR = 0, wideHome = false;        // xfA: 0 the poster build, 1 the walking build, between: both, dissolving
+const mMix = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, a: { value: 0 } }, vertexShader: FSV, fragmentShader: SAFE + `uniform sampler2D t; uniform float a; varying vec2 vUv; void main(){ gl_FragColor = vec4(safe(texture2D(t,vUv).rgb), a); }`, transparent: true, depthTest: false, depthWrite: false });
+function setWorld(walk) {
+  LOD.poster.visible = !walk; LOD.walk.visible = walk; LOD.wide.visible = walk || wideHome; U.uWalk.value = walk ? 1 : 0;
+  for (const im of LOD.grass) im.visible = walk && !!im.userData.near;
+  const n = walk ? NEAR_WALK : 1, f = walk ? 6000 : 9000; if (camera.near !== n || camera.far !== f) { camera.near = n; camera.far = f; camera.updateProjectionMatrix(); }
+}
+// everything the way down will need - every program, every buffer, every texture, the near trees, the grass, the dissolve - is built and sent to the GPU before the first frame is shown
+function warm() {
+  const st = []; scene.traverse(o => { st.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+  const rt = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, depthBuffer: true });
+  camera.updateMatrixWorld(); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, camera);
+  mMix.uniforms.t.value = wB[0].texture; pass(mMix, rt);
+  for (const [o, v, c] of st) { o.visible = v; o.frustumCulled = c; }
+  renderer.setRenderTarget(null); rt.dispose();
 }
 let RAYK = mFinal.uniforms.rayK.value;
 if (DBGNAN) window.__nan = () => {            // the raw scene into a float target, every pixel checked
@@ -1092,26 +1114,24 @@ addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive
 // ---------- home (the live world held on the poster's framing) -> fly in -> walk ----------
 const qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ');
 const TEAR_W = [1.02, .40, .16], RAY0 = mFinal.uniforms.rayK.value, RAYW = qf('rayw', .4), BLOOMW = qf('bloomw', .55), EXPW = qf('exw', .72);
-const FLY = qf('fly', 5.5), SWAP = Math.min(.55, FLY * .4);
-let flyT = 0, flyS = 0, swapped = false, last = 0, capOn = false;
+const FLY = qf('fly', 5.5);
+let flyT = 0, flyS = 0, last = 0, capOn = false;
 function toast(s) { const t = $('toast'); t.textContent = s; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2200); }
 // the poster's 9:16 frame always sits whole in the middle of the window; a wider or taller window just sees more mountain around it
 function homeCam() {
   const a = window.innerWidth / window.innerHeight, f = a >= 9 / 16 ? 50 : 2 * Math.atan(Math.tan(25 * Math.PI / 180) * (9 / 16) / a) * 180 / Math.PI;
   camera.fov = f; camera.position.copy(CAM); camera.lookAt(LOOK); camera.updateProjectionMatrix();
-  LOD.wide.visible = a > .6;
-}
-function toWalkWorld() {                       // the walking build of the forest and the walking light
-  swapped = true; LOD.poster.visible = false; LOD.walk.visible = true; LOD.wide.visible = true; U.uWalk.value = 1;
-  camera.near = NEAR_WALK; camera.far = 6000; camera.updateProjectionMatrix();
+  wideHome = a > .6;
 }
 function enter(instant) {
   if (mode !== 'home') return;
+  INSTANT = !!instant;
   document.body.classList.remove('home'); document.body.classList.add('in');
   mode = 'fly'; flyT = instant ? 1 : 0; flyS = 0; HOMEFOV = camera.fov;
   U.camPos.value = camera.position; qA.copy(camera.quaternion);
   unstick(); P.y = standH(P.x, P.z) + EYE;
-  if (instant) toWalkWorld(); else document.body.classList.add('veil');
+  if (instant) { xfA = 1; KAR = 1; }
+  if (adaptive && !qset) { qset = true; if (fcount > 8 && ema < .024 && qual < 1) { qual = 1; dirty = true; } }   // set off before the resolution was settled: settle it now, before the camera moves, never on the way down
   setTimeout(() => { $('stage').style.display = 'none'; }, 1500);
 }
 const sm5 = t => t * t * t * (t * (t * 6 - 15) + 10), lerp = (a, b, t) => a + (b - a) * t;
@@ -1135,44 +1155,46 @@ function walkStep(dt) {
   if (atDoor !== capOn) { capOn = atDoor; document.body.classList.toggle('door', atDoor && HUD); }
 }
 Object.assign(window.__walk, { keys, joy, sim: walkStep });
-const T0 = performance.now();
+const T0 = performance.now(), STEPM = Q.has('step');   // ?step=1: no clock - the test advances time itself, frame by frame, with __step(seconds)
+let INSTANT = false;
 function tick(now) {
-  if (!FREEZE || fcount < FREEZE) requestAnimationFrame(tick);
+  if (!STEPM && (!FREEZE || fcount < FREEZE)) requestAnimationFrame(tick);
   const dt = Math.max(0, Math.min(.1, (now - last) / 1000)), rdt = (now - last) / 1000; last = now;
   U.uT.value = mFinal.uniforms.tm.value = qf('t', (now - T0) / 1000);
   if (mode === 'home') {
     homeCam();
   } else if (mode === 'fly') {
     flyS += dt; flyT = Math.min(1, flyT + dt / FLY); const e = sm5(flyT), ez = sm5(Math.min(1, flyT * 1.12));
-    if (!swapped && flyS >= SWAP) toWalkWorld();                 // under the drift of mist that crosses the lens as you set off
+    { const x = clampv((flyT - .04) / .36, 0, 1); xfA = x * x * (3 - 2 * x); KAR = e; U.uMist.value = e * e; }   // the walking forest and the walking light dissolve in over the first two seconds of the descent
     camera.position.set(lerp(CAM.x, P.x, e), lerp(CAM.y, P.y, e), lerp(CAM.z, P.z, ez));
     eu.set(P.pitch, P.yaw, 0); qB.setFromEuler(eu); camera.quaternion.slerpQuaternions(qA, qB, e);
     camera.fov = lerp(HOMEFOV, walkFov(), e); camera.updateProjectionMatrix();
     U.tearY.value = lerp(.368, TEAR_W[0], e); U.tearW.value = lerp(.115, TEAR_W[1], e); U.tearH.value = lerp(.064, TEAR_W[2], e);
     mFinal.uniforms.vigB.value = 1 - e; RAYK = lerp(RAY0, RAYW, e); mFinal.uniforms.bloomK.value = lerp(1, BLOOMW, e); mFinal.uniforms.expo.value = lerp(1, EXPW, e);
-    if (flyT >= 1) { mode = 'walk'; if (!swapped) toWalkWorld(); if (HUD) document.body.classList.add('walk'); setTimeout(() => document.body.classList.add('hintoff'), 7000); }
+    if (flyT >= 1) { mode = 'walk'; xfA = 1; KAR = 1; U.uMist.value = 1; if (HUD) document.body.classList.add('walk'); setTimeout(() => document.body.classList.add('hintoff'), 7000); }
   } else {
     walkStep(dt);
   }
   if (mode !== 'home') {
-    for (const im of LOD.grass) im.visible = swapped && Math.abs(im.userData.zc - camera.position.z) < 75;
+    for (const im of LOD.grass) im.userData.near = Math.abs(im.userData.zc - camera.position.z) < 75;
     for (const t of LOD.trees) {                // far build <-> near build: decided with some slack, then dissolved over most of a second
       const d = Math.abs(t.zc - camera.position.z); if (t.on ? d > TREE_R + 4 : d < TREE_R) t.on = !t.on;
-      t.f = t.f < 0 ? (t.on ? 1 : 0) : Math.max(0, Math.min(1, t.f + (t.on ? dt : -dt) / .8));
+      t.f = t.f < 0 ? (t.on && INSTANT ? 1 : 0) : Math.max(0, Math.min(1, t.f + (t.on ? dt : -dt) / .8));
       t.ua.value.x = t.ub.value.x = t.f; t.b.visible = t.f > 0; t.a.visible = t.f < 1;
     }
   }
+  if (dirty) { dirty = false; resizeWalk(); }      // a change of size is always followed by a frame in the same turn: the canvas is never shown empty
   if (!NORENDER) renderWalk(); fcount++;
   if (fcount === 1) { document.body.classList.add('live'); console.log('first live frame', Math.round(performance.now() - PAGE0), 'ms after script start, q', qual, rw + 'x' + rh); }
   if (fcount === (FREEZE || 3)) { const fin = () => { if (mode === 'home' && !window.TYPE_READY) return setTimeout(fin, 100); window.READY = true; }; fin(); }
-  if (adaptive && fcount > 2) {                 // quality follows the frame rate both ways: up while there is room, down when it drags, and never back up past where it dragged
+  if (adaptive && fcount > 2) {                 // resolution: settled once, in the first quarter second (the canvas is still fading in); after that it only ever drops, only after a long drag, never on the way down
     qsince++; if (qsince > 3) ema = ema * .85 + rdt * .15;
-    if (qsince > 12 && ema > .045 && qual > .35) { qual = Math.max(.35, qual * .75); qmax = qual; qsince = 0; ema = .033; resizeWalk(); }
-    else if (qsince > 18 && ema < .024 && qual < qmax - .01) { qual = Math.min(qmax, qual * 1.3); qsince = 0; ema = .033; resizeWalk(); console.log('quality up', qual.toFixed(2)); }
+    if (!qset) { if (mode === 'home' && qsince > 14) { qset = true; const q1 = ema < .024 ? 1 : ema > .045 ? Math.max(.35, qual * .75) : qual; if (q1 !== qual) { qual = q1; dirty = true; qsince = 0; ema = .033; console.log('quality set', qual.toFixed(2)); } } }
+    else if (mode !== 'fly' && qsince > 45 && ema > .05 && qual > .35) { qual = Math.max(.35, qual * .75); qsince = 0; ema = .033; dirty = true; console.log('quality down', qual.toFixed(2)); }
   }
 }
-window.__q = () => ({ qual, qmax, ema, rw, rh, mode, fcount });
-addEventListener('resize', resizeWalk);
+window.__q = () => ({ qual, ema, rw, rh, mode, fcount, xfA });
+addEventListener('resize', () => { dirty = true; });
 // the first drag, tap, key or push of the stick: the camera leaves the poster and goes down to the foot of the cut
 const wake = e => { if (mode !== 'home' || (e.target && e.target.closest && e.target.closest('#share'))) return; enter(false); };
 addEventListener('pointerdown', wake, true); addEventListener('wheel', wake, { passive: true });
@@ -1184,7 +1206,7 @@ async function posterBlob() {
   const c = document.createElement('canvas'); c.width = 1080; c.height = 1920; const x = c.getContext('2d');
   const a = rw / rh; let sw = rw, sh = rh; if (a >= 9 / 16) sw = rh * 9 / 16; else sh = rw * 16 / 9;
   x.drawImage(canvas, (rw - sw) / 2, (rh - sh) / 2, sw, sh, 0, 0, 1080, 1920); x.drawImage(tc, 0, 0);
-  if (q0 !== qual) { qual = q0; resizeWalk(); }
+  if (q0 !== qual) { qual = q0; resizeWalk(); renderWalk(); }
   return new Promise(r => c.toBlob(r, 'image/jpeg', .92));
 }
 window.__poster = posterBlob;
@@ -1202,4 +1224,6 @@ if (!HUD) document.body.classList.add('nohud');
 document.body.classList.add('home', 'ready');
 if (Q.has('go')) { U.tearY.value = TEAR_W[0]; U.tearW.value = TEAR_W[1]; U.tearH.value = TEAR_W[2]; mFinal.uniforms.vigB.value = 0; RAYK = RAYW; mFinal.uniforms.bloomK.value = BLOOMW; mFinal.uniforms.expo.value = EXPW; if (!Q.has('q')) qual = 1; enter(true); }
 else homeCam();
-resizeWalk(); last = performance.now(); requestAnimationFrame(tick);
+resizeWalk(); if (!NORENDER) { const w0 = performance.now(); warm(); console.log('warm', Math.round(performance.now() - w0), 'ms'); }
+if (STEPM) { let sim = T0; last = T0; window.__step = s => { sim += s * 1000; tick(sim); }; window.__step(0); window.__step(1 / 30); window.__step(1 / 30); }
+else { last = performance.now(); requestAnimationFrame(tick); }

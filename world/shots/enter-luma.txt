@@ -1,0 +1,165 @@
+# RUN A - full descent. entering: 90x160 canvas, fixed step 0.1 s of world time per frame (asked 1/8 s; the page caps one step at 0.1 s, so this run ends at 98% of the 5.5 s descent - the arrival and standing frames are in run B below), every frame rendered (SwiftShader). tap at frame 5 (t=0). 2026-12-14T13:08:20.149Z
+# frame	t(s)	mode	dissolve	mean_luma(0-255)	mean_abs_diff_prev	flash(2nd diff of mean)
+0	-0.500	home	0.000	85.850	0.000	0.000
+1	-0.400	home	0.000	85.823	1.197	0.011
+2	-0.300	home	0.000	85.819	1.225	0.006
+3	-0.200	home	0.000	85.803	1.214	0.000
+4	-0.100	home	0.000	85.787	1.204	0.030
+5	0.000	fly	0.000	85.711	1.332	0.062
+6	0.100	fly	0.000	85.759	1.930	0.077
+7	0.200	fly	0.005	85.961	2.645	0.015
+8	0.300	fly	0.023	86.193	3.270	0.054
+9	0.400	fly	0.054	86.533	3.650	0.113
+10	0.500	fly	0.096	87.099	4.223	0.171
+11	0.600	fly	0.148	88.008	4.529	0.045
+12	0.700	fly	0.207	89.006	5.180	0.202
+13	0.800	fly	0.273	90.409	5.629	0.068
+14	0.900	fly	0.343	91.947	6.036	0.107
+15	1.000	fly	0.417	93.700	6.544	0.080
+16	1.100	fly	0.492	95.612	6.957	0.153
+17	1.200	fly	0.568	97.831	7.545	0.014
+18	1.300	fly	0.642	100.077	7.892	0.149
+19	1.400	fly	0.713	102.025	8.116	0.080
+20	1.500	fly	0.780	103.813	8.342	0.270
+21	1.600	fly	0.841	105.061	8.622	0.355
+22	1.700	fly	0.894	105.599	8.755	0.045
+23	1.800	fly	0.938	106.226	9.283	0.152
+24	1.900	fly	0.971	107.157	9.946	0.096
+25	2.000	fly	0.993	107.896	9.776	0.775
+26	2.100	fly	1.000	107.084	9.468	1.036
+27	2.200	fly	1.000	104.199	9.793	0.343
+28	2.300	fly	1.000	100.629	9.813	1.465
+29	2.400	fly	1.000	99.988	8.994	0.188
+30	2.500	fly	1.000	99.722	8.984	0.164
+31	2.600	fly	1.000	99.128	8.891	0.461
+32	2.700	fly	1.000	97.613	9.193	1.003
+33	2.800	fly	1.000	94.091	9.836	0.152
+34	2.900	fly	1.000	90.265	10.125	0.076
+35	3.000	fly	1.000	86.287	10.457	0.107
+36	3.100	fly	1.000	82.523	10.601	0.248
+37	3.200	fly	1.000	78.264	11.330	0.584
+38	3.300	fly	1.000	75.171	11.446	0.398
+39	3.400	fly	1.000	72.875	11.506	0.165
+40	3.500	fly	1.000	70.910	11.765	0.423
+41	3.600	fly	1.000	69.791	12.049	0.035
+42	3.700	fly	1.000	68.602	12.297	0.248
+43	3.800	fly	1.000	67.908	12.492	0.040
+44	3.900	fly	1.000	67.293	12.698	0.022
+45	4.000	fly	1.000	66.635	12.816	0.296
+46	4.100	fly	1.000	66.568	12.923	0.001
+47	4.200	fly	1.000	66.499	12.908	0.294
+48	4.300	fly	1.000	67.018	13.622	0.231
+49	4.400	fly	1.000	67.073	14.038	0.066
+50	4.500	fly	1.000	67.261	14.537	0.372
+51	4.600	fly	1.000	66.705	14.564	0.737
+52	4.700	fly	1.000	67.624	15.527	0.431
+53	4.800	fly	1.000	67.680	16.111	0.615
+54	4.900	fly	1.000	68.966	16.462	0.729
+55	5.000	fly	1.000	68.793	15.483	0.289
+56	5.100	fly	1.000	68.041	12.409	0.383
+57	5.200	fly	1.000	68.055	8.199	0.043
+58	5.300	fly	1.000	68.155	4.483	0.000
+# summary: frames 59; mean luma min 66.50 max 107.90; largest frame-to-frame change of mean luma 4.260 at frame 37; largest mean abs pixel diff 16.462 at frame 54; largest flash 1.465 at frame 28; console errors 0; end body class "ready live in"; veil element false; images 0
+# curve: each row a frame; "#" mean luma (0-255 across 64 cols), "*" mean abs diff (0-16 across 64 cols)
+#   0 home |*                     #                                          |
+#   1 home |     *                #                                          |
+#   2 home |     *                #                                          |
+#   3 home |     *                #                                          |
+#   4 home |     *                #                                          |
+#   5 fly  |     *                #                                          |
+#   6 fly  |        *             #                                          |
+#   7 fly  |           *          #                                          |
+#   8 fly  |             *        #                                          |
+#   9 fly  |               *      #                                          |
+#  10 fly  |                 *    #                                          |
+#  11 fly  |                  *   #                                          |
+#  12 fly  |                     *#                                          |
+#  13 fly  |                       *                                         |
+#  14 fly  |                       #*                                        |
+#  15 fly  |                        # *                                      |
+#  16 fly  |                        #   *                                    |
+#  17 fly  |                         #    *                                  |
+#  18 fly  |                         #      *                                |
+#  19 fly  |                          #     *                                |
+#  20 fly  |                          #      *                               |
+#  21 fly  |                          #       *                              |
+#  22 fly  |                           #       *                             |
+#  23 fly  |                           #         *                           |
+#  24 fly  |                           #            *                        |
+#  25 fly  |                           #           *                         |
+#  26 fly  |                           #          *                          |
+#  27 fly  |                          #            *                         |
+#  28 fly  |                         #             *                         |
+#  29 fly  |                         #          *                            |
+#  30 fly  |                         #          *                            |
+#  31 fly  |                         #          *                            |
+#  32 fly  |                        #            *                           |
+#  33 fly  |                        #              *                         |
+#  34 fly  |                       #                *                        |
+#  35 fly  |                      #                   *                      |
+#  36 fly  |                     #                    *                      |
+#  37 fly  |                    #                        *                   |
+#  38 fly  |                   #                          *                  |
+#  39 fly  |                  #                           *                  |
+#  40 fly  |                  #                            *                 |
+#  41 fly  |                  #                             *                |
+#  42 fly  |                 #                               *               |
+#  43 fly  |                 #                                *              |
+#  44 fly  |                 #                                 *             |
+#  45 fly  |                 #                                 *             |
+#  46 fly  |                 #                                  *            |
+#  47 fly  |                 #                                  *            |
+#  48 fly  |                 #                                    *          |
+#  49 fly  |                 #                                      *        |
+#  50 fly  |                 #                                        *      |
+#  51 fly  |                 #                                        *      |
+#  52 fly  |                 #                                            *  |
+#  53 fly  |                 #                                              *|
+#  54 fly  |                 #                                              *|
+#  55 fly  |                 #                                            *  |
+#  56 fly  |                 #                                *              |
+#  57 fly  |                 #               *                               |
+#  58 fly  |                 #*                                              |
+
+# RUN B - arrival and standing: the same descent compressed to 1 s (?fly=1) so that the last fly frames, the switch to walking and 0.7 s of standing fit in the time budget; its large frame-to-frame numbers during the fly are the 5.5x faster camera, not flashes. entering: 90x160 canvas, fixed step 1/10 s, every frame rendered (SwiftShader). tap at frame 2 (t=0). 2026-12-14T13:13:21.066Z
+# frame	t(s)	mode	dissolve	mean_luma(0-255)	mean_abs_diff_prev	flash(2nd diff of mean)
+0	-0.200	home	0.000	85.846	0.000	0.000
+1	-0.100	home	0.000	85.823	1.042	0.604
+2	0.000	fly	0.074	87.007	5.328	2.812
+3	0.100	fly	0.417	93.815	13.999	1.874
+4	0.200	fly	0.811	104.371	20.921	3.940
+5	0.300	fly	1.000	107.047	24.496	5.636
+6	0.400	fly	1.000	98.450	20.822	5.605
+7	0.500	fly	1.000	78.642	26.219	4.644
+8	0.600	fly	1.000	68.123	24.331	4.526
+9	0.700	fly	1.000	66.656	18.962	1.463
+10	0.800	fly	1.000	68.116	18.206	0.879
+11	0.900	fly	1.000	67.818	17.596	0.155
+12	1.000	walk	1.000	67.830	1.165	0.014
+13	1.100	walk	1.000	67.815	1.017	0.005
+14	1.200	walk	1.000	67.809	0.975	0.007
+15	1.300	walk	1.000	67.790	0.986	0.020
+16	1.400	walk	1.000	67.810	1.017	0.011
+17	1.500	walk	1.000	67.808	1.005	0.011
+18	1.600	walk	1.000	67.785	1.008	0.000
+# summary: frames 19; mean luma min 66.66 max 107.05; largest frame-to-frame change of mean luma 19.807 at frame 7; largest mean abs pixel diff 26.219 at frame 7; largest flash 5.636 at frame 5; console errors 0; end body class "ready live in walk hintoff"; veil element false; images 0
+# curve: each row a frame; "#" mean luma (0-255 across 64 cols), "*" mean abs diff (0-16 across 64 cols)
+#   0 home |*                     #                                          |
+#   1 home |    *                 #                                          |
+#   2 fly  |                     *#                                          |
+#   3 fly  |                        #                               *        |
+#   4 fly  |                          #                                     *|
+#   5 fly  |                           #                                    *|
+#   6 fly  |                         #                                      *|
+#   7 fly  |                    #                                           *|
+#   8 fly  |                 #                                              *|
+#   9 fly  |                 #                                              *|
+#  10 fly  |                 #                                              *|
+#  11 fly  |                 #                                              *|
+#  12 walk |     *           #                                               |
+#  13 walk |    *            #                                               |
+#  14 walk |    *            #                                               |
+#  15 walk |    *            #                                               |
+#  16 walk |    *            #                                               |
+#  17 walk |    *            #                                               |
+#  18 walk |    *            #                                               |
