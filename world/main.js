@@ -62,12 +62,12 @@ class Geo {
       const a0 = i / seg * 6.2832, a1 = (i + 1) / seg * 6.2832;
       const p00 = pt(A, r0, a0), p01 = pt(A, r0, a1), p10 = pt(B, r1, a0), p11 = pt(B, r1, a1);
       const s00 = [i / seg * wr + sd, sd * 3, 2], s01 = [(i + 1) / seg * wr + sd, sd * 3, 2], s10 = [s00[0], len + sd * 3, 2], s11 = [s01[0], len + sd * 3, 2];
-      this.v(p00, nn(a0), col, null, s00); this.v(p10, nn(a0), col, null, s10); this.v(p11, nn(a1), col, null, s11);
-      this.v(p00, nn(a0), col, null, s00); this.v(p11, nn(a1), col, null, s11); this.v(p01, nn(a1), col, null, s01);
+      this.v(p00, nn(a0), col, null, s00); this.v(p11, nn(a1), col, null, s11); this.v(p10, nn(a0), col, null, s10);     // wound so the wall faces out (u, w, axis are right-handed)
+      this.v(p00, nn(a0), col, null, s00); this.v(p01, nn(a1), col, null, s01); this.v(p11, nn(a1), col, null, s11);
       if (capCol) {
         const nB = [ax.x, ax.y, ax.z], nA = [-ax.x, -ax.y, -ax.z];
-        this.v(B, nB, capCol, null, cp(0, 0)); this.v(p11, nB, capCol, null, cp(r1, a1)); this.v(p10, nB, capCol, null, cp(r1, a0));
-        this.v(A, nA, capCol, null, cp(0, 0)); this.v(p00, nA, capCol, null, cp(r0, a0)); this.v(p01, nA, capCol, null, cp(r0, a1));
+        this.v(B, nB, capCol, null, cp(0, 0)); this.v(p10, nB, capCol, null, cp(r1, a0)); this.v(p11, nB, capCol, null, cp(r1, a1));
+        this.v(A, nA, capCol, null, cp(0, 0)); this.v(p01, nA, capCol, null, cp(r0, a1)); this.v(p00, nA, capCol, null, cp(r0, a0));
       }
     }
     this.aux = keep;
@@ -150,7 +150,7 @@ function buildStump(g, x, z, rad, hh, S, axe, lite) {
   // --- roots: out of each buttress, along the ground and down into it
   let reach = rad * 1.5;
   for (const r of roots) {
-    const i0 = Math.round(r.a / (TAU / NA)) % NA, toPath = Math.cos(r.a) * Math.sign(x) < -.25;
+    const i0 = ((Math.round(r.a / (TAU / NA)) % NA) + NA) % NA, toPath = Math.cos(r.a) * Math.sign(x) < -.25;
     const L = (rad * sr(1.1, 2.0) * r.s + .12) * (toPath ? .5 : 1), K = 5, rr0 = rad * sr(.2, .27) * r.s + .02; let hd = r.a + sr(-.2, .2);
     const rs = rp(r.a, 0, i0) * .7; let px = x + Math.cos(r.a) * rs, pz = z + Math.sin(r.a) * rs; const rings = [];
     for (let k = 0; k <= K; k++) {
@@ -488,7 +488,7 @@ const mat = (frag, opt = {}) => new THREE.ShaderMaterial(Object.assign({ uniform
   const t = new THREE.Mesh(g, m); t.frustumCulled = false; scene.add(t);
 }
 
-const COL = [], LOD = {};
+const COL = [], BOX = [], LOD = {};          // colliders: circles [x, z, r, kind] and boxes [x0, x1, z0, z1, kind], true sizes
 // ---------- trees ----------
 function treeGeo(seed, lo) {
   const g = new Geo(), r = rng(seed);
@@ -718,8 +718,9 @@ const treeMat = mat(`
     } else chunk(near).forEach(c => inst(geoHi[vi], c, scene));
     inst(geoHi[vi], far, grpPoster);
     chunk(far).forEach(c => inst(geoLo[vi], c, grpWalk));
-    L.forEach(t => { if (Math.abs(t.x) < 26) COL.push([t.x, t.z, Math.max(.22, .02 * t.w) + .28]); });
+    L.forEach(t => { if (Math.abs(t.x) < 27) COL.push([t.x, t.z, Math.max(.2, .027 * t.w), 'tree']); });
   });
+  extra.concat(thick).forEach(L => L.forEach(t => { if (Math.abs(t.x) < 27 && t.z < 112 && t.z > SZ - 30) COL.push([t.x, t.z, Math.max(.12, .027 * t.w), 'tree']); }));
   extra.forEach((L, vi) => chunk(L).forEach(c => inst(geoLo[vi], c, grpWalk)));
   thick.forEach((L, vi) => chunk(L).forEach(c => inst(geoLo[vi], c, grpWalk)));
   console.log('trees', total, 'stumps', stumps.length);
@@ -766,7 +767,7 @@ const treeMat = mat(`
     for (let j = 0; j < 3; j++) { const rad = rr(.17, .24), oz = (j - 1) * .42, k = rr(.85, 1.1); g.cyl([xa, lay(xa, oz) + rad - .015, zz + oz], [xb, lay(xb, oz) + rad * .9 - .015, zz + oz], rad, rad * .9, 14, BARK, [CUTF[0] * k, CUTF[1] * k, CUTF[2] * k]); }
     for (let j = 0; j < 2; j++) { const rad = .2, oz = (j - .5) * .42, xc = xb - side * .2; g.cyl([xa, lay(xa, oz) + .54, zz + oz], [xc, lay(xc, oz) + .52, zz + oz], rad, rad * .9, 14, BARK, CUTF); }
     stacks.push([side, zz]);
-    COL.push([(xa * 3 + xb) / 4, zz, 1.15], [(xa + xb * 3) / 4, zz, 1.15]);
+    BOX.push([Math.min(xa, xb) - .03, Math.max(xa, xb) + .03, zz - .68, zz + .82, 'stack']);
     g.box(Math.min(xa, xb) + .4, Math.min(xa, xb) + .52, y - 1.2, y + .9, zz + .68, zz + .8, BARK); g.box(Math.max(xa, xb) - .9, Math.max(xa, xb) - .78, y - 1.2, y + .9, zz + .68, zz + .8, BARK);
   }
 
@@ -775,11 +776,11 @@ const treeMat = mat(`
     for (let [x, z, hh, rad] of stumpQ) {
       const axe = S() < .6, sx = Math.sign(x); x = sx * Math.max(Math.abs(x), 1.95 + rad * 2.05);
       if (z > 102.5 || stacks.some(t => t[0] === sx && Math.abs(z - t[1]) < 2.2 && Math.abs(x) < 6.2) || done.some(d => Math.hypot(d[0] - x, d[1] - z) < 2.4)) { for (let i = 0; i < 4; i++) S(); continue; }
-      buildStump(g, x, z, rad, hh, S, axe, lite); done.push([x, z]); COL.push([x, z, rad + .32]);
+      buildStump(g, x, z, rad, hh, S, axe, lite); done.push([x, z]); COL.push([x, z, rad * 1.3, 'stump']);
     }
     console.log('stumps built', done.length); window.__stumps = done; }
   // timber piled across the roadhead: the line starts here
-  { const zz = 105.4, y = groundH(0, zz); [[-1.05, -.35, .35, 1.05], [-.7, 0, .7], [-.35, .35]].forEach((row, j) => row.forEach(oz => g.cyl([-3.6 + rr(-.2, .2), y + .32 + j * .58, zz + oz], [3.6 + rr(-.2, .2), y + .36 + j * .58, zz + oz], .35, .32, 16, BARK, CUTF.map(v => v * rr(.8, 1.1))))); }
+  { const zz = 105.4, y = groundH(0, zz); BOX.push([-3.85, 3.85, zz - 1.42, zz + 1.42, 'stack']); [[-1.05, -.35, .35, 1.05], [-.7, 0, .7], [-.35, .35]].forEach((row, j) => row.forEach(oz => g.cyl([-3.6 + rr(-.2, .2), y + .32 + j * .58, zz + oz], [3.6 + rr(-.2, .2), y + .36 + j * .58, zz + oz], .35, .32, 16, BARK, CUTF.map(v => v * rr(.8, 1.1))))); }
   // ---------- her place on the summit: see ./house.js
   g.slab = (x0, x1, z0, z1, yt, yb, col) => slab(g, x0, x1, z0, z1, yt, yb, col, RS);
   buildHouse(g, HPAD, SZ, rr);
@@ -956,47 +957,72 @@ const $ = id => document.getElementById(id);
 const HUD = Q.get('hud') !== '0';
 const SZc = SZ, HT = HPAD + HOUSE.T;
 const XB = 24.3, ZB1 = 103.6, ZB0 = SZ - 21;
-// 0 open ground · 1 the stair · 2 terrace · -1 solid
-function zone(x, z) {
-  const lz = z - SZc, ax = Math.abs(x);
-  if (ax < 2.3 && lz >= HOUSE.SZ0 && lz < HOUSE.SZ1 + .2) return 1;
-  if (ax < 15.3 && lz > -13.3 && lz < 8.9) {
-    if (ax < 12.45 && lz > -12.45 && lz < 1.5) return -1;          // the house itself; the door is shut
-    if (lz >= HOUSE.SZ0 - .1 && ax < 3.1) return -1;                // parapet beside the stair
-    return 2;
+// ---------- walking: a capsule of radius PR among circles and boxes; the eye rides the ground, the stair and the terrace ----------
+const PR = .36, NEAR_WALK = .15;               // the near plane's far corner is ~.23 m from the eye: always inside the capsule
+{ const hb = (x0, x1, z0, z1, k) => BOX.push([Math.min(x0, x1), Math.max(x0, x1), SZ + z0, SZ + z1, k]);
+  hb(-12.3, 12.3, -12.3, 1.32, 'wall'); hb(-2.1, 2.1, 1.0, 1.38, 'door');
+  for (const s of [-1, 1]) { hb(s * 15.4, s * 16.7, -14.5, 9.6, 'parapet'); hb(s * 2.4, s * 16.7, 9.0, 9.75, 'parapet'); hb(s * 2.4, s * 2.95, 6.0, 9.75, 'parapet'); }
+  hb(-16.7, 16.7, -14.5, -13.4, 'parapet');
+  for (const x of [-9, -3, 3, 9]) hb(x - .3, x + .3, 4.92, 5.52, 'post');
+  hb(3.6, 6.6, 1.25, 1.85, 'bench'); hb(-11.75, -7.1, 1.0, 2.2, 'firewood');
+  COL.push([-6.5, SZ + 7.0, .5, 'block']); }
+const GRID = new Map(), GC = 4, gk = (i, j) => i * 4096 + j;
+{ const put = (x0, x1, z0, z1, c) => { for (let i = Math.floor((x0 - PR - .1) / GC); i <= Math.floor((x1 + PR + .1) / GC); i++) for (let j = Math.floor((z0 - PR - .1) / GC); j <= Math.floor((z1 + PR + .1) / GC); j++) { const k = gk(i, j); if (!GRID.has(k)) GRID.set(k, []); GRID.get(k).push(c); } };
+  COL.forEach(c => put(c[0] - c[2], c[0] + c[2], c[1] - c[2], c[1] + c[2], c)); BOX.forEach(c => put(c[0], c[1], c[2], c[3], c)); }
+const clampv = (v, a, b) => v < a ? a : v > b ? b : v;
+// push p out of whatever it overlaps (that is the slide along a wall); true when it ends up clear of everything
+function depen(p) {
+  for (let it = 0; it < 8; it++) {
+    let hit = false;
+    if (p.x < -XB || p.x > XB || p.z < ZB0 || p.z > ZB1) { p.x = clampv(p.x, -XB, XB); p.z = clampv(p.z, ZB0, ZB1); hit = true; }
+    const L = GRID.get(gk(Math.floor(p.x / GC), Math.floor(p.z / GC)));
+    if (L) for (const c of L) {
+      if (c.length === 4) {
+        const dx = p.x - c[0], dz = p.z - c[1], d = Math.hypot(dx, dz), r = c[2] + PR;
+        if (d < r - 1e-6) { if (d < 1e-5) { p.x = c[0] + r; } else { p.x = c[0] + dx / d * r; p.z = c[1] + dz / d * r; } hit = true; }
+      } else {
+        const qx = clampv(p.x, c[0], c[1]), qz = clampv(p.z, c[2], c[3]), dx = p.x - qx, dz = p.z - qz, d = Math.hypot(dx, dz);
+        if (d >= PR - 1e-6) continue; hit = true;
+        if (d > 1e-5) { p.x = qx + dx / d * PR; p.z = qz + dz / d * PR; }
+        else { const a = p.x - c[0], b = c[1] - p.x, e = p.z - c[2], f = c[3] - p.z, m = Math.min(a, b, e, f); if (m === a) p.x = c[0] - PR; else if (m === b) p.x = c[1] + PR; else if (m === e) p.z = c[2] - PR; else p.z = c[3] + PR; }
+      }
+    }
+    if (!hit) return true;
   }
-  if (ax < 18.2 && lz > -14.4 && lz < 9.75) return -1;              // terrace wall
-  return 0;
+  return isFree(p.x, p.z);
 }
-function canGo(z0, x, z) {
-  const z1 = zone(x, z); if (z1 < 0) return false;
-  if (Math.abs(x) > XB || z > ZB1 || z < ZB0) return false;
+function isFree(x, z) {
+  if (x < -XB - 1e-6 || x > XB + 1e-6 || z < ZB0 - 1e-6 || z > ZB1 + 1e-6) return false;
+  const L = GRID.get(gk(Math.floor(x / GC), Math.floor(z / GC))); if (!L) return true;
+  for (const c of L) { if (c.length === 4) { if (Math.hypot(x - c[0], z - c[1]) < c[2] + PR - 1e-4) return false; } else if (Math.hypot(x - clampv(x, c[0], c[1]), z - clampv(z, c[2], c[3])) < PR - 1e-4) return false; }
   return true;
 }
 function standH(x, z) {
-  const zn = zone(x, z), lz = z - SZc;
-  if (zn === 1) return HPAD + HOUSE.T * Math.min(1, Math.max(0, (HOUSE.SZ1 - lz) / (HOUSE.SZ1 - HOUSE.SZ0)));
-  if (zn === 2) return HT + (Math.abs(x) < 9.4 && lz < 5.7 ? .25 : 0);
-  return groundH(x, z) + (Math.abs(x) < 1.3 ? .12 : 0);
-}
-const GRID = new Map(), gk = (x, z) => Math.floor(x / 4) * 1000 + Math.floor(z / 4);
-COL.forEach(c => { const k = gk(c[0], c[1]); if (!GRID.has(k)) GRID.set(k, []); GRID.get(k).push(c); });
-function pushOut(p) {
-  for (let it = 0; it < 2; it++) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-    const L = GRID.get(gk(p.x + i * 4, p.z + j * 4)); if (!L) continue;
-    for (const c of L) { const dx = p.x - c[0], dz = p.z - c[1], d = Math.hypot(dx, dz); if (d < c[2] && d > 1e-4) { const nx = c[0] + dx / d * c[2], nz = c[1] + dz / d * c[2]; if (canGo(0, nx, nz)) { p.x = nx; p.z = nz; } } }
+  const lz = z - SZc, ax = Math.abs(x);
+  if (ax < 16 && lz > -14 && lz < 9.6) {
+    if (ax < 2.4 && lz >= 6) return clampv(HPAD + HOUSE.T * (HOUSE.SZ1 - lz) / (HOUSE.SZ1 - HOUSE.SZ0) - .1, HPAD, HT);       // the stair: a ramp through the middle of each tread, never more than 10 cm off it
+    return HT + .25 * smooth(9.8, 9.4, ax) * smooth(6.1, 5.7, lz) * smooth(.6, 1, lz) + .17 * smooth(2.3, 2, ax) * smooth(2.05, 1.75, lz);   // flags, the porch deck, the threshold
   }
+  return groundH(x, z) + .12 * smooth(1.7, 1.3, ax);                                                                            // the stones of the path stand proud of the soil
 }
 const P = { x: qf('x', 0), z: qf('z', 62), yaw: qf('yaw', 0), pitch: qf('pitch', .2), y: 0, ph: 0 };
-const EYE = 1.66;
+const EYE = 1.66, STEP = .08;
+// never more than 8 cm at a time, however fast or however slow the frame: nothing here is thinner than that
 function move(dx, dz) {
-  const z0 = zone(P.x, P.z);
-  if (canGo(z0, P.x + dx, P.z + dz)) { P.x += dx; P.z += dz; }
-  else if (canGo(z0, P.x + dx, P.z)) P.x += dx;
-  else if (canGo(z0, P.x, P.z + dz)) P.z += dz;
-  if (zone(P.x, P.z) === 0) pushOut(P);
+  const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / STEP)); dx /= n; dz /= n;
+  for (let i = 0; i < n; i++) {
+    const ox = P.x, oz = P.z; P.x += dx; P.z += dz;
+    if (depen(P)) continue;
+    P.x = ox + dx; P.z = oz; if (depen(P)) continue;          // wedged in a corner: try each axis alone, else stay where it was safe
+    P.x = ox; P.z = oz + dz; if (depen(P)) continue;
+    P.x = ox; P.z = oz; break;
+  }
 }
-window.__walk = { P, move, zone, standH, camera, HPAD, HOUSE };
+function unstick() {                           // a start or a teleport that lands inside something: nearest clear spot
+  if (isFree(P.x, P.z)) return;
+  for (let r = .1; r < 12; r += .1) for (let k = 0; k < 24; k++) { const x = P.x + Math.cos(k * .2618) * r, z = P.z + Math.sin(k * .2618) * r; if (isFree(x, z)) { P.x = x; P.z = z; return; } }
+}
+window.__walk = { P, move, standH, groundH, camera, HPAD, HOUSE, COL, BOX, PR, isFree, unstick, EYE, XB, ZB0, ZB1, SZ, scene, keys: null, joy: null, sim: null };
 
 // ---------- realtime render ----------
 let mode = 'poster', rw = 0, rh = 0, rtW = null, wB = [], qual = qf('q', 0), adaptive = !Q.has('q'), slow = 0, fcount = 0;
@@ -1078,17 +1104,36 @@ function enter(instant) {
   document.body.classList.add('in');
   mode = 'fly'; flyT = instant ? 1 : 0;
   LOD.poster.visible = false; LOD.walk.visible = true; U.uWalk.value = 1;
-  camera.clearViewOffset(); camera.near = .2; camera.far = 6000; U.camPos.value = camera.position;
+  camera.clearViewOffset(); camera.near = NEAR_WALK; camera.far = 6000; U.camPos.value = camera.position;
   qA.copy(camera.quaternion);
-  P.y = standH(P.x, P.z) + EYE;
+  unstick(); P.y = standH(P.x, P.z) + EYE;
   resizeWalk(); last = performance.now(); requestAnimationFrame(tick);
   setTimeout(() => { const g = $('ghost'); if (g) g.remove(); wrap.style.display = 'none'; }, 1500);
 }
 const sm5 = t => t * t * t * (t * (t * 6 - 15) + 10), lerp = (a, b, t) => a + (b - a) * t;
+const NORENDER = Q.has('norender');
 const FREEZE = parseInt(Q.get('freeze') || '0'), TREE_R = qf('tr', TEXQ < 1024 ? 40 : 56);
+function walkStep(dt) {
+  let mx = joy.x, mz = joy.y;
+  if (keys.KeyW || keys.ArrowUp) mz -= 1; if (keys.KeyS || keys.ArrowDown) mz += 1; if (keys.KeyA || keys.ArrowLeft) mx -= 1; if (keys.KeyD || keys.ArrowRight) mx += 1;
+  const m = Math.hypot(mx, mz);
+  if (m > .05) {
+    if (m > 1) { mx /= m; mz /= m; }
+    const sp = (keys.ShiftLeft || keys.ShiftRight ? 8.5 : 5.2) * dt, s = Math.sin(P.yaw), c = Math.cos(P.yaw);
+    const dx = (mx * c + mz * s) * sp, dz = (-mx * s + mz * c) * sp, ox = P.x, oz = P.z;
+    move(dx, dz); P.ph += Math.hypot(P.x - ox, P.z - oz);
+  }
+  const ty = standH(P.x, P.z) + EYE; P.y = clampv(P.y + (ty - P.y) * Math.min(1, dt * 12), ty - .08, ty + .15);      // eased, but never left behind: not into the slope going up, not floating coming down
+  camera.position.set(P.x, P.y + Math.sin(P.ph * 2.1) * .028, P.z);
+  eu.set(P.pitch, P.yaw, 0); camera.quaternion.setFromEuler(eu);
+  const f = walkFov(); if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); }
+  const lz = P.z - SZc, atDoor = Math.abs(P.x) < 3 && lz < 3.6 && lz > 1;
+  if (atDoor !== capOn) { capOn = atDoor; document.body.classList.toggle('door', atDoor && HUD); }
+}
+Object.assign(window.__walk, { keys, joy, sim: walkStep });
 function tick(now) {
   if (!FREEZE || fcount < FREEZE) requestAnimationFrame(tick);
-  const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now;
+  const dt = Math.max(0, Math.min(.1, (now - last) / 1000)); last = now;
   if (mode === 'fly') {
     flyT = Math.min(1, flyT + dt / 6); const e = sm5(flyT), ez = sm5(Math.min(1, flyT * 1.12));
     camera.position.set(lerp(CAM.x, P.x, e), lerp(CAM.y, P.y, e), lerp(CAM.z, P.z, ez));
@@ -1098,21 +1143,7 @@ function tick(now) {
     mFinal.uniforms.vigB.value = 1 - e; RAYK = lerp(RAY0, RAYW, e); mFinal.uniforms.bloomK.value = lerp(1, BLOOMW, e); mFinal.uniforms.expo.value = lerp(1, EXPW, e);
     if (flyT >= 1) { mode = 'walk'; if (HUD) document.body.classList.add('walk'); setTimeout(() => document.body.classList.add('hintoff'), 7000); }
   } else {
-    let mx = joy.x, mz = joy.y;
-    if (keys.KeyW || keys.ArrowUp) mz -= 1; if (keys.KeyS || keys.ArrowDown) mz += 1; if (keys.KeyA || keys.ArrowLeft) mx -= 1; if (keys.KeyD || keys.ArrowRight) mx += 1;
-    const m = Math.hypot(mx, mz);
-    if (m > .05) {
-      if (m > 1) { mx /= m; mz /= m; }
-      const sp = (keys.ShiftLeft || keys.ShiftRight ? 8.5 : 5.2) * dt, s = Math.sin(P.yaw), c = Math.cos(P.yaw);
-      const dx = (mx * c + mz * s) * sp, dz = (-mx * s + mz * c) * sp, ox = P.x, oz = P.z;
-      move(dx, dz); P.ph += Math.hypot(P.x - ox, P.z - oz);
-    }
-    const ty = standH(P.x, P.z) + EYE; P.y += (ty - P.y) * Math.min(1, dt * 9);
-    camera.position.set(P.x, P.y + Math.sin(P.ph * 2.1) * .028, P.z);
-    eu.set(P.pitch, P.yaw, 0); camera.quaternion.setFromEuler(eu);
-    const f = walkFov(); if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); }
-    const lz = P.z - SZc, atDoor = Math.abs(P.x) < 3 && lz < 3.6 && lz > 1 && zone(P.x, P.z) === 2;
-    if (atDoor !== capOn) { capOn = atDoor; document.body.classList.toggle('door', atDoor && HUD); }
+    walkStep(dt);
   }
   for (const im of LOD.grass) im.visible = Math.abs(im.userData.zc - camera.position.z) < 75;
   for (const t of LOD.trees) {                // far build <-> near build: decided with some slack, then dissolved over most of a second
@@ -1120,7 +1151,7 @@ function tick(now) {
     t.f = t.f < 0 ? (t.on ? 1 : 0) : Math.max(0, Math.min(1, t.f + (t.on ? dt : -dt) / .8));
     t.ua.value.x = t.ub.value.x = t.f; t.b.visible = t.f > 0; t.a.visible = t.f < 1;
   }
-  renderWalk(); fcount++;
+  if (!NORENDER) renderWalk(); fcount++;
   if (fcount === (FREEZE || 3)) window.READY = true;
   if (adaptive && fcount > 20) { slow = slow * .95 + (dt > .04 ? 1 : 0) * .05; if (slow > .6 && qual > .5) { qual = Math.max(.5, qual * .8); slow = 0; fcount = 4; resizeWalk(); } }
 }

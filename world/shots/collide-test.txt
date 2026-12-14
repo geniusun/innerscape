@@ -1,0 +1,51 @@
+
+== DESKTOP 1280x720 (keys) {"near":0.15,"fov":58,"aspect":1.778,"PR":0.36,"circles":1844,"boxes":41}
+ input: 1 s forward moved 5.20 m; released moved 0.00
+ obstacle runs 23220  could not walk away within 1 s 0
+   tree(near build)   runs 1860  kept moving >3 m 1500  stopped dead 0
+   tree(far build)    runs 1230  kept moving >3 m 1014  stopped dead 0
+   stump              runs 1860  kept moving >3 m 1488  stopped dead 0
+   stack              runs 1170  kept moving >3 m 1170  stopped dead 0
+   block              runs  120  kept moving >3 m   96  stopped dead 0
+   post               runs  870  kept moving >3 m  810  stopped dead 0
+   bench              runs  120  kept moving >3 m   90  stopped dead 0
+   firewood           runs   90  kept moving >3 m   66  stopped dead 0
+   door               runs  120  kept moving >3 m  114  stopped dead 0
+   wall               runs 1140  kept moving >3 m 1029  stopped dead 0
+   parapet            runs 13170  kept moving >3 m 11253  stopped dead 0
+   bound              runs  540  kept moving >3 m  432  stopped dead 0
+   stair              runs  930  kept moving >3 m  775  stopped dead 0
+ giant 3 m steps 254  went through 0
+ drunk walk from path: 70 legs, walked 517 m, ended at 23.7,69.6, legs that stood still 2, of those stuck >1 s 0, brushed: stack stump tree bound
+ drunk walk from terrace: 70 legs, walked 532 m, ended at 24.3,-274.9, legs that stood still 2, of those stuck >1 s 0, brushed: post bound tree parapet stump
+ drunk walk from roadhead: 70 legs, walked 512 m, ended at 1.5,81.2, legs that stood still 3, of those stuck >1 s 0, brushed: bound tree stump
+ frames checked 1123454, in-between points checked 4203309; closest the eye came to a surface 0.360 m (tree), near plane reaches 0.226 m; eye above the surface 1.45..1.94 m
+ violations 0 []
+ page errors 0 []
+
+== PHONE 390x844 (joystick touches) {"near":0.15,"fov":70,"aspect":0.462,"PR":0.36,"circles":1844,"boxes":41}
+ joystick block
+ input: 1 s forward moved 3.12 m; released moved 0.00
+ obstacle runs 23220  could not walk away within 1 s 0
+   tree(near build)   runs 1860  kept moving >3 m 1500  stopped dead 0
+   tree(far build)    runs 1230  kept moving >3 m 1008  stopped dead 0
+   stump              runs 1860  kept moving >3 m 1488  stopped dead 0
+   stack              runs 1170  kept moving >3 m 1113  stopped dead 0
+   block              runs  120  kept moving >3 m   96  stopped dead 0
+   post               runs  870  kept moving >3 m  765  stopped dead 0
+   bench              runs  120  kept moving >3 m   87  stopped dead 0
+   firewood           runs   90  kept moving >3 m   60  stopped dead 0
+   door               runs  120  kept moving >3 m  102  stopped dead 0
+   wall               runs 1140  kept moving >3 m  905  stopped dead 0
+   parapet            runs 13170  kept moving >3 m 9980  stopped dead 0
+   bound              runs  540  kept moving >3 m  375  stopped dead 0
+   stair              runs  930  kept moving >3 m  718  stopped dead 3
+ giant 3 m steps 254  went through 0
+ drunk walk from path: 70 legs, walked 320 m, ended at -3.1,61.3, legs that stood still 1, of those stuck >1 s 0, brushed: stack stump tree bound
+ drunk walk from terrace: 70 legs, walked 376 m, ended at 2.6,-282, legs that stood still 0, of those stuck >1 s 0, brushed: bound parapet door stump tree
+ drunk walk from roadhead: 70 legs, walked 369 m, ended at 16.9,98.4, legs that stood still 0, of those stuck >1 s 0, brushed: bound tree stump
+ frames checked 1124457, in-between points checked 2564256; closest the eye came to a surface 0.360 m (post), near plane reaches 0.189 m; eye above the surface 1.45..1.94 m
+ violations 0 []
+ page errors 0 []
+
+COLLIDE TEST OK
