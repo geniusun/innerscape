@@ -150,6 +150,14 @@ const DETAIL = `      vec3 an = abs(n); vec2 q = an.y > .7 ? vP.xz : (an.z > an.
             alb = vC*(.25+1.25*s.r)*mix(vec3(.8,.86,.95), vec3(1.12,1.,.86), s.g);
             alb = mix(alb, vec3(.20,.23,.15)*(.6+.8*s.r), smoothstep(.55,.8,texture2D(tRock, guv*.21).r*.6+s.g*.35)*.55);     // lichen on the plates
             ao *= .35+.65*smoothstep(.05,.55,s.g); gsl = (s.ba-.5)*5.;
+            if (vUv.y > .25) {                    // a stump's foot: moss low on the bark, earth and damp where it meets the ground
+              float hg = vUv.y - 1.; vec4 sm = texture2D(tRock, vP.xz*.9);
+              float mo = smoothstep(.66,.86, sm.g*.6 + s.g*.25 + smoothstep(.4,0.,hg)*.32)*smoothstep(-.02,.03,hg);
+              alb = mix(alb, vec3(.045,.066,.022)*(.5+1.1*sm.r)*mix(vec3(1.), vec3(1.3,1.2,.7), smoothstep(.6,.9,sm.b)), mo*.8);
+              float so = smoothstep(.075, -.01, hg + (sm.r-.5)*.09);
+              alb = mix(alb, vec3(.055,.042,.030)*(.5+1.1*sm.r), so*.9);
+              ao *= mix(.4, 1., smoothstep(-.03,.16,hg)); gsl *= 1.-.6*so;
+            }
           } else {                                // squared timber: grain runs the long way
             vec3 ax = vA.x < .5 ? vec3(1.,0.,0.) : (vA.x < 1.5 ? vec3(0.,1.,0.) : vec3(0.,0.,1.));
             vec3 acv = cross(n, ax); float endg = 1.-smoothstep(.2,.5,dot(acv,acv));

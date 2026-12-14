@@ -75,6 +75,104 @@ class Geo {
   build() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2)); g.setAttribute('aux', new THREE.Float32BufferAttribute(this.a, 3)); return g; }
 }
 
+// a felled tree's stump: tapered bole with bark that has thickness, buttress roots running into the soil, a cut face flush with the bole
+// (axe: two chopped faces meeting in a ridge of torn fibre; saw: flat with a step at the hinge). Every low vertex sits on the ground under it.
+const STUMPS = [];
+function buildStump(g, x, z, rad, hh, S, axe, lite) {
+  const sr = (a, b) => a + (b - a) * S(), NA = 18, TAU = 6.2832, sd = S();
+  const kc = sr(.8, 1.08), CF = [.48 * kc, .37 * kc, .235 * kc], BK = [.15, .11, .08];
+  const H = axe ? hh * 1.5 + .12 : hh * 1.1 + .04;
+  let gmax = -1e9; for (let i = 0; i < 8; i++) gmax = Math.max(gmax, groundH(x + Math.cos(i * .785) * rad, z + Math.sin(i * .785) * rad));
+  const Y = gmax + H;                                                                   // cut level: measured on the uphill side, so the downhill side stands taller
+  const nr = 3 + Math.floor(S() * 3), roots = [], a0 = S() * TAU;
+  for (let i = 0; i < nr; i++) roots.push({ a: Math.round((a0 + (i + sr(-.28, .28)) * TAU / nr) / (TAU / NA)) * TAU / NA, s: sr(.55, 1) });
+  const lobe = a => { let v = 0; for (const r of roots) { const d = Math.abs(((a - r.a) % TAU + TAU * 1.5) % TAU - TAU / 2); v = Math.max(v, r.s * Math.exp(-(d / .36) * (d / .36))); } return v; };
+  const bj = [], chip = [], ck = []; for (let i = 0; i < NA; i++) { bj.push(sr(-.014, .014)); chip.push(sr(0, .022)); ck.push(sr(.8, 1.2)); }
+  const rp = (a, h, i) => { const l = lobe(a); return rad * (1 + .05 * Math.max(0, 1 - h / H)) + rad * (.2 + .75 * l) * Math.exp(-Math.max(h, 0) / (.08 + .07 * l)) + bj[i]; };
+  const phi = S() * TAU, e1 = [Math.cos(phi), Math.sin(phi)], e2 = [-e1[1], e1[0]];
+  const d0 = axe ? rad * sr(-.15, .3) : rad * sr(.25, .55), slA = sr(.55, .9), slB = sr(.18, .4), stepH = sr(.035, .07), t1 = sr(-.04, .04), t2 = sr(-.04, .04);
+  const cut = (d, s) => Math.max(-(H - .08), axe ? (d > d0 ? -(d - d0) * slA : -(d0 - d) * slB) : (d <= d0 ? 0 : -Math.min(1, (d - d0) / .012) * stepH - (d - d0) * .08) + d * t1 + s * t2);
+  const ytop = (px, pz) => { const dx = px - x, dz = pz - z; return Y + cut(dx * e1[0] + dz * e1[1], dx * e2[0] + dz * e2[1]); };
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const nz = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  // triangle with per-vertex data {p,n,c,uv,a}; wound so its face looks along the normals. n omitted = flat, facing `out`
+  const tri = (A, B, C, out) => {
+    let fn = nz(crs(sub(B.p, A.p), sub(C.p, A.p))); const ref = out || A.n;
+    if (fn[0] * ref[0] + fn[1] * ref[1] + fn[2] * ref[2] < 0) { const t = B; B = C; C = t; fn = [-fn[0], -fn[1], -fn[2]]; }
+    for (const V of [A, B, C]) g.v(V.p, V.n || fn, V.c, V.uv || [0, 0], V.a);
+  };
+  const quad = (A, B, C, D, out) => { tri(A, B, C, out); tri(A, C, D, out); };
+  // --- bole and root flare
+  const F = [0, .07, .18, .38, .68, 1], wr = Math.max(2, Math.round(TAU * rad * 1.5)), G = [];
+  for (let i = 0; i < NA; i++) {
+    const a = i * TAU / NA, ca = Math.cos(a), sa = Math.sin(a), r0 = rp(a, 0, i), gy = groundH(x + ca * r0, z + sa * r0);
+    const ty = ytop(x + ca * (rad + bj[i]), z + sa * (rad + bj[i])) - chip[i], Hl = ty - gy, c = BK.map(v => v * ck[i]), col = [];
+    col.push({ p: [x + ca * r0 * 1.12, gy - .3, z + sa * r0 * 1.12], h: -.3 });
+    for (const f of F) { const h = Hl * f, r = rp(a, h, i); col.push({ p: [x + ca * r, gy + h, z + sa * r], h }); }
+    col.forEach(v => { v.c = c; v.uv = [0, 1 + v.h]; v.rad = [ca, 0, sa]; });
+    G.push(col);
+  }
+  const NJ = F.length + 1;
+  for (let i = 0; i < NA; i++) for (let j = 0; j < NJ; j++) {
+    const du = sub(G[(i + 1) % NA][j].p, G[(i + NA - 1) % NA][j].p), dv = sub(G[i][Math.min(NJ - 1, j + 1)].p, G[i][Math.max(0, j - 1)].p);
+    let n = nz(crs(dv, du)); const rd = G[i][j].rad; if (n[0] * rd[0] + n[2] * rd[2] < 0) n = [-n[0], -n[1], -n[2]]; G[i][j].n = n;
+  }
+  const wv = (i, j) => { const v = G[i % NA][j]; return { p: v.p, n: v.n, c: v.c, uv: v.uv, a: [i / NA * wr + sd, v.p[1] * 1.8, 2] }; };
+  for (let i = 0; i < NA; i++) for (let j = 0; j < NJ - 1; j++) quad(wv(i, j), wv(i + 1, j), wv(i + 1, j + 1), wv(i, j + 1));
+  // --- the bark's own thickness, seen from above: a dark rim round the pale wood
+  const IB = [.21, .13, .08], up = [0, 1, 0];
+  const iv = i => { const a = (i % NA) * TAU / NA, ri = rad - .055, px = x + Math.cos(a) * ri, pz = z + Math.sin(a) * ri; return { p: [px, ytop(px, pz) - .016, pz], n: up, c: IB, a: [i / NA * wr + sd, Y * 1.8 + .1, 2] }; };
+  for (let i = 0; i < NA; i++) { const A = wv(i, NJ - 1), B = wv(i + 1, NJ - 1); A.uv = B.uv = [0, 0]; A.n = B.n = nz([G[i][NJ - 1].rad[0] * .5, 1, G[i][NJ - 1].rad[2] * .5]); quad(A, B, iv(i + 1), iv(i), up); }
+  // --- the cut face: chords across the grain, so the hinge line is a real edge
+  const rw = rad - .02; let ds = []; for (let k = 0; k <= 8; k++) { const d = -rw + 2 * rw * k / 8; if (Math.abs(d - d0) > .035 && (axe || Math.abs(d - d0 - .012) > .03)) ds.push(d); }
+  ds.push(d0); if (!axe) ds.push(d0 + .012); ds.sort((a, b) => a - b);
+  const pd = sr(-.12, .12) * rad, ps = sr(-.12, .12) * rad, M = 5;
+  const rows = ds.map(d => { const w = Math.sqrt(Math.max(0, rw * rw - d * d)), row = []; for (let m = 0; m <= M; m++) {
+    const s = w * (-1 + 2 * m / M), px = x + e1[0] * d + e2[0] * s, pz = z + e1[1] * d + e2[1] * s, q = Math.hypot(d - pd, s - ps) / rw;
+    const jit = axe && w > 0 && d !== d0 && m > 0 && m < M ? sr(-.009, .009) : 0, kk = (.66 + .34 * smooth(.04, .55, q)) * (1 + .1 * smooth(.75, 1, q));
+    row.push({ p: [px, Y + cut(d, s) + jit, pz], c: CF.map(v => v * kk), a: [d - pd, s - ps, 1 + sd * .5] }); } return row; });
+  for (let k = 0; k < rows.length - 1; k++) for (let m = 0; m < M; m++) quad(rows[k][m], rows[k + 1][m], rows[k + 1][m + 1], rows[k][m + 1], up);
+  // --- fibre that tore instead of cutting, standing along the hinge; on an axe stump sometimes one long sliver
+  const w0 = Math.sqrt(Math.max(0, rw * rw - d0 * d0)), SP = CF.map(v => v * 1.25);
+  const spike = (s, bw, th, ht, lean) => {
+    const dd = d0 - (axe ? 0 : .012), by = Y + cut(dd, s) - .035, ax = [sr(0, 1), sr(0, 1), 0];
+    const P = (d, ss, y) => ({ p: [x + e1[0] * d + e2[0] * ss, y, z + e1[1] * d + e2[1] * ss], c: SP, a: ax });
+    const b = [P(dd - th, s - bw, by), P(dd + th, s - bw, by), P(dd + th, s + bw, by), P(dd - th, s + bw, by)];
+    const lm = lean * .45, my = by + .035 + ht * .55, mm = [P(dd + lm - th * .6, s - bw * .6, my), P(dd + lm + th * .6, s - bw * .6, my), P(dd + lm + th * .6, s + bw * .6, my), P(dd + lm - th * .6, s + bw * .6, my)];
+    const tip = P(dd + lean, s + sr(-.5, .5) * bw, by + .035 + ht), ctr = [x + e1[0] * (dd + lm) + e2[0] * s, 0, z + e1[1] * (dd + lm) + e2[1] * s];
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, mid = [(mm[i].p[0] + mm[j].p[0]) / 2 - ctr[0], 0, (mm[i].p[2] + mm[j].p[2]) / 2 - ctr[2]], o = nz(mid); quad(b[i], b[j], mm[j], mm[i], o); tri(mm[i], mm[j], tip, o); }
+  };
+  if (w0 > .08) {
+    const ns = lite ? 3 : (axe ? 4 + Math.floor(S() * 4) : 3 + Math.floor(S() * 3));
+    for (let i = 0; i < ns; i++) { const ht = axe ? sr(.025, .06) : sr(.012, .03); spike(sr(-.8, .8) * w0, sr(.02, .05), sr(.008, .013), ht, sr(.2, .7) * ht); }
+    if (axe && S() < .6) { const ht = sr(.11, .19); spike(sr(-.5, .5) * w0, sr(.035, .055), sr(.010, .015), ht, ht * sr(.25, .5)); }
+  }
+  // --- roots: out of each buttress, along the ground and down into it
+  let reach = rad * 1.5;
+  for (const r of roots) {
+    const i0 = Math.round(r.a / (TAU / NA)) % NA, toPath = Math.cos(r.a) * Math.sign(x) < -.25;
+    const L = (rad * sr(1.1, 2.0) * r.s + .12) * (toPath ? .5 : 1), K = 5, rr0 = rad * sr(.2, .27) * r.s + .02; let hd = r.a + sr(-.2, .2);
+    const rs = rp(r.a, 0, i0) * .7; let px = x + Math.cos(r.a) * rs, pz = z + Math.sin(r.a) * rs; const rings = [];
+    for (let k = 0; k <= K; k++) {
+      const u = k / K, rk = rr0 * (1 - .8 * u), cy = groundH(px, pz) + rk * (.45 - 2.5 * Math.pow(u, 1.5)), lx = -Math.sin(hd), lz = Math.cos(hd), ring = [];
+      for (let m = 0; m < 6; m++) { const th = m / 6 * TAU, o0 = Math.cos(th) * rk * 1.3, o1 = Math.sin(th) * rk, p = [px + lx * o0, cy + o1, pz + lz * o0];
+        ring.push({ p, n: nz([lx * Math.cos(th) / 1.3, Math.sin(th), lz * Math.cos(th) / 1.3]), c: BK.map(v => v * ck[i0] * .8), uv: [0, 1 + p[1] - groundH(p[0], p[2]) - u * .07], a: [m / 6 * 2 + sd, u * L * 1.8 + sd, 2] }); }
+      rings.push(ring); reach = Math.max(reach, Math.hypot(px - x, pz - z));
+      hd += sr(-.45, .45); px += Math.cos(hd) * L / K; pz += Math.sin(hd) * L / K;
+    }
+    for (let k = 0; k < K; k++) for (let m = 0; m < 6; m++) { const m1 = (m + 1) % 6, A = rings[k][m], B = rings[k][m1], C = rings[k + 1][m1], D = rings[k + 1][m];
+      const wrap = v => m1 === 0 ? Object.assign({}, v, { a: [2 + sd, v.a[1], 2] }) : v; quad(A, wrap(B), wrap(C), D); }
+  }
+  // --- what lies round the foot: last year's leaves, and the chips the axe threw
+  const flake = (fx, fz, sz, sw, rot, c, lift) => { const cr = Math.cos(rot), s_ = Math.sin(rot), P = (a, b) => { const qx = fx + cr * a - s_ * b, qz = fz + s_ * a + cr * b; return { p: [qx, groundH(qx, qz) + lift, qz], c, a: [0, 0, 0] }; };
+    quad(P(-sz, 0), P(0, -sw), P(sz, 0), P(0, sw), up); };
+  const LC = [[.30, .19, .06], [.40, .27, .07], [.17, .10, .05], [.26, .13, .05]];
+  if (!lite) for (let i = 0; i < 9; i++) { const a = S() * TAU, d = rad * 1.6 + sr(0, .7); flake(x + Math.cos(a) * d, z + Math.sin(a) * d, sr(.03, .055), sr(.014, .026), S() * TAU, LC[Math.floor(S() * 4)], .012); }
+  if (axe) for (let i = 0, n = lite ? 6 : 12; i < n; i++) { const a = phi + sr(-1, 1), d = rad * 1.5 + sr(.05, 1.0), fx = x + Math.cos(a) * d, fz = z + Math.sin(a) * d; if (Math.abs(fx) < 1.65) continue; flake(fx, fz, sr(.025, .07), sr(.012, .028), S() * TAU, CF.map(v => v * sr(.5, .85)), .016); }
+  STUMPS.push([x, z, rad * 1.45, reach]);
+  return rad;
+}
+
 // one split stone: uneven top, knocked edges and corners, real thickness. aux.x marks how close to the broken rim a point is.
 function slab(g, x0, x1, z0, z1, yt, yb, col, r) {
   const W = x1 - x0, D = z1 - z0, ni = Math.max(1, Math.round(W / .3)), cz = Math.min(.05, D * .09), us = [0, .045 / W], vs = [0, cz / D, .35 + r() * .3, 1 - cz / D, 1];
@@ -630,14 +728,12 @@ const treeMat = mat(`
   // ---------- what she left along the way: stumps, the steps, stacked timber ----------
   const g = new Geo();
   const BARK = [.15, .11, .08], CUTF = [.78, .62, .40], TIMB = [.58, .555, .51];
+  const stumpQ = [];
   for (const [x, z] of stumps) {
     if (Math.abs(x) < 1.9) continue;
-    const y = groundH(x, z), hh = rr(.25, .5), rad = rr(.24, .42), tl = rr(-.06, .06);
-    const k = rr(.85, 1.1);
-    const cf = [CUTF[0] * k, CUTF[1] * k, CUTF[2] * k];
-    g.cyl([x, y - .35, z], [x + tl * .3, y + hh * .35, z + tl * .3], rad * 1.75, rad * 1.12, 14, BARK);                     // the flare of the root
-    g.cyl([x + tl * .3, y + hh * .35, z + tl * .3], [x + tl, y + hh, z + tl], rad * 1.12, rad, 14, BARK, cf);
-    for (let j = 0; j < 4; j++) { const a = rr(0, 6.28), l = rr(.5, 1.1) * rad * 2.2; g.cyl([x + Math.cos(a) * rad * .8, y + hh * .2, z + Math.sin(a) * rad * .8], [x + Math.cos(a) * (rad + l), y - .12, z + Math.sin(a) * (rad + l)], rad * .34, rad * .12, 6, BARK); }   // roots running out
+    const hh = rr(.25, .5), rad = rr(.24, .42); rr(0, 1); rr(0, 1);
+    for (let j = 0; j < 4; j++) { rr(0, 1); rr(0, 1); }
+    stumpQ.push([x, z, hh, rad]);
   }
   // steps: split logs set into the slope, one every 0.8 m of path
   let z = CAM.z + 20; const ds = 0.8; g.cur = [5, 0]; const RS = rng(9091);
@@ -661,16 +757,27 @@ const treeMat = mat(`
   }
   g.cur = [0, 0];
   // stacked timber beside the path, now and then
+  const stacks = [];
   for (let i = 0; i < 26; i++) {
     const zz = CAM.z - 30 - i * rr(11, 15) - rr(0, 5), side = R() < .5 ? -1 : 1; if (zz < SZ + 20) break;
     const x0 = side * rr(2.1, 2.6), len = rr(2.6, 4.2), y = groundH(x0, zz);
     const xa = side * 1.9, xb = side * (1.9 + Math.min(len, 3.0));
-    for (let j = 0; j < 3; j++) { const rad = rr(.17, .24), oz = (j - 1) * .42, k = rr(.85, 1.1); g.cyl([xa, groundH(xa, zz + oz) + rad, zz + oz], [xb, groundH(xa, zz + oz) + rad, zz + oz], rad, rad * .9, 14, BARK, [CUTF[0] * k, CUTF[1] * k, CUTF[2] * k]); }
-    for (let j = 0; j < 2; j++) { const rad = .2, oz = (j - .5) * .42; g.cyl([xa, groundH(xa, zz + oz) + .55, zz + oz], [xb - .2, groundH(xa, zz + oz) + .55, zz + oz], rad, rad * .9, 14, BARK, CUTF); }
+    const lay = (px, oz) => Math.max(groundH(px, zz + oz), groundH(px, zz + oz - .2), groundH(px, zz + oz + .2));                         // a log rests on the highest ground under it
+    for (let j = 0; j < 3; j++) { const rad = rr(.17, .24), oz = (j - 1) * .42, k = rr(.85, 1.1); g.cyl([xa, lay(xa, oz) + rad - .015, zz + oz], [xb, lay(xb, oz) + rad * .9 - .015, zz + oz], rad, rad * .9, 14, BARK, [CUTF[0] * k, CUTF[1] * k, CUTF[2] * k]); }
+    for (let j = 0; j < 2; j++) { const rad = .2, oz = (j - .5) * .42, xc = xb - side * .2; g.cyl([xa, lay(xa, oz) + .54, zz + oz], [xc, lay(xc, oz) + .52, zz + oz], rad, rad * .9, 14, BARK, CUTF); }
+    stacks.push([side, zz]);
     COL.push([(xa * 3 + xb) / 4, zz, 1.15], [(xa + xb * 3) / 4, zz, 1.15]);
     g.box(Math.min(xa, xb) + .4, Math.min(xa, xb) + .52, y - 1.2, y + .9, zz + .68, zz + .8, BARK); g.box(Math.max(xa, xb) - .9, Math.max(xa, xb) - .78, y - 1.2, y + .9, zz + .68, zz + .8, BARK);
   }
 
+  // the stumps of what she felled to open the cut: clear of the steps, the stacks and each other
+  { const S = rng(4177), lite = TEXQ < 1024, done = [];
+    for (let [x, z, hh, rad] of stumpQ) {
+      const axe = S() < .6, sx = Math.sign(x); x = sx * Math.max(Math.abs(x), 1.95 + rad * 2.05);
+      if (z > 102.5 || stacks.some(t => t[0] === sx && Math.abs(z - t[1]) < 2.2 && Math.abs(x) < 6.2) || done.some(d => Math.hypot(d[0] - x, d[1] - z) < 2.4)) { for (let i = 0; i < 4; i++) S(); continue; }
+      buildStump(g, x, z, rad, hh, S, axe, lite); done.push([x, z]); COL.push([x, z, rad + .32]);
+    }
+    console.log('stumps built', done.length); window.__stumps = done; }
   // timber piled across the roadhead: the line starts here
   { const zz = 105.4, y = groundH(0, zz); [[-1.05, -.35, .35, 1.05], [-.7, 0, .7], [-.35, .35]].forEach((row, j) => row.forEach(oz => g.cyl([-3.6 + rr(-.2, .2), y + .32 + j * .58, zz + oz], [3.6 + rr(-.2, .2), y + .36 + j * .58, zz + oz], .35, .32, 16, BARK, CUTF.map(v => v * rr(.8, 1.1))))); }
   // ---------- her place on the summit: see ./house.js
@@ -724,7 +831,7 @@ const treeMat = mat(`
   LOD.grass = [];
   for (const [k, L] of chunks) {
     const im = new THREE.InstancedMesh(geo, gm, L.length);
-    L.forEach((t, i) => { e.set(0, t[3], 0); q.setFromEuler(e); const s = t[2]; M.compose(P3.set(t[0], groundH(t[0], t[1]) - .02, t[1]), q, S3.set(s, s * (.8 + t[4] * .5), s)); im.setMatrixAt(i, M); im.setColorAt(i, col.setRGB(.055 + t[4] * .045, .095 + t[5] * .05, .028 + t[4] * .02)); });
+    L.forEach((t, i) => { e.set(0, t[3], 0); q.setFromEuler(e); const s = STUMPS.some(u => Math.abs(u[1] - t[1]) < 1 && Math.hypot(u[0] - t[0], u[1] - t[1]) < u[2] + .12) ? 0 : t[2]; M.compose(P3.set(t[0], groundH(t[0], t[1]) - .02, t[1]), q, S3.set(s, s * (.8 + t[4] * .5), s)); im.setMatrixAt(i, M); im.setColorAt(i, col.setRGB(.055 + t[4] * .045, .095 + t[5] * .05, .028 + t[4] * .02)); });
     im.userData.noShadow = true; im.userData.zc = (k + .5) * CH; im.visible = false; im.frustumCulled = false; scene.add(im); LOD.grass.push(im);
   }
 }
