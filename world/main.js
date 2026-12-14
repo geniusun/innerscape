@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.module.js';
 import { buildHouse, solidFrag, HOUSE } from './house.js';
 import { makeTextures } from './tex.js';
 
+const PAGE0 = performance.now();
 const Q = new URLSearchParams(location.search);
 const qf = (k, d) => parseFloat(Q.get(k) || d);
 const SCALE = qf('s', 1);
@@ -249,8 +250,8 @@ function groundH(x, z) {
 
 // ---------- renderer ----------
 const canvas = document.getElementById('gl');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(1); renderer.setSize(W, H, false);
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1); renderer.setSize(2, 2, false);
 renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = false;
 
 const scene = new THREE.Scene();
@@ -264,7 +265,7 @@ camera.position.copy(CAM); camera.lookAt(LOOK); camera.updateMatrixWorld();
 const TEXQ = parseInt(Q.get('tex') || '0') || ((matchMedia('(pointer:coarse)').matches || (navigator.deviceMemory || 8) < 4) ? 512 : 1024);
 const TEX = makeTextures(TEXQ, Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 const U = {
-  tRock: { value: TEX.tRock }, tWall: { value: TEX.tWall }, tWood: { value: TEX.tWood }, tBark: { value: TEX.tBark }, tBough: { value: TEX.tBough }, tDirt: { value: TEX.tDirt }, tNeedle: { value: TEX.tNeedle }, uWalk: { value: 0 },
+  tRock: { value: TEX.tRock }, tWall: { value: TEX.tWall }, tWood: { value: TEX.tWood }, tBark: { value: TEX.tBark }, tBough: { value: TEX.tBough }, tDirt: { value: TEX.tDirt }, tNeedle: { value: TEX.tNeedle }, uWalk: { value: 0 }, uT: { value: 0 },
   sunDir: { value: SUN }, camPos: { value: CAM }, lightVP: { value: new THREE.Matrix4() }, shadowMap: { value: null },
   shTexel: { value: new THREE.Vector2() }, beamK: { value: qf('beam', 0.00030) }, fogK: { value: qf('fog', 0.0011) },
   sunI: { value: qf('sun', 7.5) }, ambI: { value: qf('amb', 0.58) },
@@ -272,7 +273,7 @@ const U = {
   uFade: { value: new THREE.Vector2(0, 0) },
 };
 const LIT = `
-uniform sampler2D tRock, tWall, tWood, tBark, tBough, tDirt, tNeedle; uniform float uWalk;
+uniform sampler2D tRock, tWall, tWood, tBark, tBough, tDirt, tNeedle; uniform float uWalk, uT;
 uniform vec3 sunDir, camPos; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform vec2 shTexel; uniform float beamK, fogK, sunI, ambI, tearY, tearW, tearH;
 // nothing that is not a finite, sane colour may leave a material: one such pixel, once in the glow chain, becomes a black block half the screen wide
 float fin1(float x){ return (x >= 0. && x <= 48.) ? x : (x > 48. ? 48. : 0.); }
@@ -307,7 +308,8 @@ vec3 shade(vec3 alb, vec3 n, vec3 p, float ao, float wrap){
     vec2 q = p.xz - sunDir.xz/sunDir.y*p.y; float a = noise(q*.21+3.), b = noise(q*1.25+11.), c = noise(q*4.3);
     dap = smoothstep(.50,.68,a)*smoothstep(.45,.62,b*.72+c*.28)*(.3+.7*smoothstep(.3,.7,c))*(1.-m)*(1.-smoothstep(22.,60.,abs(p.x)))*.55;
   }
-  vec3 sun = vec3(1.,.95,.84)*sunI*ndl*(sh*m + dap)*mix(1., .40, uWalk);
+  float drift = .80 + .34*noise(vec2(p.x*.02 + uT*.03, p.z*.011 + uT*.07));        // the hole in the cloud is not still: brighter and dimmer reaches travel up the cut
+  vec3 sun = vec3(1.,.95,.84)*sunI*ndl*(sh*m*drift + dap)*mix(1., .40, uWalk);
   vec3 amb = mix(vec3(.05,.07,.06), vec3(.40,.56,.74), n.y*.5+.5)*ao*ambI;
   amb += vec3(.62,.72,.86)*ambI*ao*0.9*pow(clamp(dot(n, normalize(vec3(-.35,.75,-.55)))*.5+.5,0.,1.),2.);   // the brighter side of the overcast
   amb += vec3(.70,.56,.32)*0.8*exp(-abs(p.x)/7.)*ao*smoothstep(${(SZ - 20).toFixed(1)}, ${(SZ).toFixed(1)}, p.z); // bounce off the lit cut
@@ -330,13 +332,13 @@ vec3 fogged(vec3 c, vec3 p){
   c = mix(c, vec3(.105,.150,.165), f);
   if (uWalk > .5) {                                   // damp air standing between the trunks: each rank of trees paler than the one in front
     float off = smoothstep(4.,15.,abs(p.x))*smoothstep(26.,40.,length(p.xz - vec2(0., ${SZ.toFixed(1)})));
-    float lay = .7+.6*noise(vec2(p.x*.045+p.z*.06, p.y*.16+p.z*.02));
+    float lay = .7+.6*noise(vec2(p.x*.045+p.z*.06 + uT*.035, p.y*.16+p.z*.02 - uT*.012));
     c = mix(c, mix(vec3(.095,.14,.15), vec3(.20,.235,.20), exp(-abs(p.x)/24.)), (1.-exp(-t*.021*lay))*off*.88);
   }
   float bq = (p.y-78.-40.*noise(p.xz*0.004))/30.; float band = exp(-bq*bq);
   if (band > .02 && t > 25.) {
-    float wsp = fbm(p.xz*0.011 + vec2(p.y*0.035, 4.));
-    wsp = wsp*.75 + .25*fbm(p.xz*0.05 + vec2(p.y*0.09, 1.));
+    float wsp = fbm(p.xz*0.011 + vec2(p.y*0.035 + uT*.022, 4. + uT*.009));
+    wsp = wsp*.75 + .25*fbm(p.xz*0.05 + vec2(p.y*0.09 + uT*.05, 1. - uT*.02));
     float mist = smoothstep(.46,.74,wsp)*band*(1.-exp(-t*0.006))*smoothstep(10.,40.,abs(p.x));
     c = mix(c, vec3(.33,.40,.42), mist*.55);
   }
@@ -344,12 +346,21 @@ vec3 fogged(vec3 c, vec3 p){
   return fin(c);
 }`;
 const VS = `
-attribute vec3 aux; varying vec3 vA;
+attribute vec3 aux; varying vec3 vA; uniform float uT;
 varying vec3 vP, vN, vC; varying vec2 vUv; varying vec3 vI;
 void main(){
   vec4 wp = vec4(position,1.);
   vec3 n = normal;
   #ifdef USE_INSTANCING
+    #ifdef SWAY
+    { float ph = instanceMatrix[3].x*.37 + instanceMatrix[3].z*.23, rr = length(position.xz);     // wind: the whole tree leans a little from the foot, the bough ends ride up and down
+      float g = sin(uT*.9+ph)*.6 + sin(uT*2.3+ph*1.7)*.25 + .3;
+      wp.xz += vec2(.8,.6)*g*position.y*position.y*.014;
+      wp.y += sin(uT*1.6 + ph*2. + rr*40. + position.y*9.)*rr*.03; }
+    #endif
+    #ifdef GSWAY
+    { float ph = instanceMatrix[3].x*1.3 + instanceMatrix[3].z*.9; wp.xz += vec2(.8,.6)*(sin(uT*2.1+ph)*.7 + sin(uT*4.7+ph*2.3)*.3)*color.x*color.x*.07; }
+    #endif
     wp = instanceMatrix*wp; n = mat3(instanceMatrix)*n;
   #endif
   #ifdef USE_INSTANCING_COLOR
@@ -402,16 +413,16 @@ const mat = (frag, opt = {}) => new THREE.ShaderMaterial(Object.assign({ uniform
       float dy = max(d.y, 0.012);
       float t = (620.-camPos.y)/dy; vec3 p = camPos + d*t;
       // cloud deck
-      vec2 wq = p.xz + 160.*vec2(fbm(p.xz*0.003), fbm(p.xz*0.003+7.));
+      vec2 wq = p.xz + uT*vec2(13.,5.) + 160.*vec2(fbm(p.xz*0.003), fbm(p.xz*0.003+7.));          // the deck drifts
       float n1 = fbm(wq*0.0016 + vec2(2.,5.)), n2 = fbm(wq*0.006 + vec2(9.,1.)), n3 = fbm(wq*0.021 + vec2(1.,4.));
       float ax = atan(d.x, abs(d.x)+abs(d.z) < 1e-6 ? -1e-6 : -d.z), ay = asin(clamp(d.y,-1.,1.));
-      float off = length(vec2((ax + (n1-.5)*.10)/tearW, (ay-tearY)/tearH)) + (fbm(vec2(ax,ay)*9.+3.)-.5)*1.5 + (fbm(vec2(ax,ay)*31.)-.5)*.7;
+      float off = length(vec2((ax + (n1-.5)*.10)/tearW, (ay-tearY)/tearH)) + (fbm(vec2(ax,ay)*9.+3.+uT*.012)-.5)*1.5 + (fbm(vec2(ax,ay)*31.-uT*.02)-.5)*.7;
       float gap = 1.-smoothstep(.70,.90,off);
       float edge = exp(-max(off-.85,0.)/.38) * (1.-smoothstep(.43,.50,ay-tearY+.368));
             float cd = n1*.5+n2*.32+n3*.18;
       vec3 cloud = mix(vec3(.022,.028,.036), vec3(.22,.25,.28), smoothstep(.30,.74,cd));
       cloud *= .8+.5*smoothstep(.35,.7,n3);
-      float lip = fbm(vec2(ax,ay)*46.+11.); cloud += vec3(1.,.95,.86)*3.0*edge*edge*(.12+1.3*lip*lip)*(.55+.45*smoothstep(.40,.33,ay-tearY+.368));                 // lit lips of the tear
+      float lip = fbm(vec2(ax,ay)*46.+11.+uT*.03); cloud += vec3(1.,.95,.86)*3.0*edge*edge*(.12+1.3*lip*lip)*(.55+.45*smoothstep(.40,.33,ay-tearY+.368));                 // lit lips of the tear
       float mu = max(dot(d,sunDir),0.);
       vec3 blue = mix(vec3(.42,.68,1.0), vec3(.12,.34,.90), smoothstep(0.25,.55,d.y))*1.15 + vec3(1.,.9,.7)*pow(mu,6.)*1.2;
       c = mix(cloud, blue, gap);
@@ -650,7 +661,7 @@ const treeMat = mat(`
     vec3 vd = nrm(vP-camPos);
     c += alb*vec3(1.,.95,.6)*sunI*.9*m*ao*pow(max(dot(vd,sunDir),0.),2.)*shadowAt(vP+sunDir*1.5);   // needles lit through from behind
     gl_FragColor = vec4(fogged(c, vP),1.);
-  }`, { side: THREE.DoubleSide });
+  }`, { side: THREE.DoubleSide, vertexShader: '#define SWAY\n' + VS });
 {
   const NV = 4, NB = 3, lists = Array.from({ length: NV + NB }, () => []);
   const STEP = qf('sp', 3.9), wedge = qf('wedge', 0.36);
@@ -708,7 +719,7 @@ const treeMat = mat(`
   const tk = (x, z) => { const h = r2(5, 10); thick[Math.floor(R2() * NV)].push({ x, z, hh: h, w: h * r2(.5, .7), ry: R2() * 6.28, c: [r2(.040, .055), r2(.078, .10), r2(.034, .044)], tx: r2(-.06, .06), tz: r2(-.06, .06) }); };
   for (let z = SZ - 30; z < 112; z += 1.5) for (const sd of [-1, 1]) { tk(sd * r2(25.6, 26.8), z + r2(-.4, .4)); tk(sd * r2(27.4, 29), z + r2(-.5, .5)); }
   for (let x = -26; x <= 26; x += 1.5) { tk(x, r2(107.8, 108.8)); tk(x + .7, r2(109.5, 111)); tk(x, SZ - r2(24.6, 25.8)); tk(x + .7, SZ - r2(26.6, 28)); }
-  const grpPoster = new THREE.Group(), grpWalk = new THREE.Group(); scene.add(grpPoster, grpWalk); grpWalk.visible = false; LOD.poster = grpPoster; LOD.walk = grpWalk;
+  const grpPoster = new THREE.Group(), grpWalk = new THREE.Group(), grpWide = new THREE.Group(); scene.add(grpPoster, grpWalk, grpWide); grpWalk.visible = false; grpWide.visible = false; LOD.poster = grpPoster; LOD.walk = grpWalk; LOD.wide = grpWide;   // wide: the forest beyond the poster's 9:16 frame, shown at home on a wide window and always when walking
   lists.forEach((L, vi) => {
     const near = L.filter(t => Math.abs(t.x) < NEAR), far = L.filter(t => Math.abs(t.x) >= NEAR);
     if (vi < NV) {
@@ -721,7 +732,7 @@ const treeMat = mat(`
     L.forEach(t => { if (Math.abs(t.x) < 27) COL.push([t.x, t.z, Math.max(.2, .027 * t.w), 'tree']); });
   });
   extra.concat(thick).forEach(L => L.forEach(t => { if (Math.abs(t.x) < 27 && t.z < 112 && t.z > SZ - 30) COL.push([t.x, t.z, Math.max(.12, .027 * t.w), 'tree']); }));
-  extra.forEach((L, vi) => chunk(L).forEach(c => inst(geoLo[vi], c, grpWalk)));
+  extra.forEach((L, vi) => chunk(L).forEach(c => inst(geoLo[vi], c, grpWide)));
   thick.forEach((L, vi) => chunk(L).forEach(c => inst(geoLo[vi], c, grpWalk)));
   console.log('trees', total, 'stumps', stumps.length);
 
@@ -815,7 +826,7 @@ const treeMat = mat(`
       vec3 vd = nrm(vP-camPos);
       c += alb*vec3(1.,.95,.55)*sunI*.5*cutMask(vP)*t*pow(max(dot(vd,sunDir),0.),2.)*shadowAt(vP+vec3(0.,.1,0.));
       gl_FragColor = vec4(fogged(c, vP),1.);
-    }`, { side: THREE.DoubleSide });
+    }`, { side: THREE.DoubleSide, vertexShader: '#define GSWAY\n' + VS });
   const DENS = TEXQ < 1024 ? 6 : 10, CH = 30, chunks = new Map();
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3(), col = new THREE.Color();
   for (let z = SZ - 24; z < 106; z += 1) for (const sd of [-1, 1]) for (let i = 0; i < DENS * 4; i++) {
@@ -865,25 +876,21 @@ const treeMat = mat(`
 
 // ---------- accumulate + finish ----------
 const HF = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
-const rtScene = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
-const rtAcc = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
-const bw = W >> 1, bh = H >> 1;
-const rtB = [new THREE.WebGLRenderTarget(bw, bh, HF), new THREE.WebGLRenderTarget(bw, bh, HF), new THREE.WebGLRenderTarget(bw >> 2, bh >> 2, HF), new THREE.WebGLRenderTarget(bw >> 2, bh >> 2, HF), new THREE.WebGLRenderTarget(bw >> 4, bh >> 4, HF), new THREE.WebGLRenderTarget(bw >> 4, bh >> 4, HF)];
 const fsScene = new THREE.Scene(), fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const fsQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null); fsQuad.frustumCulled = false; fsScene.add(fsQuad);
 const SAFE = `float f1(float x){ return (x >= 0. && x <= 48.) ? x : (x > 48. ? 48. : 0.); } vec3 safe(vec3 c){ return vec3(f1(c.r), f1(c.g), f1(c.b)); } `;   // every pass of the glow chain refuses NaN / Inf / negative input
 const FSV = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.,1.); }`;
 function pass(m, target) { fsQuad.material = m; renderer.setRenderTarget(target); renderer.render(fsScene, fsCam); }
-const mAdd = new THREE.ShaderMaterial({ uniforms: { t: { value: rtScene.texture } }, vertexShader: FSV, fragmentShader: SAFE + `uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = vec4(min(safe(texture2D(t,vUv).rgb), vec3(24.)),1.); }`, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true });
+const mAdd = new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: FSV, fragmentShader: SAFE + `uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = vec4(min(safe(texture2D(t,vUv).rgb), vec3(24.)),1.); }`, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true });
 const mCopy = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, k: { value: 1 }, thr: { value: 0 } }, vertexShader: FSV, fragmentShader: SAFE + `uniform sampler2D t; uniform float k, thr; varying vec2 vUv; void main(){ vec3 c = safe(texture2D(t,vUv).rgb*k); float l = max(c.r,max(c.g,c.b)); c *= smoothstep(thr, thr*2.+.001, l); gl_FragColor = vec4(c,1.); }`, depthTest: false, depthWrite: false });
 const mBright = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, k: { value: 1 }, thr: { value: 1.1 }, px: { value: new THREE.Vector2() } }, vertexShader: FSV, fragmentShader: SAFE + `uniform sampler2D t; uniform float k, thr; uniform vec2 px; varying vec2 vUv;
   vec4 tap(vec2 o){ vec3 c = min(safe(texture2D(t, vUv+o*px).rgb*k), vec3(6.)); float l = max(c.r,max(c.g,c.b)); c *= smoothstep(thr, thr*2.+.001, l); float w = 1./(1.+max(c.r,max(c.g,c.b))); return vec4(c*w, w); }
   void main(){ vec4 a = tap(vec2(-1.,-1.))+tap(vec2(1.,-1.))+tap(vec2(-1.,1.))+tap(vec2(1.,1.)); gl_FragColor = vec4(a.rgb/a.a,1.); }`, depthTest: false, depthWrite: false });
 const mBlur = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, d: { value: new THREE.Vector2() } }, vertexShader: FSV, fragmentShader: SAFE + `uniform sampler2D t; uniform vec2 d; varying vec2 vUv; void main(){ vec3 c = texture2D(t,vUv).rgb*.227; c += (texture2D(t,vUv+d*1.385).rgb+texture2D(t,vUv-d*1.385).rgb)*.316; c += (texture2D(t,vUv+d*3.231).rgb+texture2D(t,vUv-d*3.231).rgb)*.070; gl_FragColor = vec4(safe(c),1.); }`, depthTest: false, depthWrite: false });
 const mFinal = new THREE.ShaderMaterial({
-  uniforms: { t: { value: rtAcc.texture }, b0: { value: rtB[0].texture }, b1: { value: rtB[2].texture }, b2: { value: rtB[4].texture }, k: { value: 1 }, expo: { value: qf('ex', 1.0) }, ctr: { value: new THREE.Vector2(.5, qf('gy', 0.752)) }, rayK: { value: qf('ray', 0.8) }, vigB: { value: 1 }, bloomK: { value: 1 } },
+  uniforms: { t: { value: null }, b0: { value: null }, b1: { value: null }, b2: { value: null }, tm: { value: 0 }, k: { value: 1 }, expo: { value: qf('ex', 1.0) }, ctr: { value: new THREE.Vector2(.5, qf('gy', 0.752)) }, rayK: { value: qf('ray', 0.8) }, vigB: { value: 1 }, bloomK: { value: 1 } },
   vertexShader: FSV, depthTest: false, depthWrite: false, defines: DBGNAN ? { DBGNAN: 1 } : {},
-  fragmentShader: SAFE + `uniform sampler2D t, b0, b1, b2; uniform float k, expo, rayK, vigB, bloomK; uniform vec2 ctr; varying vec2 vUv;
+  fragmentShader: SAFE + `uniform sampler2D t, b0, b1, b2; uniform float k, expo, rayK, vigB, bloomK, tm; uniform vec2 ctr; varying vec2 vUv;
   float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
   vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
   void main(){
@@ -894,7 +901,7 @@ const mFinal = new THREE.ShaderMaterial({
       float jit = h(gl_FragCoord.xy*.37);
       for (int i = 0; i < 48; i++) { float f = (float(i)+jit)/48.; vec2 sp = vUv + dv*f; acc += safe(texture2D(b0, sp).rgb) * step(ctr.y - .10, sp.y) * smoothstep(0.,.03,sp.x)*smoothstep(1.,.97,sp.x)*smoothstep(1.,.97,sp.y); }
       float ang = atan(dv.x, dv.y);
-      float streak = .72 + .30*sin(ang*13.+.4) + .22*sin(ang*31.+1.3) + .10*sin(ang*67.);
+      float streak = .72 + .30*sin(ang*13.+.4+tm*.13) + .22*sin(ang*31.+1.3-tm*.21) + .10*sin(ang*67.+tm*.3);      // the shafts shift as the cloud edge does
       float cone = smoothstep(.15, .8, dv.y/max(dl,1e-4)) * smoothstep(.02,.10,dl);
       c += acc/48. * rayK * cone * exp(-dl*2.6) * max(streak,0.) * vec3(1.,.95,.82);
     }
@@ -925,17 +932,6 @@ function finish(srcTex, k, B, w, h, live) {       // bloom chain + grade to scre
   mFinal.uniforms.k.value = k; pass(mFinal, null);
 }
 
-// ---------- poster frame: accumulate, show it sharpening ----------
-let frame = 0;
-renderer.setRenderTarget(rtAcc); renderer.setClearColor(0x000000, 1); renderer.clear();
-function posterStep() {
-  const i = frame + 1;
-  camera.setViewOffset(W, H, halton(i, 2) - .5, halton(i, 3) - .5, W, H); camera.updateProjectionMatrix();
-  renderer.setRenderTarget(rtScene); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(scene, camera);
-  pass(mAdd, rtAcc); frame++;
-  finish(rtAcc.texture, 1 / frame, rtB, bw, bh);
-}
-
 // ---------- type ----------
 const tc = document.getElementById('type'); tc.width = 1080; tc.height = 1920;
 function drawType() {
@@ -950,7 +946,7 @@ function drawType() {
   x.font = `400 38px ${serif}`; x.letterSpacing = '0px';
   LINE.forEach((s, i) => [...s].forEach((ch, j) => x.fillText(ch, 912 - i * 64, 1330 + i * 58 + j * 56)));   // set upright, parallel to the cut
 }
-(async () => { try { await Promise.race([Promise.all([document.fonts.load('400 96px "Noto Serif SC"', '小满的走进去分享门关着' + LINE.join('')), document.fonts.load('400 40px "Cormorant Garamond"', 'INNERSCAPE')]), new Promise(r => setTimeout(r, 6000))]); } catch (e) { } drawType(); window.TYPE_READY = true; })();
+(async () => { try { await Promise.race([Promise.all([document.fonts.load('400 96px "Noto Serif SC"', '小满的轻点或拖动走进去分享门关着' + LINE.join('')), document.fonts.load('400 40px "Cormorant Garamond"', 'INNERSCAPE')]), new Promise(r => setTimeout(r, 6000))]); } catch (e) { } drawType(); window.TYPE_READY = true; })();
 
 // ---------- walking: where you can stand ----------
 const $ = id => document.getElementById(id);
@@ -1025,8 +1021,9 @@ function unstick() {                           // a start or a teleport that lan
 window.__walk = { P, move, standH, groundH, camera, HPAD, HOUSE, COL, BOX, PR, isFree, unstick, EYE, XB, ZB0, ZB1, SZ, scene, keys: null, joy: null, sim: null };
 
 // ---------- realtime render ----------
-let mode = 'poster', rw = 0, rh = 0, rtW = null, wB = [], qual = qf('q', 0), adaptive = !Q.has('q'), slow = 0, fcount = 0;
-if (!qual) qual = 1;
+const COARSE = matchMedia('(pointer:coarse)').matches || (navigator.deviceMemory || 8) < 4;
+let mode = 'home', rw = 0, rh = 0, rtW = null, wB = [], qual = qf('q', 0), adaptive = !Q.has('q'), fcount = 0, qmax = 1, ema = .033, qsince = 0;
+if (!qual) qual = COARSE ? .45 : .6;          // the first live frames are coarse and cheap; the picture sharpens step by step while the frame rate holds
 function resizeWalk() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2) * qual, iw = window.innerWidth, ih = window.innerHeight;
   let w = iw * dpr, h = ih * dpr; const cap = 2.4e6; if (w * h > cap) { const f = Math.sqrt(cap / (w * h)); w *= f; h *= f; }
@@ -1038,6 +1035,7 @@ function resizeWalk() {
   wB = [[w2, h2], [w2, h2], [w2 >> 2, h2 >> 2], [w2 >> 2, h2 >> 2], [w2 >> 4, h2 >> 4], [w2 >> 4, h2 >> 4]].map(s => new THREE.WebGLRenderTarget(Math.max(1, s[0]), Math.max(1, s[1]), HF));
   camera.aspect = rw / rh; camera.updateProjectionMatrix();
 }
+let HOMEFOV = 50;
 const walkFov = () => window.innerWidth < window.innerHeight ? 70 : 58;
 const tearDir = new THREE.Vector3(), tv = new THREE.Vector3(), fwd = new THREE.Vector3();
 function renderWalk() {
@@ -1049,7 +1047,7 @@ function renderWalk() {
   const vis = front ? Math.max(0, 1 - Math.max(0, cy - 1) / .9) * Math.max(0, 1 - Math.max(0, Math.abs(cx - .5) - .5) / .6) : 0;
   mFinal.uniforms.rayK.value = RAYK * vis;
   renderer.setRenderTarget(rtW); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(scene, camera);
-  finish(rtW.texture, 1, wB, rw >> 1, rh >> 1, true);
+  finish(rtW.texture, 1, wB, rw >> 1, rh >> 1, mode !== 'home');
 }
 let RAYK = mFinal.uniforms.rayK.value;
 if (DBGNAN) window.__nan = () => {            // the raw scene into a float target, every pixel checked
@@ -1063,7 +1061,7 @@ if (DBGNAN) window.__nan = () => {            // the raw scene into a float targ
 
 // ---------- input ----------
 const keys = {}, joy = { x: 0, y: 0, id: -1 }, look = { id: -1, x: 0, y: 0 };
-addEventListener('keydown', e => { keys[e.code] = 1; if (mode !== 'poster' && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault(); });
+addEventListener('keydown', e => { keys[e.code] = 1; if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = 0; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = 0; });
 const turn = (dx, dy, k) => { P.yaw -= dx * k; P.pitch = Math.max(-1.25, Math.min(1.35, P.pitch - dy * k)); };
@@ -1091,24 +1089,30 @@ for (const ev of ['touchmove', 'gesturestart', 'gesturechange', 'dblclick', 'con
 document.addEventListener('touchstart', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 
-// ---------- poster -> fly in -> walk ----------
+// ---------- home (the live world held on the poster's framing) -> fly in -> walk ----------
 const qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ');
 const TEAR_W = [1.02, .40, .16], RAY0 = mFinal.uniforms.rayK.value, RAYW = qf('rayw', .4), BLOOMW = qf('bloomw', .55), EXPW = qf('exw', .72);
-let flyT = 0, last = 0, capOn = false;
+const FLY = qf('fly', 5.5), SWAP = Math.min(.55, FLY * .4);
+let flyT = 0, flyS = 0, swapped = false, last = 0, capOn = false;
 function toast(s) { const t = $('toast'); t.textContent = s; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2200); }
+// the poster's 9:16 frame always sits whole in the middle of the window; a wider or taller window just sees more mountain around it
+function homeCam() {
+  const a = window.innerWidth / window.innerHeight, f = a >= 9 / 16 ? 50 : 2 * Math.atan(Math.tan(25 * Math.PI / 180) * (9 / 16) / a) * 180 / Math.PI;
+  camera.fov = f; camera.position.copy(CAM); camera.lookAt(LOOK); camera.updateProjectionMatrix();
+  LOD.wide.visible = a > .6;
+}
+function toWalkWorld() {                       // the walking build of the forest and the walking light
+  swapped = true; LOD.poster.visible = false; LOD.walk.visible = true; LOD.wide.visible = true; U.uWalk.value = 1;
+  camera.near = NEAR_WALK; camera.far = 6000; camera.updateProjectionMatrix();
+}
 function enter(instant) {
-  if (mode !== 'poster') return;
-  const wrap = $('wrap');
-  if (!instant) { const g = new Image(); g.src = canvas.toDataURL('image/jpeg', .92); g.id = 'ghost'; wrap.insertBefore(g, wrap.firstChild); }
-  document.body.insertBefore(canvas, document.body.firstChild); canvas.classList.add('full');
-  document.body.classList.add('in');
-  mode = 'fly'; flyT = instant ? 1 : 0;
-  LOD.poster.visible = false; LOD.walk.visible = true; U.uWalk.value = 1;
-  camera.clearViewOffset(); camera.near = NEAR_WALK; camera.far = 6000; U.camPos.value = camera.position;
-  qA.copy(camera.quaternion);
+  if (mode !== 'home') return;
+  document.body.classList.remove('home'); document.body.classList.add('in');
+  mode = 'fly'; flyT = instant ? 1 : 0; flyS = 0; HOMEFOV = camera.fov;
+  U.camPos.value = camera.position; qA.copy(camera.quaternion);
   unstick(); P.y = standH(P.x, P.z) + EYE;
-  resizeWalk(); last = performance.now(); requestAnimationFrame(tick);
-  setTimeout(() => { const g = $('ghost'); if (g) g.remove(); wrap.style.display = 'none'; }, 1500);
+  if (instant) toWalkWorld(); else document.body.classList.add('veil');
+  setTimeout(() => { $('stage').style.display = 'none'; }, 1500);
 }
 const sm5 = t => t * t * t * (t * (t * 6 - 15) + 10), lerp = (a, b, t) => a + (b - a) * t;
 const NORENDER = Q.has('norender');
@@ -1131,45 +1135,71 @@ function walkStep(dt) {
   if (atDoor !== capOn) { capOn = atDoor; document.body.classList.toggle('door', atDoor && HUD); }
 }
 Object.assign(window.__walk, { keys, joy, sim: walkStep });
+const T0 = performance.now();
 function tick(now) {
   if (!FREEZE || fcount < FREEZE) requestAnimationFrame(tick);
-  const dt = Math.max(0, Math.min(.1, (now - last) / 1000)); last = now;
-  if (mode === 'fly') {
-    flyT = Math.min(1, flyT + dt / 6); const e = sm5(flyT), ez = sm5(Math.min(1, flyT * 1.12));
+  const dt = Math.max(0, Math.min(.1, (now - last) / 1000)), rdt = (now - last) / 1000; last = now;
+  U.uT.value = mFinal.uniforms.tm.value = qf('t', (now - T0) / 1000);
+  if (mode === 'home') {
+    homeCam();
+  } else if (mode === 'fly') {
+    flyS += dt; flyT = Math.min(1, flyT + dt / FLY); const e = sm5(flyT), ez = sm5(Math.min(1, flyT * 1.12));
+    if (!swapped && flyS >= SWAP) toWalkWorld();                 // under the drift of mist that crosses the lens as you set off
     camera.position.set(lerp(CAM.x, P.x, e), lerp(CAM.y, P.y, e), lerp(CAM.z, P.z, ez));
     eu.set(P.pitch, P.yaw, 0); qB.setFromEuler(eu); camera.quaternion.slerpQuaternions(qA, qB, e);
-    camera.fov = lerp(50, walkFov(), e); camera.updateProjectionMatrix();
+    camera.fov = lerp(HOMEFOV, walkFov(), e); camera.updateProjectionMatrix();
     U.tearY.value = lerp(.368, TEAR_W[0], e); U.tearW.value = lerp(.115, TEAR_W[1], e); U.tearH.value = lerp(.064, TEAR_W[2], e);
     mFinal.uniforms.vigB.value = 1 - e; RAYK = lerp(RAY0, RAYW, e); mFinal.uniforms.bloomK.value = lerp(1, BLOOMW, e); mFinal.uniforms.expo.value = lerp(1, EXPW, e);
-    if (flyT >= 1) { mode = 'walk'; if (HUD) document.body.classList.add('walk'); setTimeout(() => document.body.classList.add('hintoff'), 7000); }
+    if (flyT >= 1) { mode = 'walk'; if (!swapped) toWalkWorld(); if (HUD) document.body.classList.add('walk'); setTimeout(() => document.body.classList.add('hintoff'), 7000); }
   } else {
     walkStep(dt);
   }
-  for (const im of LOD.grass) im.visible = Math.abs(im.userData.zc - camera.position.z) < 75;
-  for (const t of LOD.trees) {                // far build <-> near build: decided with some slack, then dissolved over most of a second
-    const d = Math.abs(t.zc - camera.position.z); if (t.on ? d > TREE_R + 4 : d < TREE_R) t.on = !t.on;
-    t.f = t.f < 0 ? (t.on ? 1 : 0) : Math.max(0, Math.min(1, t.f + (t.on ? dt : -dt) / .8));
-    t.ua.value.x = t.ub.value.x = t.f; t.b.visible = t.f > 0; t.a.visible = t.f < 1;
+  if (mode !== 'home') {
+    for (const im of LOD.grass) im.visible = swapped && Math.abs(im.userData.zc - camera.position.z) < 75;
+    for (const t of LOD.trees) {                // far build <-> near build: decided with some slack, then dissolved over most of a second
+      const d = Math.abs(t.zc - camera.position.z); if (t.on ? d > TREE_R + 4 : d < TREE_R) t.on = !t.on;
+      t.f = t.f < 0 ? (t.on ? 1 : 0) : Math.max(0, Math.min(1, t.f + (t.on ? dt : -dt) / .8));
+      t.ua.value.x = t.ub.value.x = t.f; t.b.visible = t.f > 0; t.a.visible = t.f < 1;
+    }
   }
   if (!NORENDER) renderWalk(); fcount++;
-  if (fcount === (FREEZE || 3)) window.READY = true;
-  if (adaptive && fcount > 20) { slow = slow * .95 + (dt > .04 ? 1 : 0) * .05; if (slow > .6 && qual > .5) { qual = Math.max(.5, qual * .8); slow = 0; fcount = 4; resizeWalk(); } }
+  if (fcount === 1) { document.body.classList.add('live'); console.log('first live frame', Math.round(performance.now() - PAGE0), 'ms after script start, q', qual, rw + 'x' + rh); }
+  if (fcount === (FREEZE || 3)) { const fin = () => { if (mode === 'home' && !window.TYPE_READY) return setTimeout(fin, 100); window.READY = true; }; fin(); }
+  if (adaptive && fcount > 2) {                 // quality follows the frame rate both ways: up while there is room, down when it drags, and never back up past where it dragged
+    qsince++; if (qsince > 3) ema = ema * .85 + rdt * .15;
+    if (qsince > 12 && ema > .045 && qual > .35) { qual = Math.max(.35, qual * .75); qmax = qual; qsince = 0; ema = .033; resizeWalk(); }
+    else if (qsince > 18 && ema < .024 && qual < qmax - .01) { qual = Math.min(qmax, qual * 1.3); qsince = 0; ema = .033; resizeWalk(); console.log('quality up', qual.toFixed(2)); }
+  }
 }
-addEventListener('resize', () => { if (mode !== 'poster') resizeWalk(); });
-$('go').addEventListener('click', () => enter(false));
-$('share').addEventListener('click', async () => {
+window.__q = () => ({ qual, qmax, ema, rw, rh, mode, fcount });
+addEventListener('resize', resizeWalk);
+// the first drag, tap, key or push of the stick: the camera leaves the poster and goes down to the foot of the cut
+const wake = e => { if (mode !== 'home' || (e.target && e.target.closest && e.target.closest('#share'))) return; enter(false); };
+addEventListener('pointerdown', wake, true); addEventListener('wheel', wake, { passive: true });
+addEventListener('keydown', e => { if (!e.metaKey && !e.ctrlKey && !e.altKey && !['Tab', 'Escape', 'F5', 'F11', 'F12'].includes(e.key)) wake(e); });
+// share: the picture is taken from the live frame at that moment - the poster's 9:16 cut of it, the type set on top
+async function posterBlob() {
+  const q0 = qual; if (qual < 1) { qual = 1; resizeWalk(); }
+  renderWalk();
+  const c = document.createElement('canvas'); c.width = 1080; c.height = 1920; const x = c.getContext('2d');
+  const a = rw / rh; let sw = rw, sh = rh; if (a >= 9 / 16) sw = rh * 9 / 16; else sh = rw * 16 / 9;
+  x.drawImage(canvas, (rw - sw) / 2, (rh - sh) / 2, sw, sh, 0, 0, 1080, 1920); x.drawImage(tc, 0, 0);
+  if (q0 !== qual) { qual = q0; resizeWalk(); }
+  return new Promise(r => c.toBlob(r, 'image/jpeg', .92));
+}
+window.__poster = posterBlob;
+$('share').addEventListener('click', async e => {
+  e.stopPropagation();
   const url = location.origin + location.pathname, data = { title: '小满的 Innerscape', text: LINE.join('，'), url };
-  try { if (navigator.share) { await navigator.share(data); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
-  try { await navigator.clipboard.writeText(url); toast('链接已复制'); } catch (e) { toast(url); }
+  let blob = null; try { blob = await posterBlob(); } catch (_) { }
+  if (blob) { try { const f = new File([blob], 'innerscape.jpg', { type: 'image/jpeg' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share(Object.assign({ files: [f] }, data)); return; } } catch (er) { if (er && er.name === 'AbortError') return; } }
+  try { if (navigator.share) { await navigator.share(data); return; } } catch (er) { if (er && er.name === 'AbortError') return; }
+  if (blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'innerscape.jpg'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+  try { await navigator.clipboard.writeText(url); toast(blob ? '海报已保存 · 链接已复制' : '链接已复制'); } catch (er) { toast(blob ? '海报已保存' : url); }
 });
 if (!HUD) document.body.classList.add('nohud');
 
-const t0 = performance.now();
-function posterLoop() {
-  if (mode !== 'poster') return;
-  posterStep();
-  if (frame < NFRAMES) requestAnimationFrame(posterLoop);
-  else { console.log('poster', NFRAMES, 'frames', Math.round(performance.now() - t0), 'ms'); document.body.classList.add('ready'); const fin = () => { if (!window.TYPE_READY) return setTimeout(fin, 100); window.READY = true; }; fin(); }
-}
-if (Q.has('go')) { U.tearY.value = TEAR_W[0]; U.tearW.value = TEAR_W[1]; U.tearH.value = TEAR_W[2]; mFinal.uniforms.vigB.value = 0; RAYK = RAYW; mFinal.uniforms.bloomK.value = BLOOMW; mFinal.uniforms.expo.value = EXPW; document.body.classList.add('ready'); enter(true); }
-else requestAnimationFrame(posterLoop);
+document.body.classList.add('home', 'ready');
+if (Q.has('go')) { U.tearY.value = TEAR_W[0]; U.tearW.value = TEAR_W[1]; U.tearH.value = TEAR_W[2]; mFinal.uniforms.vigB.value = 0; RAYK = RAYW; mFinal.uniforms.bloomK.value = BLOOMW; mFinal.uniforms.expo.value = EXPW; if (!Q.has('q')) qual = 1; enter(true); }
+else homeCam();
+resizeWalk(); last = performance.now(); requestAnimationFrame(tick);
