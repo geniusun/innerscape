@@ -1,0 +1,90 @@
+
+== PHONE 390x844 (real taps) · FRIEND link ==
+ok   starts walking, nothing found, no notch
+ok   1st thing: its line shows, one notch, reading still folded  石头凿的水槽，接着一根引水的木头，沿上倒扣着一只杯子
+ok   a tap / key unfolds the reading, in the right person  路是她一个人开的，水是留给后来人的。她硬，但不独。
+ok   quiet for 6 s: the nearest unfound thing is nudged (no text on screen)  nudged: tree
+ok   2nd thing: second notch  一块大石头挡在线上，从中间劈开，两半的纹路还对得上
+ok   coming back a second time unfolds the reading by itself  挡在线上的，她不躲也不吵，直接从中间过去。花多久都行。
+ok   not ready before the third
+ok   3rd thing: third notch, the window is now waiting  两棵树中间架着一根剥了皮的杆，当中一段磨得发亮
+ok   at the door: 推门
+ok   door opens on the tap / key
+ok   top of the stair: 推窗  推窗
+ok   tap / key: the flight starts, HUD away
+ok   the eye goes out of the window and down the whole line  -293.9 > -277 > -215.2 > -115.1 > -10.8 > 64.5
+ok   ends on the first frame, card up  cam 1.5,48.4,95
+ok   card: keywords of what was found, right person, owner line only for the owner  {"owner":false,"ownLine":false,"who":"她","keys":["硬，但不独","硬的不躲","天天来","看得全"],"n":4}
+ok   share and go-on buttons are on screen
+ok   接着走: back at the window, walking  cam 0,204.4,-298.9
+ok   the window now just says its own line (no second 推窗)  从这扇窗下去，一直到山脚
+ok   the tally reopens the card; the owner line is not said twice  {"owner":false,"ownLine":false,"who":"她","keys":["硬，但不独","硬的不躲","天天来","看得全"],"n":4}
+ok   no page errors
+
+== PHONE 390x844 (real taps) · OWNER link ?k= ==
+ok   starts walking, nothing found, no notch
+ok   1st thing: its line shows, one notch, reading still folded  石头凿的水槽，接着一根引水的木头，沿上倒扣着一只杯子
+ok   a tap / key unfolds the reading, in the right person  路是你一个人开的，水是留给后来人的。你硬，但不独。
+ok   quiet for 6 s: the nearest unfound thing is nudged (no text on screen)  nudged: tree
+ok   2nd thing: second notch  一块大石头挡在线上，从中间劈开，两半的纹路还对得上
+ok   coming back a second time unfolds the reading by itself  挡在线上的，你不躲也不吵，直接从中间过去。花多久都行。
+ok   not ready before the third
+ok   3rd thing: third notch, the window is now waiting  两棵树中间架着一根剥了皮的杆，当中一段磨得发亮
+ok   at the door: 推门
+ok   door opens on the tap / key
+ok   top of the stair: 推窗  推窗
+ok   tap / key: the flight starts, HUD away
+ok   the eye goes out of the window and down the whole line  -293.9 > -277 > -215.2 > -115.1 > -10.8 > 65.1
+ok   ends on the first frame, card up  cam 1.5,48.4,95
+ok   card: keywords of what was found, right person, owner line only for the owner  {"owner":true,"ownLine":true,"who":"你","keys":["硬，但不独","硬的不躲","天天来","看得全"],"n":4}
+ok   share and go-on buttons are on screen
+ok   接着走: back at the window, walking  cam 0,204.4,-298.9
+ok   the window now just says its own line (no second 推窗)  从这扇窗下去，一直到山脚
+ok   the tally reopens the card; the owner line is not said twice  {"owner":true,"ownLine":false,"who":"你","keys":["硬，但不独","硬的不躲","天天来","看得全"],"n":4}
+ok   no page errors
+
+== DESKTOP 1280x720 (real keys) · FRIEND link ==
+ok   starts walking, nothing found, no notch
+ok   1st thing: its line shows, one notch, reading still folded  石头凿的水槽，接着一根引水的木头，沿上倒扣着一只杯子
+ok   a tap / key unfolds the reading, in the right person  路是她一个人开的，水是留给后来人的。她硬，但不独。
+ok   quiet for 6 s: the nearest unfound thing is nudged (no text on screen)  nudged: tree
+ok   2nd thing: second notch  一块大石头挡在线上，从中间劈开，两半的纹路还对得上
+ok   coming back a second time unfolds the reading by itself  挡在线上的，她不躲也不吵，直接从中间过去。花多久都行。
+ok   not ready before the third
+ok   3rd thing: third notch, the window is now waiting  两棵树中间架着一根剥了皮的杆，当中一段磨得发亮
+ok   at the door: 推门
+ok   door opens on the tap / key
+ok   top of the stair: 推窗  推窗
+ok   tap / key: the flight starts, HUD away
+ok   the eye goes out of the window and down the whole line  -293.9 > -277 > -214.3 > -115.1 > -9.7 > 65.1
+ok   ends on the first frame, card up  cam 1.5,48.4,95
+ok   card: keywords of what was found, right person, owner line only for the owner  {"owner":false,"ownLine":false,"who":"她","keys":["硬，但不独","硬的不躲","天天来","看得全"],"n":4}
+ok   share and go-on buttons are on screen
+ok   接着走: back at the window, walking  cam 0,204.4,-298.9
+ok   the window now just says its own line (no second 推窗)  从这扇窗下去，一直到山脚
+ok   the tally reopens the card; the owner line is not said twice  {"owner":false,"ownLine":false,"who":"她","keys":["硬，但不独","硬的不躲","天天来","看得全"],"n":4}
+ok   no page errors
+
+== DESKTOP 1280x720 (real keys) · OWNER link ?k= ==
+ok   starts walking, nothing found, no notch
+ok   1st thing: its line shows, one notch, reading still folded  石头凿的水槽，接着一根引水的木头，沿上倒扣着一只杯子
+ok   a tap / key unfolds the reading, in the right person  路是你一个人开的，水是留给后来人的。你硬，但不独。
+ok   quiet for 6 s: the nearest unfound thing is nudged (no text on screen)  nudged: tree
+ok   2nd thing: second notch  一块大石头挡在线上，从中间劈开，两半的纹路还对得上
+ok   coming back a second time unfolds the reading by itself  挡在线上的，你不躲也不吵，直接从中间过去。花多久都行。
+ok   not ready before the third
+ok   3rd thing: third notch, the window is now waiting  两棵树中间架着一根剥了皮的杆，当中一段磨得发亮
+ok   at the door: 推门
+ok   door opens on the tap / key
+ok   top of the stair: 推窗  推窗
+ok   tap / key: the flight starts, HUD away
+ok   the eye goes out of the window and down the whole line  -293.9 > -277 > -214.3 > -115.1 > -10.8 > 65.1
+ok   ends on the first frame, card up  cam 1.5,48.4,95
+ok   card: keywords of what was found, right person, owner line only for the owner  {"owner":true,"ownLine":true,"who":"你","keys":["硬，但不独","硬的不躲","天天来","看得全"],"n":4}
+ok   share and go-on buttons are on screen
+ok   接着走: back at the window, walking  cam 0,204.4,-298.9
+ok   the window now just says its own line (no second 推窗)  从这扇窗下去，一直到山脚
+ok   the tally reopens the card; the owner line is not said twice  {"owner":true,"ownLine":false,"who":"你","keys":["硬，但不独","硬的不躲","天天来","看得全"],"n":4}
+ok   no page errors
+
+EXPLORE TEST OK

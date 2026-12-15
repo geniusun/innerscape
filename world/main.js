@@ -270,10 +270,10 @@ const U = {
   shTexel: { value: new THREE.Vector2() }, beamK: { value: qf('beam', 0.00030) }, fogK: { value: qf('fog', 0.0011) },
   sunI: { value: qf('sun', 7.5) }, ambI: { value: qf('amb', 0.58) },
   tearY: { value: 0.368 }, tearW: { value: 0.115 }, tearH: { value: 0.064 },
-  uFade: { value: new THREE.Vector2(0, 0) }, uDoor: { value: 0 }, uPx: { value: 800 }, uOpen: { value: new THREE.Vector2(0, -300) },
+  uFade: { value: new THREE.Vector2(0, 0) }, uDoor: { value: 0 }, uPx: { value: 800 }, uOpen: { value: new THREE.Vector2(0, -300) }, uSpot: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] },
 };
 const LIT = `
-uniform sampler2D tRock, tWall, tWood, tBark, tBough, tDirt, tNeedle; uniform float uWalk, uT, uMist; uniform vec2 uOpen;
+uniform sampler2D tRock, tWall, tWood, tBark, tBough, tDirt, tNeedle; uniform float uWalk, uT, uMist; uniform vec2 uOpen; uniform vec4 uSpot[2];
 uniform vec3 sunDir, camPos; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform vec2 shTexel; uniform float beamK, fogK, sunI, ambI, tearY, tearW, tearH;
 // nothing that is not a finite, sane colour may leave a material: one such pixel, once in the glow chain, becomes a black block half the screen wide
 float fin1(float x){ return (x >= 0. && x <= 48.) ? x : (x > 48. ? 48. : 0.); }
@@ -287,7 +287,8 @@ float fbm(vec2 p){ float s=0., a=.5; for(int i=0;i<5;i++){ s+=a*noise(p); p=p*2.
 float cutMask(vec3 p){
   float w = ${(CUTW + 1.2).toFixed(2)};
   float wo = w + 170.*uOpen.x*(1.-smoothstep(uOpen.y-70., uOpen.y, p.z));        // once she has pushed the window: noon leaves the line and goes out across the mountain, from the top down
-  float m = 1.-smoothstep(wo, wo*1.3+3.4, abs(p.x));
+  float m = 1.-smoothstep(w, w+3.4, abs(p.x));
+  m = max(m, .55*uOpen.x*(1.-smoothstep(wo, wo*1.3+3.4, abs(p.x))));        // the line itself stays the brightest thing on the mountain
   m *= smoothstep(${(SZ - 20).toFixed(1)}, ${(SZ - 8).toFixed(1)}, p.z);
   float r = length(p.xz - vec2(0., ${SZ.toFixed(1)}));
   m = max(m, 1.-smoothstep(22.,33.,r));
@@ -308,6 +309,7 @@ vec3 shade(vec3 alb, vec3 n, vec3 p, float ao, float wrap){
   if (uWalk > .5) {                                   // walking under them: the same sun finds holes in the canopy beside the cut
     vec2 q = p.xz - sunDir.xz/sunDir.y*p.y; float a = noise(q*.21+3.), b = noise(q*1.25+11.), c = noise(q*4.3);
     dap = smoothstep(.50,.68,a)*smoothstep(.45,.62,b*.72+c*.28)*(.3+.7*smoothstep(.3,.7,c))*(1.-m)*(1.-smoothstep(22.,60.,abs(p.x)))*.55;
+    for (int i = 0; i < 2; i++) { vec4 sp = uSpot[i]; if (sp.w > 0.) { vec2 qs = p.xz - sp.xz - sunDir.xz/sunDir.y*(p.y - sp.y); dap = max(dap, (1.-smoothstep(sp.w*.5, sp.w, length(qs) + (noise(qs*1.9)-.5)*1.1))*.8); } }   // two things she left deep in the wood each stand under their own gap in the crowns
   }
   float drift = .80 + .34*noise(vec2(p.x*.02 + uT*.03, p.z*.011 + uT*.07));        // the hole in the cloud is not still: brighter and dimmer reaches travel up the cut
   vec3 sun = vec3(1.,.95,.84)*sunI*ndl*(sh*m*drift + dap)*mix(1., .40, uWalk*(1.-.5*uOpen.x));
@@ -850,13 +852,13 @@ const treeMat = mat(`
     const pole = (A, B, r0, r1, seg, col, cap) => { const i0 = gx.a.length, ax = Math.abs(B[0] - A[0]) > Math.abs(B[1] - A[1]) && Math.abs(B[0] - A[0]) > Math.abs(B[2] - A[2]) ? 0 : (Math.abs(B[1] - A[1]) > Math.abs(B[2] - A[2]) ? 1 : 2);
       gx.cyl(A, B, r0, r1, seg, col, cap); for (let k = i0; k < gx.a.length; k += 3) if (gx.a[k + 2] === 2) { gx.a[k] = ax; gx.a[k + 1] = (A[0] * 3.7 + A[2] * 1.9) % 1; gx.a[k + 2] = 3; } };
     // a boulder: a lumpy block; clip() may press part of it flat (a split face, a dressed top) and says which way that face looks
-    const rock = (cx, cy, cz, rx, ry, rz, col, seed, clip, moss) => {
+    const rock = (cx, cy, cz, rx, ry, rz, col, seed, clip, moss, mx = 1) => {
       const NU = 22, NV = 13, V = [], T = [], ctr = [cx, cy, cz];
       for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
         const th = (i % NU) / NU * 6.2832, ph = j / NV * 3.1416, dx = Math.sin(ph) * Math.cos(th), dy = Math.cos(ph), dz = Math.sin(ph) * Math.sin(th);
         const sq = Math.pow(Math.pow(Math.abs(dx), 3.2) + Math.pow(Math.abs(dy), 3.2) + Math.pow(Math.abs(dz), 3.2), -1 / 3.2);
         const k = sq * (1 + .30 * (fbm(dx * 1.6 + dy + seed, dz * 1.6 - dy + seed * 2.3, 3) - .5) + .10 * (fbm(dx * 6 + seed, dz * 6 + dy * 5, 2) - .5));
-        const p = [cx + dx * rx * k, cy + dy * ry * k, cz + dz * rz * k]; V.push({ p, fl: clip ? clip(p) : null, n: [0, 0, 0] });
+        const p = [cx + mx * dx * rx * k, cy + dy * ry * k, cz + dz * rz * k]; V.push({ p, fl: clip ? clip(p) : null, n: [0, 0, 0] });
       }
       const id = (i, j) => j * (NU + 1) + i;
       for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) for (const t of [[id(i, j), id(i + 1, j), id(i + 1, j + 1)], [id(i, j), id(i + 1, j + 1), id(i, j + 1)]]) {
@@ -867,7 +869,7 @@ const treeMat = mat(`
       }
       for (let j = 0; j <= NV; j++) { const a = V[id(0, j)].n, b = V[id(NU, j)].n, s = [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; V[id(0, j)].n = s; V[id(NU, j)].n = s; }
       for (const j of [0, NV]) { const s = [0, 0, 0]; for (let i = 0; i <= NU; i++) { const n = V[id(i, j)].n; s[0] += n[0]; s[1] += n[1]; s[2] += n[2]; } for (let i = 0; i <= NU; i++) V[id(i, j)].n = s; }
-      for (const t of T) for (const q of t) { const v = V[q], n = v.fl || nz3(v.n), kk = v.fl ? 1.22 : .82 + .3 * fbm(v.p[0] * 1.3 + seed, v.p[2] * 1.3 + v.p[1], 2); gx.v(v.p, n, [col[0] * kk, col[1] * kk, col[2] * kk], null, [v.fl ? .04 : moss * (.25 + .75 * Math.max(0, n[1])), 0, 0]); }
+      for (const t of T) for (const q of t) { const v = V[q], n = v.fl || nz3(v.n); gx.v(v.p, n, col, null, [v.fl ? .04 : moss * (.25 + .75 * Math.max(0, n[1])), 0, 0]); }
     };
     const TIMB = [.58, .555, .51], PEEL = [.52, .40, .25];
     // 1. by the path, low down: a basin cut in a stone, fed by a wooden runnel; a cup upside down on the rim
@@ -882,7 +884,7 @@ const treeMat = mat(`
         fragmentShader: `uniform vec3 camPos; uniform float uT, ambI; varying vec2 vQ; varying vec3 vP;
           void main(){ float r = length(vQ); if (r > 1.) discard; vec3 v = normalize(vP - camPos); float fr = pow(1.-clamp(-v.y,0.,1.), 3.);
             float d = length(vQ - vec2(-.1,-.55)), rip = sin(d*26. - uT*5.5)*exp(-d*2.6);
-            vec3 c = mix(vec3(.010,.016,.014), vec3(.34,.44,.52)*ambI*1.6, clamp(fr*.85 + .05 + rip*.06, 0., 1.));
+            vec3 c = mix(vec3(.010,.016,.014), vec3(.30,.37,.42)*ambI*1.5, clamp(fr*.55 + .03 + rip*.05, 0., 1.));
             gl_FragColor = vec4(c, smoothstep(1., .8, r)*.96); }` });
       const wmesh = new THREE.Mesh(wg, wm); wmesh.frustumCulled = false; wmesh.userData.noShadow = true; wmesh.renderOrder = 4; extraMesh.push(wmesh);
       COL.push([x0, z0, .74, 'find']); F.spring = { x: x0, z: z0, r: 4.2, g: [x0 + .1, top + .5, z0] }; }
@@ -893,33 +895,35 @@ const treeMat = mat(`
       for (let i = 0; i < 7; i++) { const a = 3.1416 * (.55 + i / 6 * .9), px = x0 + Math.cos(a) * sr(.98, 1.1), pz = z0 + Math.sin(a) * sr(1.0, 1.12) * (i % 2 ? 1 : .96), k = sr(.75, 1.05); stone(gx, px, pz, sr(.34, .5), sr(.26, .36), groundH(px, pz) + sr(.1, .17), groundH(px, pz) - .3, TIMB.map(v => v * k), S, 0); }
       F.tree = { x: x0, z: z0, r: 5, g: [x0 - .75, y0 + 1.5, z0 + .3] }; }
     // 3. higher: a boulder lay across the line. She did not go round: it stands in two halves, and the path goes between
-    { const z0 = clearZ(-4.9, 4.9, -121, 3.3), y0 = groundH(0, z0) + .25, c = 1.74;
+    { const z0 = clearZ(-5.5, 5.5, -121, 3.7), y0 = groundH(0, z0) + .2, c = 1.74;
       gx.cur = [5, 0];
-      for (const sd of [-1, 1]) { rock(0, y0, z0, 4.4, 3.0, 3.1, [.40, .385, .36], 7.3, p => { if (p[0] * sd >= c) return null; const f = Math.sqrt(1 - (c / 4.4) * (c / 4.4)) * .94, q = Math.hypot((p[1] - y0) / 3.0, (p[2] - z0) / 3.1); if (q > f) { p[1] = y0 + (p[1] - y0) * f / q; p[2] = z0 + (p[2] - z0) * f / q; } p[0] = sd * c; return [-sd, 0, 0]; }, .85);
-        BOX.push(sd > 0 ? [c, 3.3, z0 - 3.0, z0 + 3.0, 'rock'] : [-3.3, -c, z0 - 3.0, z0 + 3.0, 'rock'], sd > 0 ? [3.3, 4.7, z0 - 2.3, z0 + 2.3, 'rock'] : [-4.7, -3.3, z0 - 2.3, z0 + 2.3, 'rock']); }
+      for (const sd of [-1, 1]) { rock(sd * (c + 1.1), y0, z0, 2.2, 2.7, 2.9, [.42, .40, .375], 7.3, p => p[0] * sd < c ? (p[0] = sd * c, [-sd, 0, 0]) : null, .85, sd);       // the same block, mirrored: the two faces are one break
+        BOX.push(sd > 0 ? [c, 3.7, z0 - 3.4, z0 + 3.4, 'rock'] : [-3.7, -c, z0 - 3.4, z0 + 3.4, 'rock'], sd > 0 ? [3.7, 5.45, z0 - 2.8, z0 + 2.8, 'rock'] : [-5.45, -3.7, z0 - 2.8, z0 + 2.8, 'rock']); }
       F.rock = { x: 0, z: z0, r: 6.5, g: [c - .1, y0 + 1.6, z0 + .4] }; }
     // 4. in the wood, off to the right: the easy way she tried first. It bends with the slope, fourteen stones, and stops
-    { const tr = COL.filter(c => c[3] === 'tree' && c[0] > 3 && c[0] < 25 && c[1] < -50 && c[1] > -110), zb = -72; let last = null, mid = null; gx.cur = [5, 0];
+    { const tr = COL.filter(c => c[3] === 'tree' && c[0] > 3 && c[0] < 25 && c[1] < -50 && c[1] > -110), zb = -72; let last = null, mid = null, sp = null; gx.cur = [5, 0];
       for (let i = 0; i < 14; i++) { const s = i / 13; let x = 5.6 + 13.6 * s + sr(-.12, .12), z = zb - 9.5 * Math.sin(s * 1.7) + sr(-.12, .12);
         for (let t = 0; t < 8 && tr.some(c => Math.hypot(c[0] - x, c[1] - z) < c[2] + .62); t++) z += (t % 2 ? -1 : 1) * (.5 + t * .35);
-        const y = groundH(x, z), k = sr(.5, .72); stone(gx, x, z, sr(.62, .9), sr(.46, .6), y + sr(.05, .1), y - .32, [TIMB[0] * k * .8, TIMB[1] * k * .98, TIMB[2] * k * .74], S, 0);
-        last = [x, y, z]; if (i === 9) mid = [x, y, z]; }
+        const y = groundH(x, z), k = sr(.85, 1.05); stone(gx, x, z, sr(.66, .95), sr(.5, .64), y + sr(.07, .12), y - .32, [TIMB[0] * k * .9, TIMB[1] * k, TIMB[2] * k * .86], S, 0);
+        last = [x, y, z]; if (i === 9) mid = [x, y, z]; if (i === 10) sp = [x, y, z]; }
+      U.uSpot.value[1].set(sp[0], sp[1], sp[2], 5.5);
       F.bend = { x: mid[0], z: mid[2], r: 5.5, g: [last[0], last[1] + .7, last[2]] }; }
     // 5. deeper in, on the left: a peeled bar between two trees that were already the right distance apart; the middle of it is polished
     { const tt = lists.slice(0, NV).flat().filter(t => t.x < -8.6 && t.x > -15 && t.z < -130 && t.z > -235); let best = null;
       for (const a of tt) for (const b of tt) { if (a === b || a.x > b.x) continue; const d = Math.hypot(a.x - b.x, a.z - b.z); if (d < 1.9 || d > 2.9) continue; const sc = Math.abs((a.z + b.z) / 2 + 175) + Math.abs(d - 2.3) * 20; if (!best || sc < best[0]) best = [sc, a, b]; }
       if (best) { const a = best[1], b = best[2], y = Math.max(groundH(a.x, a.z), groundH(b.x, b.z)) + 2.26, ux = (b.x - a.x), uz = (b.z - a.z), d = Math.hypot(ux, uz), ex = ux / d, ez = uz / d;
-        const P = t => [a.x + ex * t, y, a.z + ez * t], dark = PEEL.map(v => v * .62), shine = [.66, .52, .33];
-        gx.cur = [0, 0]; pole(P(-.42), P(d * .3), .036, .036, 9, dark, dark); pole(P(d * .3), P(d * .7), .035, .035, 9, shine); pole(P(d * .7), P(d + .42), .036, .036, 9, dark, dark);
+        const P = t => [a.x + ex * t, y, a.z + ez * t], dark = [.50, .40, .26], shine = [.86, .70, .47];
+        gx.cur = [0, 0]; pole(P(-.45), P(d * .3), .05, .05, 10, dark, dark); pole(P(d * .3), P(d * .7), .048, .048, 10, shine); pole(P(d * .7), P(d + .45), .05, .05, 10, dark, dark);
+        U.uSpot.value[0].set(a.x + ux / 2, y - 1.2, a.z + uz / 2, 3.4);
         F.bar = { x: a.x + ux / 2, z: a.z + uz / 2, r: 5, g: [a.x + ux / 2, y, a.z + uz / 2] }; console.log('bar between', a.x.toFixed(1), a.z.toFixed(1), b.x.toFixed(1), b.z.toFixed(1)); } }
     // 6. round the side of the house, at the back corner by the parapet: her whetstone on a block, worn into a curve
-    { const x0 = 14.25, z0 = SZ - 11.7, y0 = HPAD + HOUSE.T, top = y0 + .56, L = .27, Wd = .085, Hs = .11, SAND = [.56, .47, .33];
+    { const x0 = 14.25, z0 = SZ - 11.7, y0 = HPAD + HOUSE.T, top = y0 + .56, L = .27, Wd = .085, Hs = .11, SAND = [.96, .86, .64];
       gx.cur = [0, 0]; gx.cyl([x0, y0 - .02, z0], [x0, top, z0], .31, .29, 14, [.15, .11, .08], [.62, .5, .33]);
       gx.cur = [5, 0]; const ty = u => top + Hs - .038 * Math.sin(3.1416 * u) * (u > .04 && u < .96 ? 1 : 0), NS = 10;
       for (let i = 0; i < NS; i++) { const u0 = i / NS, u1 = (i + 1) / NS, xa = x0 - L + 2 * L * u0, xb = x0 - L + 2 * L * u1;
-        fq([xa, ty(u0), z0 - Wd], [xb, ty(u1), z0 - Wd], [xb, ty(u1), z0 + Wd], [xa, ty(u0), z0 + Wd], [0, 1, 0], SAND.map(v => v * (1.05 + .25 * Math.sin(3.1416 * (u0 + u1) / 2))), [0, 0, 0]);
-        for (const s of [-1, 1]) fq([xa, top, z0 + s * Wd], [xb, top, z0 + s * Wd], [xb, ty(u1), z0 + s * Wd], [xa, ty(u0), z0 + s * Wd], [0, 0, s], SAND.map(v => v * .8), [.2, 0, 0]); }
-      for (const s of [-1, 1]) fq([x0 + s * L, top, z0 - Wd], [x0 + s * L, top, z0 + Wd], [x0 + s * L, top + Hs, z0 + Wd], [x0 + s * L, top + Hs, z0 - Wd], [s, 0, 0], SAND.map(v => v * .75), [.2, 0, 0]);
+        fq([xa, ty(u0), z0 - Wd], [xb, ty(u1), z0 - Wd], [xb, ty(u1), z0 + Wd], [xa, ty(u0), z0 + Wd], [0, 1, 0], SAND, [0, 0, 0]);
+        for (const s of [-1, 1]) fq([xa, top, z0 + s * Wd], [xb, top, z0 + s * Wd], [xb, ty(u1), z0 + s * Wd], [xa, ty(u0), z0 + s * Wd], [0, 0, s], SAND, [.2, 0, 0]); }
+      for (const s of [-1, 1]) fq([x0 + s * L, top, z0 - Wd], [x0 + s * L, top, z0 + Wd], [x0 + s * L, top + Hs, z0 + Wd], [x0 + s * L, top + Hs, z0 - Wd], [s, 0, 0], SAND, [.2, 0, 0]);
       COL.push([x0, z0, .36, 'find']); F.whet = { x: x0, z: z0, r: 3.2, g: [x0, top + .45, z0] }; }
     gx.cur = [0, 0];
     const fm = new THREE.Mesh(gx.build(), solidMat); fm.frustumCulled = false; fm.userData.noShadow = true; grpWalk.add(fm); for (const m of extraMesh) grpWalk.add(m);
@@ -1428,7 +1432,7 @@ function setClimax(t) {
   eu.set(pitch, yaw, 0); camera.quaternion.setFromEuler(eu);
   camera.fov = lerp(walkFov(), homeFov(), v); camera.updateProjectionMatrix();
   U.uOpen.value.set(smooth(0, 2.4, t), lerp(zc + 58, 320, v)); U.uMist.value = 1 - .85 * smooth(0, 3, t);
-  U.tearY.value = lerp(TEAR_W[0], .368, v); U.tearW.value = lerp(TEAR_W[1], qf('ctw', .30), v); U.tearH.value = lerp(TEAR_W[2], qf('cth', .15), v);
+  U.tearY.value = lerp(TEAR_W[0], .368, v); U.tearW.value = lerp(TEAR_W[1], qf('ctw', .2), v); U.tearH.value = lerp(TEAR_W[2], qf('cth', .105), v);
   mFinal.uniforms.vigB.value = v; RAYK = lerp(RAYW, RAY0, v); mFinal.uniforms.bloomK.value = lerp(BLOOMW, 1, v); mFinal.uniforms.expo.value = lerp(EXPW, qf('cex', .9), v);
 }
 function climaxStep(dt) {
@@ -1442,7 +1446,7 @@ function drawCard() {
   const x = cardC.getContext('2d'), serif = '"Noto Serif SC","Songti SC","STSong","SimSun",serif', lat = '"Cormorant Garamond","Noto Serif SC",serif';
   x.clearRect(0, 0, 1080, 1920);
   let ownLine = false; if (OWNER) { let seen = ownLineUsed; try { seen = seen || !!localStorage.getItem(LSK + '.own.' + Q.get('k')); } catch (e) { } ownLine = !seen || CX.ownShown === true; if (ownLine) { CX.ownShown = true; } }
-  const picks = ST.order.slice(0, 4), n = picks.length, gap = n > 3 ? 196 : 214, y0 = 1920 - 300 - (ownLine ? 150 : 0) - n * gap;
+  const picks = ST.order.slice(0, 3), n = picks.length, gap = 214, y0 = 1920 - 300 - (ownLine ? 150 : 0) - n * gap;
   const g = x.createLinearGradient(0, y0 - 330, 0, 1920); g.addColorStop(0, 'rgba(6,11,12,0)'); g.addColorStop(.3, 'rgba(6,11,12,.62)'); g.addColorStop(1, 'rgba(5,9,10,.93)'); x.fillStyle = g; x.fillRect(0, y0 - 330, 1080, 1920 - y0 + 330);
   x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.shadowColor = 'rgba(6,10,12,0.6)'; x.shadowBlur = 26; x.fillStyle = 'rgba(248,242,228,0.96)';
   x.font = `400 60px ${serif}`; x.letterSpacing = '24px'; x.fillText('小满的', 540 + 12, 170);
@@ -1453,7 +1457,7 @@ function drawCard() {
   picks.forEach((f, i) => { const y = y0 + i * gap;
     x.font = `500 62px ${serif}`; x.letterSpacing = '8px'; x.fillStyle = 'rgba(250,244,230,.98)'; x.fillText(f.key, 108, y + 62);
     x.font = `300 29px ${serif}`; x.letterSpacing = '2px'; x.fillStyle = 'rgba(246,238,220,.84)';
-    let line = '', yy = y + 116; for (const ch of f.read) { if (x.measureText(line + ch).width > 850) { x.fillText(line, 112, yy); line = ''; yy += 46; } line += ch; } x.fillText(line, 112, yy); });
+    let line = '', yy = y + 116; for (const ch of f.read) { if (x.measureText(line + ch).width > 850 && !'，。、；：！？'.includes(ch)) { x.fillText(line, 112, yy); line = ''; yy += 46; } line += ch; } x.fillText(line, 112, yy); });
   let yb = y0 + n * gap + 40;
   x.font = `400 34px ${serif}`; x.letterSpacing = '6px'; x.fillStyle = 'rgba(250,244,230,.9)'; x.fillText('路修到屋前。再往后', 112, yb + 34);
   const wq = x.measureText('路修到屋前。再往后').width; x.fillStyle = 'rgba(246,238,220,.55)'; x.fillRect(112 + wq + 16, yb + 38, 968 - 112 - wq - 16, 2);        // the last line is hers to finish
@@ -1555,7 +1559,7 @@ $('share').addEventListener('click', async e => {
 if (!HUD) document.body.classList.add('nohud');
 
 document.body.classList.add('home', 'ready');
-if (Q.has('go')) { U.tearY.value = TEAR_W[0]; U.tearW.value = TEAR_W[1]; U.tearH.value = TEAR_W[2]; mFinal.uniforms.vigB.value = 0; RAYK = RAYW; mFinal.uniforms.bloomK.value = BLOOMW; mFinal.uniforms.expo.value = EXPW; if (!Q.has('q')) qual = 1; enter(true); if (Q.has('cx')) { mode = 'walk'; camera.position.set(P.x, P.y, P.z); startClimax(); const t = qf('cx', 99); if (t >= CL) { CX.t = CL; setClimax(CL); if (Q.get('card') !== '0') showCard(); else CX.hold = CL; } else CX.hold = t; } }
+if (Q.has('go')) { U.tearY.value = TEAR_W[0]; U.tearW.value = TEAR_W[1]; U.tearH.value = TEAR_W[2]; mFinal.uniforms.vigB.value = 0; RAYK = RAYW; mFinal.uniforms.bloomK.value = BLOOMW; mFinal.uniforms.expo.value = EXPW; if (!Q.has('q')) qual = 1; enter(true); if (Q.has('clx')) { mode = 'walk'; camera.position.set(P.x, P.y, P.z); startClimax(); const t = qf('clx', 99); if (t >= CL) { CX.t = CL; setClimax(CL); if (Q.get('card') !== '0') showCard(); else CX.hold = CL; } else CX.hold = t; } }
 else homeCam();
 resizeWalk(); if (!NORENDER) { const w0 = performance.now(); warm(); console.log('warm', Math.round(performance.now() - w0), 'ms'); }
 if (STEPM) { let sim = T0; last = T0; window.__step = s => { sim += s * 1000; tick(sim); }; window.__step(0); window.__step(1 / 30); window.__step(1 / 30); }

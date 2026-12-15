@@ -33,7 +33,7 @@ const { chromium, devices } = require('/tmp/pw/node_modules/playwright');
     ok('the eye goes out of the window and down the whole line', zs.every((c, i) => c.every(isFinite) && (i === 0 || c[2] >= zs[i - 1][2])) && zs[5][2] > 0, zs.map(c => c[2]).join(' > '));
     await p.waitForTimeout(5200); s = await st(); const ci = s.card || {};
     ok('ends on the first frame, card up', s.mode === 'card' && s.cls.includes('card') && Math.abs(s.cam[2] - 95) < .2 && s.done, 'cam ' + s.cam.join(','));
-    ok('card: keywords of what was found, right person, owner line only for the owner', ci.keys && ci.keys.length >= 3 && ci.who === who && ci.ownLine === owner && ci.owner === owner, JSON.stringify(ci));
+    ok('card: keywords of what was found, right person, owner line only for the owner', ci.keys && ci.keys.length === 3 && ci.who === who && ci.ownLine === owner && ci.owner === owner, JSON.stringify(ci));
     const vis = await p.evaluate(() => { const r = document.getElementById('cardgo').getBoundingClientRect(), r2 = document.getElementById('cardshare').getBoundingClientRect(); return [r, r2].every(r => r.width > 20 && r.top > 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth) && getComputedStyle(document.getElementById('cardwrap')).pointerEvents === 'auto'; });
     ok('share and go-on buttons are on screen', vis);
     if (phone) await p.touchscreen.tap(...(await p.evaluate(() => { const r = document.getElementById('cardgo').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }))); else await p.click('#cardgo');
