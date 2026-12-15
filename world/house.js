@@ -1,8 +1,10 @@
 // Her house on the summit: a broad stone-and-timber lodge she built by hand. Wide porch, wide door, lit windows.
 // Shared by poster/ and world/. Local coords: x across, y above the summit pad (y0), z toward the path (+z = front).
+// IN: the room inside (local x, z; heights above the terrace): floor F, ceiling C, the slit in the roof and the stair that climbs to the gable window
+export const IN = { X0: -3.2, X1: 7.1, Z0: -8, Z1: .4, F: .25, C: 9.7, SZ0: -6.6, SZ1: -.2, RISE: 6.45, SL0: -7.6, SL1: .2, SLW: .08, COT: Math.cos(72 * Math.PI / 180) / Math.sin(72 * Math.PI / 180) };
 export const HOUSE = { T: 2.4, TX: 16, TZ0: -14, TZ1: 9.6, WX: 12, WZ0: -12, WZ1: 1, STAIR_W: 2.4, SZ0: 6.0, SZ1: 9.6, DOOR_Z: 1.06 };
 
-export function buildHouse(g, y0, zc, rr) {
+export function buildHouse(g, y0, zc, rr, gd) {       // gd: where the two door leaves go when they are to swing (the walking world); without it the house is the closed solid it always was
   const T = HOUSE.T, WH = 4.8;
   const STONE = [.40, .37, .33], WOOD = [.19, .125, .08], WOOD2 = [.27, .18, .11], SHK = [.115, .10, .088], OAK = [.42, .30, .17], DOOR = [.27, .17, .095];
   const BARK = [.15, .11, .08], CUTF = [.78, .62, .40], IRON = [.05, .05, .055], GLOW = [1.0, .60, .27];
@@ -23,14 +25,27 @@ export function buildHouse(g, y0, zc, rr) {
     if (g.slab) { id(5); const c1 = -.9 + rr(-.5, .5), c2 = .9 + rr(-.5, .5); for (const [xa, xb] of [[-2.39, c1 - .012], [c1 + .012, c2 - .012], [c2 + .012, 2.39]]) g.slab(xa, xb, Z(6 + (i - 1) * .3 - .02), Z(6 + i * .3 + .035), Y(T - i * .2 + rr(-.008, .008)), Y(T - i * .2 - .1), k([.58, .555, .51], rr(.8, 1.1))); id(1); }
   }
   // --- ground floor: thick laid stone
-  B(-12, 12, T, T + WH, -12, 1, STONE);
+  if (!gd) B(-12, 12, T, T + WH, -12, 1, STONE);
+  else {                                                                                                   // the same stone, now with a room in it: a doorway and one window cut through the front
+    B(-12, IN.X0, T, T + WH, -12, 1, STONE); B(IN.X0, 12, T, T + WH, -12, IN.Z0, STONE); B(IN.X1, 12, T, T + WH, IN.Z0, 1, STONE);
+    B(IN.X0, -1.5, T, T + WH, IN.Z1, 1, STONE); B(-1.5, 1.5, T + 3.15, T + WH, IN.Z1, 1, STONE); B(-1.5, 1.5, T, T + .25, IN.Z1, 1, STONE);
+    B(1.5, 3.5, T, T + WH, IN.Z1, 1, STONE); B(3.5, 6.7, T, T + 1.25, IN.Z1, 1, STONE); B(3.5, 6.7, T + 3.3, T + WH, IN.Z1, 1, STONE); B(6.7, IN.X1, T, T + WH, IN.Z1, 1, STONE);
+  }
   // --- chimney
   E([[6.2, T + 4], [8.6, T + 4], [8.4, T + 17.3], [6.4, T + 17.3]], -7.6, -5.2, STONE);
   E([[6.0, T + 17.3], [8.8, T + 17.3], [8.8, T + 17.8], [6.0, T + 17.8]], -7.9, -4.9, k(STONE, .8));
   // --- timber gable above the stone, boards upright
   id(2);
   const s = .78;
-  E([[-12.3, T + WH], [12.3, T + WH], [12.3, T + WH + 1.2], [0, T + WH + 1.2 + 12.3 * s], [-12.3, T + WH + 1.2]], -12.3, 1.5, WOOD, WOOD2);
+  const GAB = [[-12.3, T + WH], [12.3, T + WH], [12.3, T + WH + 1.2], [0, T + WH + 1.2 + 12.3 * s], [-12.3, T + WH + 1.2]];
+  if (!gd) E(GAB, -12.3, 1.5, WOOD, WOOD2);
+  else {                                                                                                   // the same gable without its underside (that would be a lid on the room); only the strips that oversail the stone are kept
+    const pp = GAB.map(p => [p[0], Y(p[1])]), z0 = Z(-12.3), z1 = Z(1.5);
+    for (let i = 1; i < 4; i++) { g.tri([pp[0][0], pp[0][1], z1], [pp[i][0], pp[i][1], z1], [pp[i + 1][0], pp[i + 1][1], z1], [0, 0, 1], WOOD2); g.tri([pp[0][0], pp[0][1], z0], [pp[i + 1][0], pp[i + 1][1], z0], [pp[i][0], pp[i][1], z0], [0, 0, -1], WOOD); }
+    for (let i = 1; i < 5; i++) { const a = pp[i], b = pp[(i + 1) % 5]; g.quad([a[0], a[1], z1], [a[0], a[1], z0], [b[0], b[1], z0], [b[0], b[1], z1], WOOD); }
+    const dn = (xa, xb, za, zb) => g.quad([xa, Y(T + WH), Z(za)], [xb, Y(T + WH), Z(za)], [xb, Y(T + WH), Z(zb)], [xa, Y(T + WH), Z(zb)], WOOD);
+    dn(-12.3, 12.3, 1, 1.5); dn(-12.3, 12.3, -12.3, -12); dn(-12.3, -12, -12, 1); dn(12, 12.3, -12, 1);
+  }
   // --- roof: broad, moderate pitch, deep eaves
   id(3);
   const ry = x => T + WH + 1.3 + 12.3 * s - s * Math.abs(x), ex = 14.8;
@@ -81,16 +96,19 @@ export function buildHouse(g, y0, zc, rr) {
     winZ(sx > 0 ? 9.3 : -11.1, sx > 0 ? 11.1 : -9.3, T + 1.45, T + 3.1, 1.03, 1, 1);
     winX(sx, -9.8, -7.2, T + 1.3, T + 3.2); winX(sx, -4.6, -2.0, T + 1.3, T + 3.2);
   }
-  winZ(-1.9, 1.9, T + WH + 1.9, T + WH + 4.5, 1.53, 2, 1);
+  winZ(-1.9, 1.9, T + WH + 1.9, T + WH + 4.5, 1.53, 2, gd ? 0 : 1);                                         // where she stands to look down the line there is no bar across
   for (const sx of [-1, 1]) winZ(sx > 0 ? 4.4 : -6.2, sx > 0 ? 6.2 : -4.4, T + WH + 1.9, T + WH + 3.5, 1.53, 1, 1);                                                          // the loft
   // --- the door: wide, double, planked. Closed. Each board its own piece of wood, hung on forged straps.
-  id(0); g.quad([-1.5, Y(T + .25), Z(1.055)], [1.5, Y(T + .25), Z(1.055)], [1.5, Y(T + 3.15), Z(1.055)], [-1.5, Y(T + 3.15), Z(1.055)], k(DOOR, .08));
+  const gM = g; if (gd) g = gd;
+  id(0); if (!gd) g.quad([-1.5, Y(T + .25), Z(1.055)], [1.5, Y(T + .25), Z(1.055)], [1.5, Y(T + 3.15), Z(1.055)], [-1.5, Y(T + 3.15), Z(1.055)], k(DOOR, .08));
   for (const sx of [-1, 1]) {
     let x = .012; const ws = [.31, .27, .33, .26, .30];
     for (let i = 0; i < 5; i++) { const w = ws[sx > 0 ? i : 4 - i], d = 1.085 + rr(0, .016), f = rr(.78, 1.2); B(sx * x, sx * (x + w - .007), T + .26 + rr(0, .012), T + 3.14, 1.055, d, k([DOOR[0] * 1.25, DOOR[1] * 1.3, DOOR[2] * 1.35], f)); x += w; }
   }
+  g = gM; id(0);
   B(-1.85, -1.5, T + .25, T + 3.15, 1.0, 1.3, frame); B(1.5, 1.85, T + .25, T + 3.15, 1.0, 1.3, frame);
   B(-2.1, 2.1, T + 3.15, T + 3.55, 1.0, 1.36, frame, k(OAK, .9));
+  if (gd) g = gd;
   id(6);
   for (const sx of [-1, 1]) for (const y of [T + .46, T + 1.25, T + 2.2, T + 2.98]) for (let i = 0; i < 10; i++) { const x = sx * (.07 + i * .147 + rr(-.012, .012)), yy = y + rr(-.012, .012); g.cyl([x, Y(yy), Z(1.08)], [x, Y(yy), Z(1.112)], .012, .009, 6, k(IRON, 1.4), k(IRON, 2.6)); }   // clenched nails where the ledges sit behind
   for (const sx of [-1, 1]) {
@@ -104,6 +122,8 @@ export function buildHouse(g, y0, zc, rr) {
     g.cyl([sx * .165, Y(T + 1.78), Z(1.11)], [sx * .165, Y(T + 1.78), Z(1.19)], .014, .014, 6, IRON);
     g.cyl([sx * .165, Y(T + 1.29), Z(1.19)], [sx * .165, Y(T + 1.81), Z(1.19)], .019, .019, 8, k(IRON, 1.6), IRON);   // the pull, worn brighter by her hand
   }
+  if (gd) { g.cur = [7, 1]; g.quad([-.011, Y(T + .28), Z(1.06)], [-.001, Y(T + .28), Z(1.06)], [-.001, Y(T + 3.12), Z(1.06)], [-.011, Y(T + 3.12), Z(1.06)], [1., .86, .62]); }   // daylight from the room showing between the leaves
+  g = gM;
   id(0);
   id(1); B(-2.0, 2.0, T + .25, T + .42, 1.0, 1.75, k(STONE, .9), k(STONE, 1.2));                          // threshold
   // --- things she uses: a bench under the window, split wood stacked dry under the porch, the chopping block
@@ -111,6 +131,87 @@ export function buildHouse(g, y0, zc, rr) {
   B(3.6, 6.6, T + .72, T + .82, 1.25, 1.85, k(OAK, .7), OAK); B(3.75, 3.9, T + .25, T + .72, 1.3, 1.8, k(OAK, .6)); B(6.3, 6.45, T + .25, T + .72, 1.3, 1.8, k(OAK, .6));
   for (let j = 0; j < 3; j++) for (let x = -11.5 + j * .2; x < -7.3 - j * .2; x += .41) g.cyl([x, Y(T + .45 + j * .37), Z(1.08)], [x, Y(T + .45 + j * .37), Z(2.0)], .2, .2, 7, BARK, k(CUTF, rr(.8, 1.1)));
   g.cyl([-6.5, Y(T), Z(7.0)], [-6.5, Y(T + .62), Z(7.0)], .5, .46, 10, BARK, CUTF);
+
+  if (gd) inside();
+  // --- inside: one room of stone and timber, open to a board ceiling. A slit in the roof lies in the plane of the cut, so the noon sun comes down as one sheet
+  // onto a stair that carries the line of the path on up to the gable window. What is in the room is what she opened the line with.
+  function inside() {
+    let sd = 7; const r2 = (a, b) => { sd = (sd * 16807) % 2147483647; return a + (b - a) * (sd / 2147483647); };
+    const { X0, X1, Z0, Z1 } = IN, F = T + IN.F, C = T + IN.C;
+    const P3 = p => [p[0], Y(p[1]), Z(p[2])], q4 = (a, b, c, d, col) => g.quad(P3(a), P3(b), P3(c), P3(d), col);
+    const wallX = (x, dir, za, zb, ya, yb, col) => dir > 0 ? q4([x, ya, zb], [x, ya, za], [x, yb, za], [x, yb, zb], col) : q4([x, ya, za], [x, ya, zb], [x, yb, zb], [x, yb, za], col);
+    const wallZ = (z, dir, xa, xb, ya, yb, col) => dir > 0 ? q4([xa, ya, z], [xb, ya, z], [xb, yb, z], [xa, yb, z], col) : q4([xb, ya, z], [xa, ya, z], [xa, yb, z], [xb, yb, z], col);
+    const flatY = (y, dir, xa, xb, za, zb, col) => dir > 0 ? q4([xa, y, zb], [xb, y, zb], [xb, y, za], [xa, y, za], col) : q4([xa, y, za], [xb, y, za], [xb, y, zb], [xa, y, zb], col);
+    const beam = (xa, xb, z0, yA, z1, yB, h, col) => {                                                  // a timber running up a slope in z
+      const keep = g.aux; g.aux = [2, (xa * 3.3 + z0 * 1.7 + 9) % 1, 3];
+      q4([xa, yB, z1], [xb, yB, z1], [xb, yA, z0], [xa, yA, z0], col); q4([xa, yA - h, z0], [xb, yA - h, z0], [xb, yB - h, z1], [xa, yB - h, z1], col);
+      q4([xb, yB - h, z1], [xb, yA - h, z0], [xb, yA, z0], [xb, yB, z1], col); q4([xa, yA - h, z0], [xa, yB - h, z1], [xa, yB, z1], [xa, yA, z0], col);
+      q4([xb, yA - h, z0], [xa, yA - h, z0], [xa, yA, z0], [xb, yA, z0], col); q4([xa, yB - h, z1], [xb, yB - h, z1], [xb, yB, z1], [xa, yB, z1], col);
+      g.aux = keep;
+    };
+    const BRD = k(WOOD2, 1.25), FLR = k(OAK, .62);
+    // floor, the timber walls above the stone, the ceiling with its slit
+    id(2); flatY(F, 1, X0, X1, Z0, Z1, FLR);
+    wallX(X0, 1, Z0, Z1, T + WH, C, BRD); wallX(X1, -1, Z0, Z1, T + WH, C, BRD); wallZ(Z0, 1, X0, X1, T + WH, C, BRD);
+    wallZ(Z1, -1, X0, -1.9, T + WH, C, BRD); wallZ(Z1, -1, 1.9, X1, T + WH, C, BRD); wallZ(Z1, -1, -1.9, 1.9, T + WH, T + WH + 1.9, BRD); wallZ(Z1, -1, -1.9, 1.9, T + WH + 4.5, C, BRD);
+    flatY(T + WH + 1.9, 1, -1.9, 1.9, Z1, 1.5, FLR); wallX(-1.9, 1, Z1, 1.5, T + WH + 1.9, T + WH + 4.5, BRD); wallX(1.9, -1, Z1, 1.5, T + WH + 1.9, T + WH + 4.5, BRD);   // the gable window's reveal
+    id(0); { const keep = g.aux; g.aux = [0, 0, 0]; const CL = k(OAK, .5);
+      flatY(C, -1, X0, -IN.SLW, Z0, Z1, CL); flatY(C, -1, IN.SLW, X1, Z0, Z1, CL); flatY(C, -1, -IN.SLW, IN.SLW, Z0, IN.SL0, CL); flatY(C, -1, -IN.SLW, IN.SLW, IN.SL1, Z1, CL); flatY(T + WH + 4.5, -1, -1.9, 1.9, Z1, 1.5, CL); g.aux = keep; }
+    g.cur = [7, 0]; flatY(C + .02, -1, -IN.SLW, IN.SLW, IN.SL0, IN.SL1, [1., .97, .88]);                // the sky in the slit
+    id(0);
+    for (const z of [-7.4, -6.1, -4.8, -3.5, -2.2, -.9]) B(X0, X1, C - .3, C, z - .09, z + .09, k(OAK, r2(.5, .68)));      // joists under the boards
+    B(X0, X1, T + WH - .03, T + WH + .2, Z0, Z0 + .17, k(OAK, .6)); B(X0, X1, T + WH - .03, T + WH + .2, Z1 - .17, Z1, k(OAK, .6));       // wall plates on the stone
+    B(X0, X0 + .17, T + WH - .03, T + WH + .2, Z0, Z1, k(OAK, .6)); B(X1 - .17, X1, T + WH - .03, T + WH + .2, Z0, Z1, k(OAK, .6));
+    B(X0, X1, T + WH + .05, T + WH + .35, -7.14, -6.86, k(OAK, .62)); for (const x of [-1.7, 3.6]) B(x - .1, x + .1, T + WH + .35, C - .3, -7.1, -6.9, k(OAK, .58));   // a tie across the back, two posts to the joists
+    // the stack comes down through the room as plain stone, the firebox cold and swept
+    id(1); B(6.2, X1, F, T + 4.02, -7.6, -5.2, STONE); wallX(6.195, -1, -7.0, -5.8, F, F + 1.0, k(STONE, .05)); B(6.1, 6.2, F + 1.0, F + 1.24, -7.25, -5.55, k(STONE, 1.25));
+    // --- the stair: straight, in line with the path, open treads, up to the window
+    id(0);
+    const NT = 30, RS = IN.RISE / NT, GO = (IN.SZ1 - IN.SZ0) / NT, ly = z => F + (z - IN.SZ0) / (IN.SZ1 - IN.SZ0) * IN.RISE;
+    for (let i = 1; i <= NT; i++) { const zc2 = IN.SZ0 + (i - .5) * GO, y = F + i * RS, f = r2(.62, .86); B(-.62, .62, y - .055, y, zc2 - .135, zc2 + .135, k(OAK, f * .8), k(OAK, f)); }
+    for (const s of [-1, 1]) {
+      beam(Math.min(s * .62, s * .71), Math.max(s * .62, s * .71), IN.SZ0 - .1, ly(IN.SZ0 - .1) + .05, IN.SZ1, ly(IN.SZ1) + .05, .32, k(OAK, .6));                     // stringer
+      beam(Math.min(s * .715, s * .785), Math.max(s * .715, s * .785), IN.SZ0 - .1, ly(IN.SZ0 - .1) + 1.0, IN.SZ1, ly(IN.SZ1) + 1.0, .075, k(OAK, .78));               // handrail, paler where a hand runs
+      B(Math.min(s * .715, s * .785), Math.max(s * .715, s * .785), T + 6.7 + .925, T + 6.7 + 1.0, IN.SZ1, Z1, k(OAK, .78));
+      for (let z = IN.SZ0 - .1; z < Z1; z += 1.1) { const zz = Math.min(z, Z1 - .08), yb = Math.min(ly(zz), T + 6.7); B(Math.min(s * .72, s * .78), Math.max(s * .72, s * .78), Math.max(F, yb - .1), yb + .95, zz - .03, zz + .03, k(OAK, .6)); }
+      B(Math.min(s * .6, s * .76), Math.max(s * .6, s * .76), F, ly(-3.4) - .2, -3.48, -3.32, k(OAK, .58));                                                           // a post under each stringer
+      B(Math.min(s * .66, s * .8), Math.max(s * .66, s * .8), T + 6.36, T + 6.58, IN.SZ1, Z1, k(OAK, .58));                                                           // the landing's bearers, let into the wall
+    }
+    B(-.8, .8, T + 6.58, T + 6.7, IN.SZ1, Z1, k(OAK, .7), k(OAK, .85));
+    // --- what she opened the line with, hung in a row on the west wall, longest to shortest, each back on its own peg
+    B(X0, X0 + .07, F + 2.02, F + 2.14, -6.5, -2.3, k(OAK, .7));
+    const IR = k(IRON, 2.6), HND = k(OAK, .75), wx = X0 + .1;
+    const peg = z => g.cyl([X0 + .06, Y(F + 2.07), Z(z)], [X0 + .2, Y(F + 2.085), Z(z)], .012, .012, 6, HND, HND);
+    const helve = (z, ya, yb, r) => g.cyl([wx, Y(ya), Z(z)], [wx, Y(yb), Z(z)], r, r * .9, 7, HND, HND);
+    const bit = (z, yc, zE, len, hP, hB, tP) => {                                                        // an axe head: the poll round the helve, drawn out to an edge
+      B(wx - tP / 2, wx + tP / 2, yc - hP / 2, yc + hP / 2, z - .045, zE, IR);
+      const xp = wx + tP / 2, xq = wx - tP / 2, xe = wx + .0015, xf = wx - .0015, z1 = zE + len, a = yc - hP / 2, b = yc + hP / 2, c = yc - hB * .62, d = yc + hB * .38, EDG = k(IRON, 6.5);
+      q4([xe, c, z1], [xp, a, zE], [xp, b, zE], [xe, d, z1], IR); q4([xq, a, zE], [xf, c, z1], [xf, d, z1], [xq, b, zE], IR);
+      q4([xf, d, z1], [xe, d, z1], [xp, b, zE], [xq, b, zE], IR); q4([xq, a, zE], [xp, a, zE], [xe, c, z1], [xf, c, z1], IR);
+      B(wx - .004, wx + .004, c, d, z1 - .012, z1 + .001, EDG);                                           // the honed edge, bright
+    };
+    { let z = -2.75; const st = .68;
+      id(6); B(wx - .003, wx + .003, F + .52, F + 1.93, z - .085, z + .085, IR); id(0); B(wx - .02, wx + .02, F + 1.93, F + 2.0, z - .11, z + .11, HND); B(wx - .02, wx + .02, F + .45, F + .52, z - .11, z + .11, HND); peg(z - .14); peg(z + .14);   // the long saw
+      z -= st; id(6); g.cyl([wx, Y(F + .62), Z(z)], [wx, Y(F + 2.0), Z(z)], .017, .017, 7, IR, IR); B(wx - .012, wx + .02, F + .56, F + .64, z - .02, z + .02, IR); id(0); peg(z - .05); peg(z + .05);                                              // the bar
+      z -= st; helve(z, F + .95, F + 1.9, .021); id(6); B(wx - .05, wx + .05, F + 1.885, F + 1.985, z - .105, z + .105, IR); B(wx - .056, wx + .056, F + 1.879, F + 1.991, z - .06, z + .06, k(IRON, 2.)); id(0); peg(z - .14); peg(z + .14);                                                                                // the sledge
+      z -= st; helve(z, F + 1.06, F + 1.92, .019); id(6); bit(z, F + 1.90, z + .035, .17, .075, .15, .04); id(0); peg(z - .09); peg(z + .24);                                                                             // the felling axe
+      z -= st; helve(z, F + 1.5, F + 1.93, .017); id(6); bit(z, F + 1.905, z + .028, .11, .055, .10, .03); id(0); peg(z - .08); peg(z + .17);                                                                             // the hatchet
+      z -= st; helve(z, F + 1.64, F + 1.9, .016); g.cyl([wx, Y(F + 1.93), Z(z - .11)], [wx, Y(F + 1.93), Z(z + .11)], .055, .055, 9, HND, k(CUTF, .7)); peg(z - .15); peg(z + .15); }                                                      // the mallet
+    // --- the stakes she set the line out with, by the door: blunt ends up, a band of red on each, the cord still wound on the last
+    for (let j = 0; j < 8; j++) { const z = -.28 - j * .085 + r2(-.012, .012), xb = X0 + .42 + r2(-.07, .07), yt = F + 1.22 + r2(-.06, .06), a = [xb, Y(F), Z(z)], b = [X0 + .04, Y(yt), Z(z + r2(-.03, .03))];
+      g.cyl(a, b, .012, .027, 6, k(CUTF, r2(.55, .75)), k(CUTF, .8)); const m = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+      g.cyl(m(.93), m(1.002), .029, .029, 6, [.62, .09, .05], [.62, .09, .05]);
+      if (j === 7) g.cyl(m(.45), m(.6), .05, .05, 9, [.62, .54, .36], [.5, .43, .3]); }
+    // --- under the window: a bench of thick plank, one stool, the long straightedge
+    B(4.0, 6.2, F + .86, F + .94, -.55, .34, k(OAK, .7), k(OAK, .95)); for (const x of [4.1, 6.1]) for (const z of [-.45, .24]) B(x - .06, x + .06, F, F + .86, z - .06, z + .06, k(OAK, .6));
+    B(4.25, 6.05, F + .94, F + .953, -.2, -.13, k(CUTF, .85));
+    B(4.82, 5.18, F + .44, F + .485, -1.28, -.92, k(OAK, .8), OAK); for (const [x, z] of [[4.87, -1.23], [5.13, -1.23], [4.87, -.97], [5.13, -.97]]) B(x - .025, x + .025, F, F + .44, z - .025, z + .025, k(OAK, .6));
+    // --- her drawing of this mountain, pinned to the east wall beside the window
+    { const x = X1 - .012, za = -2.05, zb = -1.05, ya = F + 1.02, yb = F + 2.34, n = [-1, 0, 0], c = [.80, .76, .66], V = (z, y, u, v) => g.v([x, Y(y), Z(z)], n, c, [8, 0], [u, v, 0]);
+      V(za, ya, 0, 0); V(zb, ya, 1, 0); V(zb, yb, 1, 1); V(za, ya, 0, 0); V(zb, yb, 1, 1); V(za, yb, 0, 1);
+      id(6); for (const z of [za + .03, zb - .03]) for (const y of [ya + .03, yb - .03]) B(x - .006, x, y - .009, y + .009, z - .009, z + .009, IR); }
+    id(0);
+  }
 }
 
 // fragment body for everything built with Geo (steps, stumps, timber, house). uv.x carries the material id.
@@ -264,6 +365,7 @@ const DETAIL = `      vec3 an = abs(n); vec2 q = an.y > .7 ? vP.xz : (an.z > an.
 export function solidFrag(HPAD, SZ, bounce, detail) {
   const T = HOUSE.T;
   return `
+    uniform float uDoor;
     vec3 hnrm(vec3 v){ float l = dot(v,v); return (l > 1e-16 && l < 1e30) ? v*inversesqrt(l) : vec3(0.,1.,0.); }
     void main(){
       vec3 n = hnrm(vN);
@@ -272,6 +374,12 @@ export function solidFrag(HPAD, SZ, bounce, detail) {
       float flat_ = step(.7, n.y);
       float u = mix(vP.x*abs(n.z) + vP.z*abs(n.x), vP.x, flat_), w = mix(yy, vP.z, flat_);
       float rs = length(vP.xz - vec2(0., ${SZ.toFixed(1)}));
+      float inr = uWalk*max(step(${IN.X0 - .06},vP.x)*step(vP.x,${IN.X1 + .06})*step(${IN.Z0 - .06},lz)*step(lz,${IN.Z1 + .06})*step(${(T + .2).toFixed(2)},yy)*step(yy,${(T + IN.C + .2).toFixed(2)}),
+                            step(abs(vP.x),1.96)*step(${IN.Z1},lz)*step(lz,1.56)*step(${(T + 6.5).toFixed(2)},yy)*step(yy,${(T + 9.4).toFixed(2)}));      // inside the room
+      if (vUv.x > 6.5 && vUv.x < 7.5) {           // daylight itself: the slit in the roof; the line between the door leaves, which breathes a little while they are shut
+        vec3 e = vUv.y < .5 ? vC*9.*uWalk : vC*uWalk*(1.-uDoor)*(.9+.5*sin(uT*1.7))*smoothstep(30.,6.,length(vP-camPos));
+        gl_FragColor = vec4(fogged(e, vP),1.); return;
+      }
       if (vUv.x > 3.5 && vUv.x < 4.5) {           // glass with the room lit behind it
         vec3 vd = hnrm(vP-camPos); float fr = pow(clamp(1.-abs(dot(vd,n)),0.,1.),3.);
         float fz = step(.5, abs(n.z)), a0 = mix(vP.z, vP.x, fz), ra = mix(vd.z, vd.x, fz), ri = max(-dot(vd,n), .02);     // the room behind the glass, seen in depth
@@ -297,7 +405,37 @@ export function solidFrag(HPAD, SZ, bounce, detail) {
         } else g = mix(g, vec3(.30,.38,.46)*.9, fr*.6 + .04);
         gl_FragColor = vec4(fogged(g, vP),1.); return;
       }
-${detail ? DETAIL : LEGACY}
+${detail ? `      if (vUv.x > 7.5) {                         // her drawing: the whole mountain in pencil contours, and one ruled line in ink from the foot to the house
+        vec2 p = vA.xy; vec4 s = texture2D(tRock, p*1.3);
+        alb = vec3(.80,.76,.66)*(.86+.2*s.r);
+        vec2 c0 = (p - vec2(.5,.80))*vec2(1.25,1.); float f = length(c0) + .12*(texture2D(tRock, p*.23+.2).r-.5) + .012*(s.g-.5);
+        float rg = f*13., lw = fwidth(rg)*1.2 + .02; float ring = (1.-smoothstep(lw*.5, lw, abs(fract(rg)-.5)))*step(f,.69)*step(.04,f);
+        alb = mix(alb, vec3(.30,.29,.28), ring*.55);
+        float ln = (1.-smoothstep(.0035,.0055,abs(p.x-.5)))*step(.10,p.y)*step(p.y,.80);
+        float hs = step(max(abs(p.x-.5), abs(p.y-.812)),.013);
+        alb = mix(alb, vec3(.035,.03,.03), max(ln,hs));
+        alb *= .7+.3*smoothstep(0.,.03,min(min(p.x,1.-p.x),min(p.y,1.-p.y)));
+      } else {
+` + DETAIL.replace('float grey = smoothstep(.3,.7,wv.g*.6+s.g*.5) * .75;', 'float grey = smoothstep(.3,.7,wv.g*.6+s.g*.5) * .75 * (1.-.8*inr);').replace('alb *= mix(.62, 1., smoothstep(0., .5, yy - 2.65 + wv.r*.3));', 'alb *= mix(mix(.62, 1., inr), 1., smoothstep(0., .5, yy - 2.65 + wv.r*.3));').replace('alb = mix(alb, vec3(.085,.115,.045)*(.6+.9*s2.r), ms*.75);', 'alb = mix(alb, vec3(.085,.115,.045)*(.6+.9*s2.r), ms*.75*(1.-inr));').replace('*(1.-flat_)*.8);   // damp running down', '*(1.-flat_)*.8*(1.-inr));   // damp running down') + `      }
+` : LEGACY}
+      if (inr > .5) {                             // the room's own light: noon through the slit as one sheet, the openings as soft lamps the size of themselves, the rest what the timber throws back
+        float up = ${(T + IN.C).toFixed(2)} - yy, zc = lz - up*${IN.COT.toFixed(4)}, pen = ${IN.SLW} + up*.007;
+        float slit = (1.-smoothstep(pen*.55, pen*1.35 + .012, abs(vP.x)))*smoothstep(${IN.SL0}, ${IN.SL0 + .12}, zc)*(1.-smoothstep(${IN.SL1 - .12}, ${IN.SL1}, zc));
+        vec3 c = alb*vec3(1.,.95,.84)*sunI*.62*max(dot(n,sunDir),0.)*slit;
+        float bx = abs(vP.x);
+        c += alb*vec3(1.,.80,.55)*sunI*.075/(1.+bx*bx*.16)*(.62-.38*n.y)*ao;                                 // thrown back off the lit treads and floor
+        vec3 lp = vec3(vP.x, yy, lz); vec3 sky = vec3(.66,.76,.90)*ambI*2.6 + vec3(1.,.88,.66)*sunI*.035;
+        vec3 L; float d2, e = 0.;
+        L = vec3(0., ${(T + 1.75).toFixed(2)}, .42) - lp; d2 = max(dot(L,L), 1e-3); L *= inversesqrt(d2); e += uDoor*8.7*max(dot(n,L),0.)*max(L.z,0.)/(3.14*d2 + 8.7);
+        L = vec3(5.1, ${(T + 2.27).toFixed(2)}, .42) - lp; d2 = max(dot(L,L), 1e-3); L *= inversesqrt(d2); e += 6.5*max(dot(n,L),0.)*max(L.z,0.)/(3.14*d2 + 6.5);
+        L = vec3(0., ${(T + 8.0).toFixed(2)}, .42) - lp; d2 = max(dot(L,L), 1e-3); L *= inversesqrt(d2); e += 9.9*max(dot(n,L),0.)*max(L.z,0.)/(3.14*d2 + 9.9);
+        c += alb*sky*e*(.4+.6*ao);
+        vec3 S = vec3(-vP.x, up + .3, 0.); float dS = max(dot(S,S), 1e-3);
+        c += alb*vec3(.72,.80,.92)*ambI*1.5*max(dot(n, S*inversesqrt(dS)), 0.)/(1.+dS*.05)*ao;               // the slit is also a strip of sky
+        c += alb*mix(vec3(.34,.27,.21), vec3(.36,.42,.50), n.y*.5+.5)*ambI*.80*ao;                             // what is left once the light has been round the room
+        if (iron > .5) { vec3 vd = hnrm(vP-camPos); c += vec3(.42,.50,.60)*ambI*(.05+.55*pow(clamp(1.-max(dot(-vd,n),0.),0.,1.),3.)); }    // what sky the room holds, on forged iron
+        gl_FragColor = vec4(fogged(c, vP),1.); return;
+      }
       float por = (1.-smoothstep(9.5,11.5,abs(vP.x)))*smoothstep(.9,1.1,lz)*(1.-smoothstep(5.6,6.6,lz))*(1.-smoothstep(${(T + 4.4).toFixed(2)},${(T + 4.9).toFixed(2)},yy))*step(${(T - .1).toFixed(2)},yy)*uWalk;
       float pd = max(6.4 - lz, .25), pdb = max(7.4 - lz, .5), phh = clamp(${(T + 3.7).toFixed(2)} - yy, .03, 4.), py = max(yy - ${T.toFixed(2)}, .02);
       float skyv = n.y > .5 ? 1.1*(1. - pd/sqrt(pd*pd+phh*phh)) : (n.y < -.5 ? .05 : .9*phh/sqrt(phh*phh+pd*pd));       // how much sky each surface sees out under the eave

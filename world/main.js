@@ -1,6 +1,6 @@
 // 小满的 Innerscape — world, part one: the poster frame, then walk the cut up to her door. (scene from poster f/g): one straight cut up a spring mountain, noon light only on that line.
 import * as THREE from '../vendor/three.module.js';
-import { buildHouse, solidFrag, HOUSE } from './house.js';
+import { buildHouse, solidFrag, HOUSE, IN } from './house.js';
 import { makeTextures } from './tex.js';
 
 const PAGE0 = performance.now();
@@ -270,7 +270,7 @@ const U = {
   shTexel: { value: new THREE.Vector2() }, beamK: { value: qf('beam', 0.00030) }, fogK: { value: qf('fog', 0.0011) },
   sunI: { value: qf('sun', 7.5) }, ambI: { value: qf('amb', 0.58) },
   tearY: { value: 0.368 }, tearW: { value: 0.115 }, tearH: { value: 0.064 },
-  uFade: { value: new THREE.Vector2(0, 0) },
+  uFade: { value: new THREE.Vector2(0, 0) }, uDoor: { value: 0 }, uPx: { value: 800 },
 };
 const LIT = `
 uniform sampler2D tRock, tWall, tWood, tBark, tBough, tDirt, tNeedle; uniform float uWalk, uT, uMist;
@@ -499,7 +499,7 @@ const mat = (frag, opt = {}) => new THREE.ShaderMaterial(Object.assign({ uniform
   const t = new THREE.Mesh(g, m); t.frustumCulled = false; scene.add(t);
 }
 
-const COL = [], BOX = [], LOD = {};          // colliders: circles [x, z, r, kind] and boxes [x0, x1, z0, z1, kind], true sizes
+const COL = [], BOX = [], LOD = {}, COARSE0 = matchMedia('(pointer:coarse)').matches || (navigator.deviceMemory || 8) < 4;          // colliders: circles [x, z, r, kind] and boxes [x0, x1, z0, z1, kind], true sizes
 // ---------- trees ----------
 function treeGeo(seed, lo) {
   const g = new Geo(), r = rng(seed);
@@ -794,9 +794,50 @@ const treeMat = mat(`
   { const zz = 105.4, y = groundH(0, zz); BOX.push([-3.85, 3.85, zz - 1.42, zz + 1.42, 'stack']); [[-1.05, -.35, .35, 1.05], [-.7, 0, .7], [-.35, .35]].forEach((row, j) => row.forEach(oz => g.cyl([-3.6 + rr(-.2, .2), y + .32 + j * .58, zz + oz], [3.6 + rr(-.2, .2), y + .36 + j * .58, zz + oz], .35, .32, 16, BARK, CUTF.map(v => v * rr(.8, 1.1))))); }
   // ---------- her place on the summit: see ./house.js
   g.slab = (x0, x1, z0, z1, yt, yb, col) => slab(g, x0, x1, z0, z1, yt, yb, col, RS);
-  buildHouse(g, HPAD, SZ, rr);
-  const solid = new THREE.Mesh(g.build(), mat(solidFrag(HPAD, SZ, qf('bounce', 0.06), true)));
+  const gd = new Geo(); gd.slab = g.slab;
+  buildHouse(g, HPAD, SZ, rr, gd);
+  const solidMat = mat(solidFrag(HPAD, SZ, qf('bounce', 0.06), true));
+  const solid = new THREE.Mesh(g.build(), solidMat);
   solid.frustumCulled = false; scene.add(solid);
+  // the two leaves of the door are their own mesh: each turns on its pins, inward
+  { const geo = gd.build(), pos = geo.attributes.position, nor = geo.attributes.normal, p0 = pos.array.slice(), n0 = nor.array.slice(), leaf = new Int8Array(pos.count);
+    for (let i = 0; i < pos.count; i += 3) { const cx = (p0[i * 3] + p0[i * 3 + 3] + p0[i * 3 + 6]) / 3, sgn = Math.abs(cx) < 1.5 ? (cx < 0 ? -1 : 1) : 0; leaf[i] = leaf[i + 1] = leaf[i + 2] = sgn; }
+    const dm = new THREE.Mesh(geo, solidMat); dm.frustumCulled = false; scene.add(dm);
+    LOD.setDoor = a => {
+      const c = Math.cos(a), sn = Math.sin(a), pz = SZ + 1.06, P = pos.array, N = nor.array;
+      for (let i = 0; i < pos.count; i++) { const sg = leaf[i]; if (!sg) continue; const j = i * 3, dx = p0[j] - sg * 1.5, dz = p0[j + 2] - pz;
+        P[j] = sg * 1.5 + dx * c - sg * dz * sn; P[j + 2] = pz + sg * dx * sn + dz * c; N[j] = n0[j] * c - sg * n0[j + 2] * sn; N[j + 2] = sg * n0[j] * sn + n0[j + 2] * c; }
+      pos.needsUpdate = true; nor.needsUpdate = true;
+    }; }
+  // the sheet of noon that comes down through the slit, and the dust that only shows inside it
+  { const F = HPAD + HOUSE.T + IN.F, C = HPAD + HOUSE.T + IN.C, z0 = SZ + IN.Z0, z1 = SZ + IN.Z1;
+    const NZ = `float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); } float noise(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),u.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),u.x), u.y); }`;
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute([0, F, z0, 0, F, z1, 0, C, z1, 0, F, z0, 0, C, z1, 0, C, z0], 3));
+    const sm = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*viewMatrix*vec4(position,1.); }`,
+      fragmentShader: `uniform vec3 camPos; uniform float uT; varying vec3 vP; ${NZ}
+        void main(){ float lz = vP.z - (${SZ.toFixed(1)}), up = ${C.toFixed(2)} - vP.y, zc = lz - up*${IN.COT.toFixed(4)};
+          float on = smoothstep(${IN.SL0}, ${IN.SL0 + .9}, zc)*(1.-smoothstep(${(IN.SL1 - .9).toFixed(3)}, ${IN.SL1.toFixed(3)}, zc));
+          float st = ${F.toFixed(2)} + clamp((lz - (${IN.SZ0}))*${(IN.RISE / (IN.SZ1 - IN.SZ0)).toFixed(4)}, 0., ${IN.RISE});
+          on *= mix(.35, 1., smoothstep(-.08,.06, vP.y - st));
+          float streak = .5+.5*noise(vec2(zc*7., 3.))*(.7+.3*noise(vec2(zc*31., up*.2 + uT*.03)));
+          vec3 v = normalize(vP - camPos); float graze = min(1./max(abs(v.x), .22), 4.5);
+          gl_FragColor = vec4(vec3(1.,.92,.76)*on*streak*graze*.026*(.45+.55*smoothstep(0.,7.,up)), 1.); }` });
+    const sheet = new THREE.Mesh(sg, sm); sheet.frustumCulled = false; sheet.userData.noShadow = true; sheet.renderOrder = 5; scene.add(sheet);
+    const N = COARSE0 ? 260 : 520, dp = [], dc = [], R = rng(9091);
+    for (let i = 0; i < N; i++) { dp.push((R() - .5) * .15, R(), IN.SL0 + .1 + R() * (IN.SL1 - IN.SL0 - .2)); dc.push(.3 + R(), R() * 6.28, .5 + R() * R() * 2.2); }
+    const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(dp, 3)); dg.setAttribute('color', new THREE.Float32BufferAttribute(dc, 3));
+    const dmat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `uniform float uT, uPx; attribute vec3 color; varying float vK;
+        void main(){ float H = ${(C - F).toFixed(2)}; float up = mod(position.y*H + uT*.035*color.x, H); float lz = position.z + up*${IN.COT.toFixed(4)};
+          vec3 p = vec3(position.x + .03*sin(uT*.31*color.x + color.y), ${C.toFixed(2)} - up, ${SZ.toFixed(1)} + lz + .05*sin(uT*.23 + color.y*2.));
+          float st = ${F.toFixed(2)} + clamp((lz - (${IN.SZ0}))*${(IN.RISE / (IN.SZ1 - IN.SZ0)).toFixed(4)}, 0., ${IN.RISE});
+          vec4 mv = viewMatrix*vec4(p,1.); gl_Position = projectionMatrix*mv; float d = max(-mv.z, .2);
+          float sz = .006*color.z*uPx/d; vK = (lz < ${IN.Z1 - .05} ? 1. : 0.)*mix(.3, 1., step(st, p.y))*(.55+.45*sin(uT*(.6+color.x) + color.y*5.))*min(1., sz*sz)*smoothstep(.25,.7,d);
+          gl_PointSize = clamp(sz, 1., 9.); }`,
+      fragmentShader: `varying float vK; void main(){ vec2 q = gl_PointCoord - .5; float a = smoothstep(.5,.1,length(q)); gl_FragColor = vec4(vec3(1.,.90,.70)*a*vK*2.6, 1.); }` });
+    const dust = new THREE.Points(dg, dmat); dust.frustumCulled = false; dust.userData.noShadow = true; dust.renderOrder = 6; scene.add(dust);
+    LOD.inside = [sheet, dust]; sheet.visible = dust.visible = false; }
 }
 
 // ---------- grass along the edges of the cut (walk only) ----------
@@ -953,9 +994,18 @@ const HUD = Q.get('hud') !== '0';
 const SZc = SZ, HT = HPAD + HOUSE.T;
 const XB = 24.3, ZB1 = 103.6, ZB0 = SZ - 21;
 // ---------- walking: a capsule of radius PR among circles and boxes; the eye rides the ground, the stair and the terrace ----------
-const PR = .36, NEAR_WALK = .15;               // the near plane's far corner is ~.23 m from the eye: always inside the capsule
+const PR = .36, NEAR_WALK = .15, DOORC = { shut: null, open: [] };               // the near plane's far corner is ~.23 m from the eye: always inside the capsule
 { const hb = (x0, x1, z0, z1, k) => BOX.push([Math.min(x0, x1), Math.max(x0, x1), SZ + z0, SZ + z1, k]);
-  hb(-12.3, 12.3, -12.3, 1.32, 'wall'); hb(-2.1, 2.1, 1.0, 1.38, 'door');
+  hb(-12.3, IN.X0, -12.3, 1.32, 'wall'); hb(IN.X0, 12.3, -12.3, IN.Z0, 'wall'); hb(IN.X1, 12.3, IN.Z0, 1.32, 'wall'); hb(IN.X0, -1.5, IN.Z1, 1.32, 'wall'); hb(1.5, IN.X1, IN.Z1, 1.32, 'wall');
+  hb(-2.1, -1.5, 1.0, 1.38, 'door'); hb(1.5, 2.1, 1.0, 1.38, 'door');
+  hb(-1.5, 1.5, .95, 1.2, 'door'); DOORC.shut = BOX[BOX.length - 1];                                       // the leaves, shut
+  for (const s of [-1, 1]) { hb(s * 1.5, s * 1.36, -.5, IN.Z1, 'leaf'); BOX[BOX.length - 1].off = true; DOORC.open.push(BOX[BOX.length - 1]); }   // and standing open against the jambs
+  hb(6.2, IN.X1, -7.6, -5.2, 'hearth'); hb(4.0, 6.2, -.55, IN.Z1, 'table'); hb(IN.X0, IN.X0 + .22, -6.5, -2.3, 'tools'); hb(IN.X0, IN.X0 + .5, -1.0, -.2, 'stakes');
+  COL.push([5.0, SZ - 1.1, .26, 'stool']);
+  // the stair: from the floor it is a thing to walk round and under (lv 0); once on it (lv 1) only its rails and the window hold you
+  for (const s of [-1, 1]) { hb(s * .7, s * .8, IN.SZ0 - .14, IN.SZ0 + .02, 'newel'); hb(s * .7, s * .8, IN.SZ0 - .14, 1.46, 'rail'); BOX[BOX.length - 1].lv = 1; hb(s * .6, s * .78, -3.5, -3.3, 'stairpost'); BOX[BOX.length - 1].lv = 0; }
+  hb(-.8, .8, 1.46, 1.6, 'rail'); BOX[BOX.length - 1].lv = 1;
+  hb(-.75, .75, IN.SZ0, IN.SZ0 + 2.0, 'stairfoot'); BOX[BOX.length - 1].lv = 0;
   for (const s of [-1, 1]) { hb(s * 15.4, s * 16.7, -14.5, 9.6, 'parapet'); hb(s * 2.4, s * 16.7, 9.0, 9.75, 'parapet'); hb(s * 2.4, s * 2.95, 6.0, 9.75, 'parapet'); }
   hb(-16.7, 16.7, -14.5, -13.4, 'parapet');
   for (const x of [-9, -3, 3, 9]) hb(x - .3, x + .3, 4.92, 5.52, 'post');
@@ -972,6 +1022,7 @@ function depen(p) {
     if (p.x < -XB || p.x > XB || p.z < ZB0 || p.z > ZB1) { p.x = clampv(p.x, -XB, XB); p.z = clampv(p.z, ZB0, ZB1); hit = true; }
     const L = GRID.get(gk(Math.floor(p.x / GC), Math.floor(p.z / GC)));
     if (L) for (const c of L) {
+      if (c.off || (c.lv !== undefined && c.lv !== p.lv)) continue;
       if (c.length === 4) {
         const dx = p.x - c[0], dz = p.z - c[1], d = Math.hypot(dx, dz), r = c[2] + PR;
         if (d < r - 1e-6) { if (d < 1e-5) { p.x = c[0] + r; } else { p.x = c[0] + dx / d * r; p.z = c[1] + dz / d * r; } hit = true; }
@@ -989,31 +1040,38 @@ function depen(p) {
 function isFree(x, z) {
   if (x < -XB - 1e-6 || x > XB + 1e-6 || z < ZB0 - 1e-6 || z > ZB1 + 1e-6) return false;
   const L = GRID.get(gk(Math.floor(x / GC), Math.floor(z / GC))); if (!L) return true;
-  for (const c of L) { if (c.length === 4) { if (Math.hypot(x - c[0], z - c[1]) < c[2] + PR - 1e-4) return false; } else if (Math.hypot(x - clampv(x, c[0], c[1]), z - clampv(z, c[2], c[3])) < PR - 1e-4) return false; }
+  for (const c of L) { if (c.off || (c.lv !== undefined && c.lv !== P.lv)) continue; if (c.length === 4) { if (Math.hypot(x - c[0], z - c[1]) < c[2] + PR - 1e-4) return false; } else if (Math.hypot(x - clampv(x, c[0], c[1]), z - clampv(z, c[2], c[3])) < PR - 1e-4) return false; }
   return true;
 }
 function standH(x, z) {
   const lz = z - SZc, ax = Math.abs(x);
+  if (P.lv && ax < .8 && lz > IN.SZ0 - .5 && lz < 1.6) return HT + IN.F + clampv((lz - IN.SZ0) / (IN.SZ1 - IN.SZ0) * IN.RISE + .11, 0, IN.RISE);      // on the stair: a ramp through the treads, never more than 11 cm off one
+  if ((x > IN.X0 && x < IN.X1 && lz > IN.Z0 && lz <= IN.Z1) || (ax < 1.5 && lz > IN.Z1 && lz < 1)) return HT + IN.F + .17 * smooth(.8, 1, lz);                 // the room's floor, the doorway
   if (ax < 16 && lz > -14 && lz < 9.6) {
     if (ax < 2.4 && lz >= 6) return clampv(HPAD + HOUSE.T * (HOUSE.SZ1 - lz) / (HOUSE.SZ1 - HOUSE.SZ0) - .1, HPAD, HT);       // the stair: a ramp through the middle of each tread, never more than 10 cm off it
     return HT + .25 * smooth(9.8, 9.4, ax) * smooth(6.1, 5.7, lz) * smooth(.6, 1, lz) + .17 * smooth(2.3, 2, ax) * smooth(2.05, 1.75, lz);   // flags, the porch deck, the threshold
   }
   return groundH(x, z) + .12 * smooth(1.7, 1.3, ax);                                                                            // the stones of the path stand proud of the soil
 }
-const P = { x: qf('x', 0), z: qf('z', 62), yaw: qf('yaw', 0), pitch: qf('pitch', .2), y: 0, ph: 0 };
+const P = { x: qf('x', 0), z: qf('z', 62), yaw: qf('yaw', 0), pitch: qf('pitch', .2), y: 0, ph: 0, lv: qf('lv', 0) };
+// which floor he is on: he steps onto the stair only between its newels, and leaves it only there
+function level() { const lz = P.z - SZ; if (!P.lv) { if (Math.abs(P.x) < .33 && lz > IN.SZ0 - .4 && lz < IN.SZ0 - .3) P.lv = 1; } else if (lz <= IN.SZ0 - .4) P.lv = 0; }
 const EYE = 1.66, STEP = .08;
 // never more than 8 cm at a time, however fast or however slow the frame: nothing here is thinner than that
 function move(dx, dz) {
   const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / STEP)); dx /= n; dz /= n;
   for (let i = 0; i < n; i++) {
     const ox = P.x, oz = P.z; P.x += dx; P.z += dz;
-    if (depen(P)) continue;
-    P.x = ox + dx; P.z = oz; if (depen(P)) continue;          // wedged in a corner: try each axis alone, else stay where it was safe
-    P.x = ox; P.z = oz + dz; if (depen(P)) continue;
+    if (move.trace) move.trace.push(ox, oz);
+    if (depen(P)) { level(); continue; }
+    P.x = ox + dx; P.z = oz; if (depen(P)) { level(); continue; }          // wedged in a corner: try each axis alone, else stay where it was safe
+    P.x = ox; P.z = oz + dz; if (depen(P)) { level(); continue; }
     P.x = ox; P.z = oz; break;
   }
 }
+move.trace = null;                             // the collision test asks for every sub-step of a move, to check the path actually taken
 function unstick() {                           // a start or a teleport that lands inside something: nearest clear spot
+  if (P.lv && !(Math.abs(P.x) < .34 && P.z - SZ > IN.SZ0 - .4 && P.z - SZ < 1.1)) P.lv = 0;
   if (isFree(P.x, P.z)) return;
   for (let r = .1; r < 12; r += .1) for (let k = 0; k < 24; k++) { const x = P.x + Math.cos(k * .2618) * r, z = P.z + Math.sin(k * .2618) * r; if (isFree(x, z)) { P.x = x; P.z = z; return; } }
 }
@@ -1033,7 +1091,7 @@ function resizeWalk() {
   rtW = RTW(); if (rtX) { rtX.dispose(); rtX = RTW(); }
   const w2 = rw >> 1, h2 = rh >> 1;
   wB = [[w2, h2], [w2, h2], [w2 >> 2, h2 >> 2], [w2 >> 2, h2 >> 2], [w2 >> 4, h2 >> 4], [w2 >> 4, h2 >> 4]].map(s => new THREE.WebGLRenderTarget(Math.max(1, s[0]), Math.max(1, s[1]), HF));
-  camera.aspect = rw / rh; camera.updateProjectionMatrix();
+  camera.aspect = rw / rh; camera.updateProjectionMatrix(); U.uPx.value = rh;
 }
 let HOMEFOV = 50;
 const walkFov = () => window.innerWidth < window.innerHeight ? 70 : 58;
@@ -1060,6 +1118,7 @@ const mMix = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, a: { val
 function setWorld(walk) {
   LOD.poster.visible = !walk; LOD.walk.visible = walk; LOD.wide.visible = walk || wideHome; U.uWalk.value = walk ? 1 : 0;
   for (const im of LOD.grass) im.visible = walk && !!im.userData.near;
+  for (const o of LOD.inside) o.visible = walk && camera.position.z < SZ + 45;
   const n = walk ? NEAR_WALK : 1, f = walk ? 6000 : 9000; if (camera.near !== n || camera.far !== f) { camera.near = n; camera.far = f; camera.updateProjectionMatrix(); }
 }
 // everything the way down will need - every program, every buffer, every texture, the near trees, the grass, the dissolve - is built and sent to the GPU before the first frame is shown
@@ -1115,7 +1174,7 @@ addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive
 const qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ');
 const TEAR_W = [1.02, .40, .16], RAY0 = mFinal.uniforms.rayK.value, RAYW = qf('rayw', .4), BLOOMW = qf('bloomw', .55), EXPW = qf('exw', .72);
 const FLY = qf('fly', 5.5);
-let flyT = 0, flyS = 0, last = 0, capOn = false;
+let flyT = 0, flyS = 0, last = 0, capOn = '';
 function toast(s) { const t = $('toast'); t.textContent = s; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2200); }
 // the poster's 9:16 frame always sits whole in the middle of the window; a wider or taller window just sees more mountain around it
 function homeCam() {
@@ -1151,10 +1210,47 @@ function walkStep(dt) {
   camera.position.set(P.x, P.y + Math.sin(P.ph * 2.1) * .028, P.z);
   eu.set(P.pitch, P.yaw, 0); camera.quaternion.setFromEuler(eu);
   const f = walkFov(); if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); }
-  const lz = P.z - SZc, atDoor = Math.abs(P.x) < 3 && lz < 3.6 && lz > 1;
-  if (atDoor !== capOn) { capOn = atDoor; document.body.classList.toggle('door', atDoor && HUD); }
+  const lz = P.z - SZc, atDoor = !doorGo && Math.abs(P.x) < 3 && lz < 3.6 && lz > 1;
+  nearDoor = atDoor;
+  if (atDoor && Math.abs(P.x) < 1.7 && lz < 2.0) openDoor();                         // walked right up to it: it gives
+  if (doorGo && doorT < 1) {                                                         // heavy: slow to start, slow to come to rest against the stone
+    doorT = Math.min(1, doorT + dt / 2.1); const e = sm5(doorT); U.uDoor.value = e; LOD.setDoor(e * 1.5);
+    if (doorT > .72 && !DOORC.shut.off) { DOORC.shut.off = true; for (const c of DOORC.open) c.off = false; }
+  }
+  let cap = atDoor ? '推门' : '';
+  if (!cap && lz < 1.5 && lz > IN.Z0 && P.x > IN.X0 && P.x < IN.X1) {
+    const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
+    for (const f of FINDS) { if ((f[4] || 0) !== P.lv) continue; const dx = f[0] - P.x, dz = f[1] - lz, d = Math.hypot(dx, dz); if (d < f[2] && (d < .5 || (dx * fx + dz * fz) / d > .45)) { cap = f[3]; break; } }
+  }
+  if (cap !== capOn) { capOn = cap; if (cap) { capEl.textContent = cap; capEl.classList.toggle('long', cap.length > 3); } document.body.classList.toggle('door', !!cap && HUD); }
 }
-Object.assign(window.__walk, { keys, joy, sim: walkStep });
+// ---------- the door, and the four things in the room that say something when you stand at them ----------
+const capEl = $('cap'), FINDS = [
+  [0, 1.1, 1.3, '从这扇窗下去，一直到山脚', 1],
+  [IN.X0, -4.4, 2.7, '锯、撬杠、锤、斧，从长到短，每一件都挂回原处'],
+  [IN.X1, -1.55, 2.4, '整座山画满了等高线，只有一条是直的'],
+  [IN.X0 + .2, -.6, 2.0, '放线的木桩，顶上一道红漆，绳还缠在最后一根上'],
+];
+let doorGo = false, doorT = 0, nearDoor = false, AC = null;
+function audio() { try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) { } return AC; }
+function doorSound() {                          // the pins turning dry in their straps, then both leaves coming to rest
+  const a = audio(); if (!a || a.state !== 'running') return; const t = a.currentTime + .02;
+  const o = a.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(84, t); o.frequency.linearRampToValueAtTime(132, t + .8); o.frequency.linearRampToValueAtTime(70, t + 1.9);
+  const lf = a.createOscillator(), lg = a.createGain(); lf.frequency.value = 9; lg.gain.value = 16; lf.connect(lg); lg.connect(o.frequency);
+  const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 8; bp.frequency.setValueAtTime(620, t); bp.frequency.linearRampToValueAtTime(1350, t + .9); bp.frequency.linearRampToValueAtTime(480, t + 1.9);
+  const g = a.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.10, t + .25); g.gain.linearRampToValueAtTime(.045, t + 1.3); g.gain.linearRampToValueAtTime(0, t + 1.95);
+  o.connect(bp); bp.connect(g); g.connect(a.destination); o.start(t); lf.start(t); o.stop(t + 2); lf.stop(t + 2);
+  const th = a.createOscillator(), tg = a.createGain(); th.type = 'sine'; th.frequency.setValueAtTime(74, t + 1.9); th.frequency.exponentialRampToValueAtTime(36, t + 2.25);
+  tg.gain.setValueAtTime(0, t + 1.88); tg.gain.linearRampToValueAtTime(.5, t + 1.92); tg.gain.exponentialRampToValueAtTime(.001, t + 2.4); th.connect(tg); tg.connect(a.destination); th.start(t + 1.88); th.stop(t + 2.45);
+}
+function openDoor(instant) { if (doorGo) return; doorGo = true; if (instant) { doorT = 1; U.uDoor.value = 1; LOD.setDoor(1.5); DOORC.shut.off = true; for (const c of DOORC.open) c.off = false; } else doorSound(); }
+if (Q.has('door')) { const v = qf('door', 1); if (v >= 1) openDoor(true); else { doorGo = true; doorT = v; const e = sm5(v); U.uDoor.value = e; LOD.setDoor(e * 1.5); } }   // ?door=1 open, ?door=.5 caught half way
+{ let tx = 0, ty = 0, tt = 0;                   // a tap (not a drag) anywhere while standing at the door pushes it
+  canvas.addEventListener('pointerdown', e => { audio(); tx = e.clientX; ty = e.clientY; tt = performance.now(); });
+  canvas.addEventListener('pointerup', e => { if (mode === 'walk' && nearDoor && Math.hypot(e.clientX - tx, e.clientY - ty) < 12 && performance.now() - tt < 600) openDoor(); });
+  addEventListener('keydown', e => { audio(); if (mode === 'walk' && nearDoor && (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'Space')) openDoor(); });
+  joyEl.addEventListener('pointerdown', audio); }
+Object.assign(window.__walk, { keys, joy, sim: walkStep, IN, openDoor, door: () => ({ go: doorGo, t: doorT }) });
 const T0 = performance.now(), STEPM = Q.has('step');   // ?step=1: no clock - the test advances time itself, frame by frame, with __step(seconds)
 let INSTANT = false;
 function tick(now) {
@@ -1184,7 +1280,7 @@ function tick(now) {
     }
   }
   if (dirty) { dirty = false; resizeWalk(); }      // a change of size is always followed by a frame in the same turn: the canvas is never shown empty
-  if (!NORENDER) renderWalk(); fcount++;
+  if (!NORENDER) renderWalk(); else setWorld(mode !== 'home'); fcount++;
   if (fcount === 1) { document.body.classList.add('live'); console.log('first live frame', Math.round(performance.now() - PAGE0), 'ms after script start, q', qual, rw + 'x' + rh); }
   if (fcount === (FREEZE || 3)) { const fin = () => { if (mode === 'home' && !window.TYPE_READY) return setTimeout(fin, 100); window.READY = true; }; fin(); }
   if (adaptive && fcount > 2) {                 // resolution: settled once, in the first quarter second (the canvas is still fading in); after that it only ever drops, only after a long drag, never on the way down

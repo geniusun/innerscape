@@ -43,6 +43,7 @@ body.nohud #hud,body.nohud #ui{display:none}
 body.hintoff #hint{opacity:0}
 #cap{position:absolute;left:0;right:0;bottom:22%;text-align:center;font-size:17px;letter-spacing:.6em;text-indent:.6em;color:#f8f2e4;text-shadow:0 0 14px rgba(0,0,0,.95);opacity:0;transition:opacity .8s ease}
 body.door #cap{opacity:1}
+#cap.long{left:9%;right:9%;font-size:15px;letter-spacing:.3em;text-indent:.3em;line-height:2;bottom:16%}
 #toast{position:fixed;left:50%;top:12%;transform:translateX(-50%);z-index:5;font-size:14px;letter-spacing:.2em;background:rgba(10,14,14,.8);padding:.7em 1.4em;opacity:0;transition:opacity .4s;pointer-events:none;max-width:80vw;word-break:break-all}
 #toast.on{opacity:1}
 </style>
@@ -51,7 +52,7 @@ body.door #cap{opacity:1}
 <canvas id="gl"></canvas>
 <div id="stage"><div id="wrap"><canvas id="type"></canvas>
 <div id="ui"><div id="tip"><span>轻点或拖动 · 走进去</span></div><button id="share">分享</button></div></div></div>
-<div id="hud"><div id="joy"><div id="knob"></div></div><div id="hint"><span class="kb">W A S D 走 · 鼠标转视角 · Shift 快走</span><span class="tc">左下摇杆走 · 拖动转视角</span></div><div id="cap">门关着</div></div>
+<div id="hud"><div id="joy"><div id="knob"></div></div><div id="hint"><span class="kb">W A S D 走 · 鼠标转视角 · Shift 快走</span><span class="tc">左下摇杆走 · 拖动转视角</span></div><div id="cap">推门</div></div>
 <div id="toast"></div>
 <script type="module" src="./main.js"></script>
 </body>
