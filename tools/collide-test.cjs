@@ -40,7 +40,7 @@ const inPage = () => {
   const put = (x, z, yaw, lv) => { const P = w.P; P.lv = lv || 0; P.x = x; P.z = z; P.yaw = yaw; P.y = w.standH(x, z) + w.EYE; };
   // between two frames: every 4 cm of the straight line from where he was to where he is must be outside everything (no tunnelling)
   const sweep = (ax, az, bx, bz, tag) => { const L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / .04); for (let i = 1; i < n; i++) { const m = clear(ax + (bx - ax) * i / n, az + (bz - az) * i / n); S.swept++; if (m[0] < .1) { S.bad.length < 40 && S.bad.push([tag, 'tunnel ' + m[1], +m[0].toFixed(3), +bx.toFixed(2), +bz.toFixed(2)]); return false; } } return true; };
-  const run = (n, dt, tag) => { const P = w.P, x0 = P.x, z0 = P.z; let len = 0, px = x0, pz = z0; for (let i = 0; i < n; i++) { w.sim(dt); check(tag); sweep(px, pz, P.x, P.z, tag); len += Math.hypot(P.x - px, P.z - pz); px = P.x; pz = P.z; } return { d: Math.hypot(P.x - x0, P.z - z0), len }; };
+  const run = (n, dt, tag) => { const P = w.P, x0 = P.x, z0 = P.z; let len = 0, px = x0, pz = z0; for (let i = 0; i < n; i++) { const l0 = P.lv; w.sim(dt); check(tag); if (P.lv === l0) sweep(px, pz, P.x, P.z, tag);   /* the frame he steps on or off the stair: the first part of that line was walked on the other level (the stair runs over the foot block), so only where he ends is checked */ len += Math.hypot(P.x - px, P.z - pz); px = P.x; pz = P.z; } return { d: Math.hypot(P.x - x0, P.z - z0), len }; };
   // can he get away from here? (keys/joystick must be released by the caller; this drives the body directly through the same move())
   const escape = () => {
     const P = w.P, sx = P.x, sz = P.z, sy = P.y, sw = P.yaw, sp = P.ph, sl = P.lv; let best = 0;
@@ -85,14 +85,14 @@ const inPage = () => {
     const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
     // press(fwd, right, fast): desktop holds W/S/A/D (+Shift); phone pushes the stick (fast = to the rim, else 60 %)
     const press = async (f, r, fast) => {
-      if (phone) { const m = Math.hypot(f, r) || 1, k = jc[2] * (fast ? 1.3 : .6); await touch('touchStart', jc[0], jc[1]); await touch('touchMove', jc[0] + r / m * k, jc[1] - f / m * k); held = ['t']; }
+      if (phone) { const m = Math.hypot(f, r) || 1, k = jc[2] * (fast ? 1.3 : .7115);   /* the stick has a dead centre and a 1.25 curve now: 71% of the throw is 60% speed */ await touch('touchStart', jc[0], jc[1]); await touch('touchMove', jc[0] + r / m * k, jc[1] - f / m * k); held = ['t']; }
       else { held = []; if (f > 0) held.push('KeyW'); if (f < 0) held.push('KeyS'); if (r > 0) held.push('KeyD'); if (r < 0) held.push('KeyA'); if (fast) held.push('ShiftLeft'); for (const k of held) await p.keyboard.down(k); }
     };
     const release = async () => { if (phone) { if (held.length) await touch('touchEnd'); } else for (const k of held) await p.keyboard.up(k); held = []; };
     // sanity: the input really moves him
     await p.evaluate(() => __T.put(0, 62, 0)); await press(1, 0, false); const s0 = await p.evaluate(() => __T.run(30, 1 / 30, 'sanity')); await release();
     const s1 = await p.evaluate(() => __T.run(10, 1 / 30, 'sanity'));
-    console.log(' input: 1 s forward moved', s0.d.toFixed(2), 'm; released moved', s1.d.toFixed(2)); if (s0.d < 1.5 || s1.d > .01) { fail++; console.log(' INPUT FAILED'); }
+    console.log(' input: 1 s forward moved', s0.d.toFixed(2), 'm; released moved', s1.d.toFixed(2)); if (s0.d < 1.5 || s1.d > (phone ? .25 : .01))   /* the stick eases to rest over about 70 ms */ { fail++; console.log(' INPUT FAILED'); }
     // --- the house: shut door holds; walking at it opens it; in; up the stair to the window; down; out. Real input, every frame checked like all the others.
     {
       const at = () => p.evaluate(() => { const w = __walk; return { x: +w.P.x.toFixed(2), lz: +(w.P.z - w.SZ).toFixed(2), lv: w.P.lv, eye: +(w.P.y - w.HPAD - w.HOUSE.T).toFixed(2), door: w.door() }; });

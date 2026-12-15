@@ -1,5 +1,5 @@
 
-== DESKTOP 1280x720 (keys) {"near":0.15,"fov":58,"aspect":1.778,"PR":0.36,"circles":1848,"boxes":65}
+== DESKTOP 1280x720 (keys) {"near":0.15,"fov":58,"aspect":1.778,"PR":0.36,"circles":1846,"boxes":63}
  input: 1 s forward moved 5.20 m; released moved 0.00
   ok   door shut: the doorway is solid {"shutBlocks":true,"go":false}
   ok   walked up to it: it starts to open, he is still outside {"x":0.4,"lz":1.56,"lv":0,"eye":2.08,"door":{"go":true,"t":0.25396825396825395}}
@@ -20,11 +20,11 @@
   ok   under the stair from the door side: stopped where the headroom ends {"x":0,"lz":-4.24,"lv":0,"eye":1.91,"door":{"go":true,"t":1}}
   ok   out through the open door onto the porch and beyond {"x":0.3,"lz":31,"lv":0,"eye":-26.44,"door":{"go":true,"t":1}}
   ok   in again past the open leaf {"x":1.16,"lz":-7.64,"lv":0,"eye":1.91,"door":{"go":true,"t":1}}
- obstacle runs 30810  could not walk away within 1 s 0
+ obstacle runs 30870  could not walk away within 1 s 0
    tree(near build)   runs 1860  kept moving >3 m 1500  stopped dead 0
    tree(far build)    runs 1230  kept moving >3 m 1014  stopped dead 0
    stump              runs 1860  kept moving >3 m 1488  stopped dead 0
-   stack              runs 1170  kept moving >3 m 1170  stopped dead 0
+   stack              runs 1200  kept moving >3 m 1200  stopped dead 0
    block              runs  120  kept moving >3 m   96  stopped dead 0
    post               runs  870  kept moving >3 m  810  stopped dead 0
    bench              runs  180  kept moving >3 m   96  stopped dead 0
@@ -40,48 +40,48 @@
    stairpost          runs  330  kept moving >3 m  312  stopped dead 0
    stairfoot          runs  150  kept moving >3 m  150  stopped dead 0
    find               runs  300  kept moving >3 m  240  stopped dead 0
-   rock               runs  510  kept moving >3 m  436  stopped dead 12
+   rock               runs  540  kept moving >3 m  448  stopped dead 0
    wall               runs 5850  kept moving >3 m 4580  stopped dead 66
    parapet            runs 13140  kept moving >3 m 11247  stopped dead 0
    bound              runs  540  kept moving >3 m  432  stopped dead 0
    stair              runs  930  kept moving >3 m  775  stopped dead 0
- giant 3 m steps 338  went through 0
+ giant 3 m steps 339  went through 0
  drunk walk from path: 70 legs, walked 517 m, ended at 23.7,69.6, legs that stood still 2, of those stuck >1 s 0, brushed: stack stump tree bound find
  drunk walk from terrace: 70 legs, walked 532 m, ended at 24.3,-274.9, legs that stood still 2, of those stuck >1 s 0, brushed: post bound tree parapet stump
  drunk walk from roadhead: 70 legs, walked 512 m, ended at 1.5,81.2, legs that stood still 3, of those stuck >1 s 0, brushed: bound tree stump
  drunk walk from inside: 70 legs, walked 513 m, ended at 0.9,-258.8, legs that stood still 2, of those stuck >1 s 0, brushed: leaf parapet bound tree stack stump
  drunk walk from stair foot: 70 legs, walked 333 m, ended at -9.2,-313, legs that stood still 4, of those stuck >1 s 0, brushed: hearth wall stairfoot table tools post bench door parapet
- frames checked 1496744, in-between points checked 5334058; closest the eye came to a surface 0.360 m (stump), near plane reaches 0.226 m; eye above the surface 1.45..1.94 m
+ frames checked 1499625, in-between points checked 5347581; closest the eye came to a surface 0.360 m (stump), near plane reaches 0.226 m; eye above the surface 1.45..1.94 m
  violations 0 []
  page errors 0 []
 
-== PHONE 390x844 (joystick touches) {"near":0.15,"fov":70,"aspect":0.462,"PR":0.36,"circles":1848,"boxes":65}
+== PHONE 390x844 (joystick touches) {"near":0.15,"fov":70,"aspect":0.462,"PR":0.36,"circles":1846,"boxes":63}
  joystick block
- input: 1 s forward moved 3.12 m; released moved 0.00
+ input: 1 s forward moved 2.95 m; released moved 0.15
   ok   door shut: the doorway is solid {"shutBlocks":true,"go":false}
-  ok   walked up to it: it starts to open, he is still outside {"x":0.4,"lz":1.56,"lv":0,"eye":2.07,"door":{"go":true,"t":0.09523809523809523}}
+  ok   walked up to it: it starts to open, he is still outside {"x":0.4,"lz":1.56,"lv":0,"eye":2.05,"door":{"go":true,"t":0.07936507936507936}}
   ok   kept walking: through the doorway, into the room {"x":0.24,"lz":-4.24,"lv":0,"eye":1.91,"door":{"go":true,"t":1}}
   ok   up the stair to the window (60 fps) {"x":0,"lz":1.1,"lv":1,"eye":8.36,"door":{"go":true,"t":1}}
   ok    pushing sideways at the top: held by the rails {"x":-0.34,"lz":1.1,"lv":1,"eye":8.36,"door":{"go":true,"t":1}}
-  ok    back down to the floor {"x":-0.34,"lz":-7.64,"lv":0,"eye":1.91,"door":{"go":true,"t":1}}
+  ok    back down to the floor {"x":-0.2,"lz":-7.64,"lv":0,"eye":1.91,"door":{"go":true,"t":1}}
   ok   up the stair to the window (60 fps, fast) {"x":0,"lz":1.1,"lv":1,"eye":8.36,"door":{"go":true,"t":1}}
   ok    pushing sideways at the top: held by the rails {"x":-0.34,"lz":1.1,"lv":1,"eye":8.36,"door":{"go":true,"t":1}}
-  ok    back down to the floor {"x":-0.34,"lz":-7.64,"lv":0,"eye":1.91,"door":{"go":true,"t":1}}
+  ok    back down to the floor {"x":-0.11,"lz":-7.64,"lv":0,"eye":1.91,"door":{"go":true,"t":1}}
   ok   up the stair to the window (12 fps) {"x":0,"lz":1.1,"lv":1,"eye":8.36,"door":{"go":true,"t":1}}
   ok    pushing sideways at the top: held by the rails {"x":-0.34,"lz":1.1,"lv":1,"eye":8.36,"door":{"go":true,"t":1}}
-  ok    back down to the floor {"x":-0.34,"lz":-7.64,"lv":0,"eye":1.91,"door":{"go":true,"t":1}}
+  ok    back down to the floor {"x":-0.26,"lz":-7.64,"lv":0,"eye":1.91,"door":{"go":true,"t":1}}
   ok   up the stair to the window (12 fps, fast) {"x":0,"lz":1.1,"lv":1,"eye":8.36,"door":{"go":true,"t":1}}
   ok    pushing sideways at the top: held by the rails {"x":-0.34,"lz":1.1,"lv":1,"eye":8.36,"door":{"go":true,"t":1}}
-  ok    back down to the floor {"x":-0.34,"lz":-7.64,"lv":0,"eye":1.91,"door":{"go":true,"t":1}}
+  ok    back down to the floor {"x":-0.21,"lz":-7.64,"lv":0,"eye":1.91,"door":{"go":true,"t":1}}
   ok   walking across the foot of the stair: round the newels, not up it {"x":5.84,"lz":-7.1,"lv":0,"eye":1.91,"door":{"go":true,"t":1}}
   ok   under the stair from the door side: stopped where the headroom ends {"x":0,"lz":-4.24,"lv":0,"eye":1.91,"door":{"go":true,"t":1}}
-  ok   out through the open door onto the porch and beyond {"x":0.3,"lz":17.8,"lv":0,"eye":-9.93,"door":{"go":true,"t":1}}
+  ok   out through the open door onto the porch and beyond {"x":0.3,"lz":17.69,"lv":0,"eye":-9.78,"door":{"go":true,"t":1}}
   ok   in again past the open leaf {"x":1.16,"lz":-7.64,"lv":0,"eye":1.91,"door":{"go":true,"t":1}}
- obstacle runs 30810  could not walk away within 1 s 0
+ obstacle runs 30870  could not walk away within 1 s 0
    tree(near build)   runs 1860  kept moving >3 m 1500  stopped dead 0
    tree(far build)    runs 1230  kept moving >3 m 1008  stopped dead 0
    stump              runs 1860  kept moving >3 m 1488  stopped dead 0
-   stack              runs 1170  kept moving >3 m 1113  stopped dead 0
+   stack              runs 1200  kept moving >3 m 1140  stopped dead 0
    block              runs  120  kept moving >3 m   96  stopped dead 0
    post               runs  870  kept moving >3 m  765  stopped dead 0
    bench              runs  180  kept moving >3 m   93  stopped dead 0
@@ -97,19 +97,20 @@
    stairpost          runs  330  kept moving >3 m  311  stopped dead 3
    stairfoot          runs  150  kept moving >3 m  144  stopped dead 0
    find               runs  300  kept moving >3 m  234  stopped dead 0
-   rock               runs  510  kept moving >3 m  360  stopped dead 12
+   rock               runs  540  kept moving >3 m  372  stopped dead 0
    wall               runs 5850  kept moving >3 m 4157  stopped dead 72
-   parapet            runs 13140  kept moving >3 m 9977  stopped dead 0
+   parapet            runs 13140  kept moving >3 m 9973  stopped dead 0
    bound              runs  540  kept moving >3 m  375  stopped dead 0
    stair              runs  930  kept moving >3 m  718  stopped dead 3
- giant 3 m steps 338  went through 0
- drunk walk from path: 70 legs, walked 320 m, ended at -3.1,61.3, legs that stood still 1, of those stuck >1 s 0, brushed: stack stump tree bound
- drunk walk from terrace: 70 legs, walked 368 m, ended at -3.9,-282, legs that stood still 0, of those stuck >1 s 0, brushed: bound parapet door leaf tree stump
- drunk walk from roadhead: 70 legs, walked 369 m, ended at 16.9,98.4, legs that stood still 0, of those stuck >1 s 0, brushed: bound tree stump
- drunk walk from inside: 70 legs, walked 240 m, ended at 11.1,-287.6, legs that stood still 5, of those stuck >1 s 0, brushed: wall stairfoot leaf hearth stool stairpost tools parapet bench post door bound
- drunk walk from stair foot: 70 legs, walked 264 m, ended at 12.7,-292.4, legs that stood still 4, of those stuck >1 s 0, brushed: wall stool hearth table leaf stairpost stairfoot tools stakes newel block parapet post firewood door bench
- frames checked 1498515, in-between points checked 3297390; closest the eye came to a surface 0.360 m (wall), near plane reaches 0.189 m; eye above the surface 1.45..1.95 m
+ giant 3 m steps 339  went through 0
+ drunk walk from path: 70 legs, walked 310 m, ended at -4.3,60.4, legs that stood still 0, of those stuck >1 s 0, brushed: stack stump tree bound
+ drunk walk from terrace: 70 legs, walked 357 m, ended at 1.2,-282.1, legs that stood still 0, of those stuck >1 s 0, brushed: bound parapet door leaf tree stump
+ drunk walk from roadhead: 70 legs, walked 355 m, ended at 17,98.3, legs that stood still 0, of those stuck >1 s 0, brushed: bound tree stump
+ drunk walk from inside: 70 legs, walked 232 m, ended at 10.8,-287.8, legs that stood still 4, of those stuck >1 s 0, brushed: wall stairfoot leaf hearth stool stairpost tools parapet post bench door bound
+ drunk walk from stair foot: 70 legs, walked 259 m, ended at 12.2,-292.6, legs that stood still 6, of those stuck >1 s 0, brushed: wall stool hearth post parapet block firewood door bench
+ frames checked 1501396, in-between points checked 3304528; closest the eye came to a surface 0.360 m (wall), near plane reaches 0.189 m; eye above the surface 1.45..1.94 m
  violations 0 []
  page errors 0 []
 
 COLLIDE TEST OK
+exit 0

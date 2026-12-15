@@ -1,0 +1,5 @@
+C THREE.WebGLRenderer: Context Lost.
+C webgl context lost
+C THREE.WebGLRenderer: Context Restored.
+C webgl context restored
+{"before":{"lost":false,"f":4},"during":{"lost":true,"glLost":true,"framesWhileLost":0},"restoreMs":1025,"after":{"lost":false,"glLost":false,"glError":0,"framesAfter":31,"shadowTexel":0.00048828125},"navigations":1}
