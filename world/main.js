@@ -227,6 +227,11 @@ function stone(g, cx, cz, w, d, yt, yb, col, r, sl = 0) {
   g.aux = keep;
 }
 const TUFTS = [];
+// the one tree she kept stands at the edge of the line; for a few metres the stones swing out round its foot and come back (walking world only)
+const KEEPT = { x: 1.7, z: -44, D: -1.45, L: 7 }, ROCKZ = -121;
+const bendX = z => { const u = (z - KEEPT.z) / KEEPT.L; return Math.abs(u) < 1 ? KEEPT.D * Math.pow(Math.cos(u * 1.5708), 2) : 0; };
+// stumps and stacks that would stand in the swing of the stones, at the tree's foot, or inside the split boulder: those are built for the far view only
+const inFind = (x, z, r) => (Math.abs(z - ROCKZ) < 4.7 + r && Math.abs(x) < 6.2) || (x < 0 && Math.abs(z - KEEPT.z) < KEEPT.L + .5 && x > bendX(z) - 1.9 - r) || Math.hypot(x - KEEPT.x, z - KEEPT.z) < 2.1 + r;
 
 // ---------- world layout ----------
 // The cut runs along x = 0 from the foot (+z) to the summit at z = SZ. Sun sits in the plane of the cut.
@@ -531,7 +536,7 @@ function treeGeo(seed, lo) {
 }
 // the same spruce for standing under: every bough a sagging spine with two raked wings and sprays hanging off it, dead snags low on the trunk
 const NEEDLE_ROWS = (Q.get('tex') === '512' || matchMedia('(pointer:coarse)').matches || (navigator.deviceMemory || 8) < 4) ? [-1, 1] : [-1, 1, -2, 2];   // phones carry half the twig ends
-function treeGeoNear(seed) {
+function treeGeoNear(seed, lift = 0) {
   const g = new Geo(), r = rng(seed);
   const ring = (y, rad, n) => Array.from({ length: n + 1 }, (_, i) => { const a = i / n * 6.2832; return [[Math.cos(a) * rad, y, Math.sin(a) * rad], [Math.cos(a), .05, Math.sin(a)]]; });
   const TR = [[0, .034], [.012, .024], [.05, .0205], [.5, .0105], [.97, .0008]];
@@ -541,10 +546,12 @@ function treeGeoNear(seed) {
     const tip = [dx * (l + .02), y - l * .25, dz * (l + .02)], b = [[dx * .015 - dz * tr, y, dz * .015 + dx * tr], [dx * .015 + dz * tr, y, dz * .015 - dx * tr], [dx * .015, y + tr * 2, dz * .015]];
     for (let j = 0; j < 3; j++) { const p = b[j], q = b[(j + 1) % 3]; g.v(p, [dx, .3, dz], [-1, y, 1], [0, 0]); g.v(tip, [dx, .3, dz], [-1, y, 1], [0, 0]); g.v(q, [dx, .3, dz], [-1, y, 1], [0, 0]); }
   }
-  for (let i = 0; i < 8; i++) { const a0 = i / 8 * 6.2832, a1 = (i + 1) / 8 * 6.2832, rb = .1; g.v([Math.cos(a0) * rb, .14, Math.sin(a0) * rb], [Math.cos(a0) * .8, .6, Math.sin(a0) * .8], [.12, .3, .5], [0, 0]); g.v([0, 0.99, 0], [0, 1, 0], [.3, 1, .5], [0, 0]); g.v([Math.cos(a1) * rb, .14, Math.sin(a1) * rb], [Math.cos(a1) * .8, .6, Math.sin(a1) * .8], [.12, .3, .5], [0, 0]); }
+  // the dark core of the crown. On a tree one can stand under (lift) its open underside would show as a flat brown plate: there the core is left out, the trunk and the boughs are enough
+  if (!lift) for (let i = 0; i < 8; i++) { const a0 = i / 8 * 6.2832, a1 = (i + 1) / 8 * 6.2832, rb = .1; g.v([Math.cos(a0) * rb, .14, Math.sin(a0) * rb], [Math.cos(a0) * .8, .6, Math.sin(a0) * .8], [.12, .3, .5], [0, 0]); g.v([0, 0.99, 0], [0, 1, 0], [.3, 1, .5], [0, 0]); g.v([Math.cos(a1) * rb, .14, Math.sin(a1) * rb], [Math.cos(a1) * .8, .6, Math.sin(a1) * .8], [.12, .3, .5], [0, 0]); }
   const NW = 26, TS = [0, .3, .64, 1], SH = [.34, 1, .86, .3];
   for (let k = 0; k < NW; k++) {
     const f = k / (NW - 1), y = 0.13 + 0.86 * Math.pow(f, 0.95);
+    if (y < lift) continue;                          // the lowest boughs are gone: the way under it is open, and seen to be open
     const L = (0.205 * Math.pow(1 - f, 0.8) + 0.02) * (0.85 + 0.3 * r());
     const nb = f < 0.5 ? 6 : (f < 0.85 ? 5 : 4), a0 = r() * 6.2832;
     for (let j = 0; j < nb; j++) {
@@ -741,7 +748,7 @@ const treeMat = mat(`
 
 
   // ---------- what she left along the way: stumps, the steps, stacked timber ----------
-  const g = new Geo();
+  let g = new Geo();
   const BARK = [.15, .11, .08], CUTF = [.78, .62, .40], TIMB = [.58, .555, .51];
   const stumpQ = [];
   for (const [x, z] of stumps) {
@@ -751,9 +758,10 @@ const treeMat = mat(`
     stumpQ.push([x, z, hh, rad]);
   }
   // steps: split logs set into the slope, one every 0.8 m of path
-  let z = CAM.z + 20; const ds = 0.8; g.cur = [5, 0]; const RS = rng(9091);
+  let z = CAM.z + 20; const ds = 0.8; g.cur = [5, 0]; const RS = rng(9091), RB = rng(4242), gS = new Geo(), gB = new Geo(), gP = new Geo(); gS.cur = [5, 0]; gB.cur = [5, 0];
   while (z > SZ + 9.8) {
     const y = groundH(0, z), sl = (groundH(0, z - 0.5) - y) / 0.5;
+    const bz = bendX(z), tg = bz ? gS : g, yB = groundH(bz, z), mapx = v => bz ? bz + v * 1.08 : v;     // by the kept tree the same row is laid twice: straight (far view), and swung out round the root, a little wider (walking)
     const k = rr(.8, 1.12), w = rr(1.15, 1.35), sk = rr(-.06, .06);
     // each row is whatever stones were to hand: wide and narrow, thick and thin, bedded where they sat best
     let x = -w + sk + (RS() - .5) * .3; const xe = w + sk + (RS() - .5) * .3;
@@ -761,11 +769,12 @@ const treeMat = mat(`
       let wi = .34 + RS() * RS() * 1.15; if (xe - x - wi < .3) wi = xe - x;
       const di = Math.min(.8, .42 + RS() * .22 + wi * .17), kk = k * (.8 + RS() * .4), hue = (RS() - .5) * .09, c = [TIMB[0] * kk * (1 + hue), TIMB[1] * kk, TIMB[2] * kk * (1 - hue)];
       const czz = z - .03 + (RS() - .5) * .16, lift = (RS() - .5) * .08 + (wi > .9 ? .02 : 0);
-      if (RS() > .09) stone(g, x + wi / 2, czz, wi - .01, di, y + 0.085 + lift, y - 0.35, c, RS, sl);
-      else if (RS() < .6) stone(g, x + wi * (.3 + RS() * .4), czz + (RS() - .5) * .2, .2 + RS() * .14, .18 + RS() * .1, y + 0.04 + RS() * .04, y - 0.3, c, RS, sl);   // one gone, a cobble kicked into the gap
+      if (RS() > .09) stone(tg, x + wi / 2, czz, wi - .01, di, y + 0.085 + lift, y - 0.35, c, RS, sl);
+      else if (RS() < .6) stone(tg, x + wi * (.3 + RS() * .4), czz + (RS() - .5) * .2, .2 + RS() * .14, .18 + RS() * .1, y + 0.04 + RS() * .04, y - 0.3, c, RS, sl);   // one gone, a cobble kicked into the gap
+      if (bz) stone(gB, mapx(x + wi / 2), czz, wi * 1.08 - .01, di, yB + 0.085 + lift, yB - 0.35, c, RB, sl);                                                       // the swing is laid full: no stone missing
       const gap = .025 + RS() * RS() * .11;
-      if (RS() < .8) TUFTS.push([x + wi + gap / 2, czz + (RS() - .5) * di * .7, .32 + RS() * .4]);        // grass finds the joints
-      if (RS() < .6) TUFTS.push([x + wi * RS(), czz + (RS() < .5 ? -1 : 1) * (di / 2 + .03 + RS() * .06), .3 + RS() * .45]);
+      if (RS() < .8) TUFTS.push([mapx(x + wi + gap / 2), czz + (RS() - .5) * di * .7, .32 + RS() * .4]);        // grass finds the joints
+      if (RS() < .6) TUFTS.push([mapx(x + wi * RS()), czz + (RS() < .5 ? -1 : 1) * (di / 2 + .03 + RS() * .06), .3 + RS() * .45]);
       x += wi + gap;
     }
     z -= Math.min(ds / Math.hypot(1, sl), .30 / Math.max(sl, .01));
@@ -778,11 +787,13 @@ const treeMat = mat(`
     const x0 = side * rr(2.1, 2.6), len = rr(2.6, 4.2), y = groundH(x0, zz);
     const xa = side * 1.9, xb = side * (1.9 + Math.min(len, 3.0));
     const lay = (px, oz) => Math.max(groundH(px, zz + oz), groundH(px, zz + oz - .2), groundH(px, zz + oz + .2));                         // a log rests on the highest ground under it
+    const off = inFind(side * 2.4, zz, .8) || inFind(side * 4.4, zz, .8), g0 = g; if (off) g = gP;
     for (let j = 0; j < 3; j++) { const rad = rr(.17, .24), oz = (j - 1) * .42, k = rr(.85, 1.1); g.cyl([xa, lay(xa, oz) + rad - .015, zz + oz], [xb, lay(xb, oz) + rad * .9 - .015, zz + oz], rad, rad * .9, 14, BARK, [CUTF[0] * k, CUTF[1] * k, CUTF[2] * k]); }
     for (let j = 0; j < 2; j++) { const rad = .2, oz = (j - .5) * .42, xc = xb - side * .2; g.cyl([xa, lay(xa, oz) + .54, zz + oz], [xc, lay(xc, oz) + .52, zz + oz], rad, rad * .9, 14, BARK, CUTF); }
     stacks.push([side, zz]);
-    BOX.push([Math.min(xa, xb) - .03, Math.max(xa, xb) + .03, zz - .68, zz + .82, 'stack']);
+    if (!off) BOX.push([Math.min(xa, xb) - .03, Math.max(xa, xb) + .03, zz - .68, zz + .82, 'stack']);
     g.box(Math.min(xa, xb) + .4, Math.min(xa, xb) + .52, y - 1.2, y + .9, zz + .68, zz + .8, BARK); g.box(Math.max(xa, xb) - .9, Math.max(xa, xb) - .78, y - 1.2, y + .9, zz + .68, zz + .8, BARK);
+    g = g0;
   }
 
   // the stumps of what she felled to open the cut: clear of the steps, the stacks and each other
@@ -790,7 +801,8 @@ const treeMat = mat(`
     for (let [x, z, hh, rad] of stumpQ) {
       const axe = S() < .6, sx = Math.sign(x); x = sx * Math.max(Math.abs(x), 1.95 + rad * 2.05);
       if (z > 102.5 || stacks.some(t => t[0] === sx && Math.abs(z - t[1]) < 2.2 && Math.abs(x) < 6.2) || done.some(d => Math.hypot(d[0] - x, d[1] - z) < 2.4)) { for (let i = 0; i < 4; i++) S(); continue; }
-      buildStump(g, x, z, rad, hh, S, axe, lite); done.push([x, z]); COL.push([x, z, rad * 1.3, 'stump']);
+      const off = inFind(x, z, rad * 1.3);
+      buildStump(off ? gP : g, x, z, rad, hh, S, axe, lite); done.push([x, z]); if (!off) COL.push([x, z, rad * 1.3, 'stump']);
     }
     console.log('stumps built', done.length); window.__stumps = done; }
   // timber piled across the roadhead: the line starts here
@@ -802,6 +814,8 @@ const treeMat = mat(`
   const solidMat = mat(solidFrag(HPAD, SZ, qf('bounce', 0.06), true));
   const solid = new THREE.Mesh(g.build(), solidMat);
   solid.frustumCulled = false; scene.add(solid);
+  { const mk = (ge, grp) => { const m = new THREE.Mesh(ge.build(), solidMat); m.frustumCulled = false; grp.add(m); return m; };
+    LOD.lineS = mk(gS, scene); LOD.lineB = mk(gB, scene); LOD.lineB.visible = false; LOD.lineB.userData.noShadow = true; mk(gP, grpPoster); }
   // the two leaves of the door are their own mesh: each turns on its pins, inward
   { const geo = gd.build(), pos = geo.attributes.position, nor = geo.attributes.normal, p0 = pos.array.slice(), n0 = nor.array.slice(), leaf = new Int8Array(pos.count);
     for (let i = 0; i < pos.count; i += 3) { const cx = (p0[i * 3] + p0[i * 3 + 3] + p0[i * 3 + 6]) / 3, sgn = Math.abs(cx) < 1.5 ? (cx < 0 ? -1 : 1) : 0; leaf[i] = leaf[i + 1] = leaf[i + 2] = sgn; }
@@ -889,16 +903,16 @@ const treeMat = mat(`
       const wmesh = new THREE.Mesh(wg, wm); wmesh.frustumCulled = false; wmesh.userData.noShadow = true; wmesh.renderOrder = 4; extraMesh.push(wmesh);
       COL.push([x0, z0, .74, 'find']); F.spring = { x: x0, z: z0, r: 4.2, g: [x0 + .1, top + .5, z0] }; }
     // 2. on the line itself: the one tree she did not fell. The stones run past its foot; she packed a kerb round the root.
-    { const x0 = 3.05, z0 = clearZ(2.1, 4.0, -44, 1.5), y0 = groundH(x0, z0);
-      LOD.kept = inst(geoNear[1], [{ x: x0, z: z0, hh: 24, w: 12.5, ry: 1.3, c: [.034, .062, .036], tx: .01, tz: -.012 }], grpWalk);
-      COL.push([x0, z0, .44, 'tree']); gx.cur = [5, 0];
+    { const x0 = KEEPT.x, z0 = KEEPT.z, y0 = groundH(x0, z0);
+      LOD.kept = inst(treeGeoNear(90, .27), [{ x: x0, z: z0, hh: 24, w: 12.5, ry: 1.3, c: [.034, .062, .036], tx: .01, tz: -.012 }], grpWalk);
+      COL.push([x0, z0, .6, 'tree']); gx.cur = [5, 0];                 // the trunk and the swell of its root, nothing more: the swing of the stones stays clear of it
       for (let i = 0; i < 7; i++) { const a = 3.1416 * (.55 + i / 6 * .9), px = x0 + Math.cos(a) * sr(.78, .9), pz = z0 + Math.sin(a) * sr(.8, .92) * (i % 2 ? 1 : .96), k = sr(.75, 1.05); stone(gx, px, pz, sr(.34, .5), sr(.26, .36), groundH(px, pz) + sr(.1, .17), groundH(px, pz) - .3, TIMB.map(v => v * k), S, 0); }
       F.tree = { x: x0, z: z0, r: 5, g: [x0 - .55, y0 + 1.5, z0 + .3] }; }
     // 3. higher: a boulder lay across the line. She did not go round: it stands in two halves, and the path goes between
-    { const z0 = clearZ(-5.5, 5.5, -121, 3.7), y0 = groundH(0, z0) + .2, c = 1.74;
+    { const z0 = ROCKZ, y0 = groundH(0, z0) + .2, c = 1.9;
       gx.cur = [5, 0];
       for (const sd of [-1, 1]) { rock(sd * (c + 1.1), y0, z0, 2.2, 2.7, 2.9, [.42, .40, .375], 7.3, p => p[0] * sd < c ? (p[0] = sd * c, [-sd, 0, 0]) : null, .85, sd);       // the same block, mirrored: the two faces are one break
-        BOX.push(sd > 0 ? [c, 3.7, z0 - 3.4, z0 + 3.4, 'rock'] : [-3.7, -c, z0 - 3.4, z0 + 3.4, 'rock'], sd > 0 ? [3.7, 5.45, z0 - 2.8, z0 + 2.8, 'rock'] : [-5.45, -3.7, z0 - 2.8, z0 + 2.8, 'rock']); }
+        BOX.push(sd > 0 ? [c, 3.86, z0 - 3.4, z0 + 3.4, 'rock'] : [-3.86, -c, z0 - 3.4, z0 + 3.4, 'rock'], sd > 0 ? [3.86, 5.61, z0 - 2.8, z0 + 2.8, 'rock'] : [-5.61, -3.86, z0 - 2.8, z0 + 2.8, 'rock']); }
       F.rock = { x: 0, z: z0, r: 6.5, g: [c - .1, y0 + 1.6, z0 + .4] }; }
     // 4. in the wood, off to the right: the easy way she tried first. It bends with the slope, fourteen stones, and stops
     { const tr = COL.filter(c => c[3] === 'tree' && c[0] > 3 && c[0] < 25 && c[1] < -50 && c[1] > -110), zb = -72; let last = null, mid = null, sp = null; gx.cur = [5, 0];
@@ -964,6 +978,7 @@ const treeMat = mat(`
     const r = Math.hypot(sd, z - SZ);
     const ax = r < 30 ? 2.6 + rg() * 22 : 1.32 + rg() * rg() * 0 + rg() * 4.0, x = sd * ax, zz = z + rg();
     if (Math.hypot(x, zz - SZ) < 19.5) continue;
+    { const b = bendX(zz); if (b && Math.abs(x - b) < 1.62) continue; }     // none through the stones where they swing out
     const pch = vnoise(x * .55 + 31, zz * .55 + 7) * .65 + vnoise(x * 2.1, zz * 2.1 + 3) * .35;
     const edge = smooth(1.3, 3.4, ax);
     if (pch < .62 - .22 * edge) continue;
@@ -981,7 +996,7 @@ const treeMat = mat(`
 
 // ---------- shadow map (static sun: once) ----------
 {
-  const SW = 1024, SH = 6144;
+  const SW = 1024, SH = Math.min(COARSE0 ? 2048 : 6144, renderer.capabilities.maxTextureSize);      // phones: nothing over 2048 a side; nowhere over what the GPU says it can hold
   const rt = new THREE.WebGLRenderTarget(SW, SH, { depthBuffer: true, depthTexture: new THREE.DepthTexture(SW, SH, THREE.FloatType) });
   rt.depthTexture.minFilter = rt.depthTexture.magFilter = THREE.NearestFilter;
   const C = new THREE.Vector3(0, 90, -110);
@@ -999,10 +1014,13 @@ const treeMat = mat(`
       wp = instanceMatrix*wp;
     #endif
     gl_Position = projectionMatrix*viewMatrix*modelMatrix*wp; }`, fragmentShader: `void main(){ gl_FragColor = vec4(1.); }` });
-  const hidden = []; scene.traverse(o => { if (o.userData.noShadow) { o.visible = false; hidden.push(o); } });
-  scene.overrideMaterial = dm; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, lcam); scene.overrideMaterial = null; renderer.setRenderTarget(null);
-  hidden.forEach(o => o.visible = true);
-  U.shadowMap.value = rt.depthTexture;
+  LOD.bakeShadow = () => {
+    const st = []; scene.traverse(o => { st.push(o, o.visible); if (o.userData.noShadow) o.visible = false; });
+    LOD.poster.visible = true; LOD.walk.visible = false; LOD.wide.visible = false; LOD.lineS.visible = true;       // as the world stands when the page opens
+    scene.overrideMaterial = dm; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, lcam); scene.overrideMaterial = null; renderer.setRenderTarget(null);
+    for (let i = 0; i < st.length; i += 2) st[i].visible = st[i + 1];
+    U.shadowMap.value = rt.depthTexture; };
+  LOD.bakeShadow();
 }
 
 // ---------- accumulate + finish ----------
@@ -1076,7 +1094,9 @@ function drawType() {
   x.font = `400 38px ${serif}`; x.letterSpacing = '0px';
   LINE.forEach((s, i) => [...s].forEach((ch, j) => x.fillText(ch, 912 - i * 64, 1330 + i * 58 + j * 56)));   // set upright, parallel to the cut
 }
-(async () => { try { await Promise.race([Promise.all([document.fonts.load('400 96px "Noto Serif SC"', '小满的轻点或拖动走进去分享门关着' + LINE.join('')), document.fonts.load('400 40px "Cormorant Garamond"', 'INNERSCAPE')]), new Promise(r => setTimeout(r, 6000))]); } catch (e) { } drawType(); window.TYPE_READY = true; try { if (typeof FINDS !== 'undefined') { const tx = '山上读到的她你路修到屋前。再往后惊蛰后第五天、正午生的人，手里生来就有这一条直的。山只是把它照出来。这句只对你说，只说这一次。分享这张接着走推窗' + FINDS.map(f => f.key + f.read + f.cap).join(''); await Promise.race([Promise.all(['300 29px', '400 34px', '500 62px'].map(w => document.fonts.load(w + ' "Noto Serif SC"', tx))), new Promise(r => setTimeout(r, 6000))]); } } catch (e) { } window.CARD_FONTS = true; if (mode === 'card') drawCard(); })();
+(async () => { try { const l = document.getElementById('gf'); if (l && !l.sheet) await Promise.race([new Promise(r => { l.addEventListener('load', r); l.addEventListener('error', r); }), new Promise(r => setTimeout(r, 2500))]); } catch (e) { }
+  try { let late = 0; document.fonts.addEventListener('loadingdone', () => { if (!window.CARD_FONTS || late++ > 3) return; drawType(); if (mode === 'card') drawCard(); }); } catch (e) { }
+  try { await Promise.race([Promise.all([document.fonts.load('400 96px "Noto Serif SC"', '小满的轻点或拖动走进去分享门关着' + LINE.join('')), document.fonts.load('400 40px "Cormorant Garamond"', 'INNERSCAPE')]), new Promise(r => setTimeout(r, 6000))]); } catch (e) { } drawType(); window.TYPE_READY = true; try { if (typeof FINDS !== 'undefined') { const tx = '山上读到的她你路修到屋前。再往后惊蛰后第五天、正午生的人，手里生来就有这一条直的。山只是把它照出来。这句只对你说，只说这一次。分享这张接着走推窗' + FINDS.map(f => f.key + f.read + f.cap).join(''); await Promise.race([Promise.all(['300 29px', '400 34px', '500 62px'].map(w => document.fonts.load(w + ' "Noto Serif SC"', tx))), new Promise(r => setTimeout(r, 6000))]); } } catch (e) { } window.CARD_FONTS = true; if (mode === 'card') drawCard(); })();
 
 // ---------- walking: where you can stand ----------
 const $ = id => document.getElementById(id);
@@ -1141,7 +1161,7 @@ function standH(x, z) {
     if (ax < 2.4 && lz >= 6) return clampv(HPAD + HOUSE.T * (HOUSE.SZ1 - lz) / (HOUSE.SZ1 - HOUSE.SZ0) - .1, HPAD, HT);       // the stair: a ramp through the middle of each tread, never more than 10 cm off it
     return HT + .25 * smooth(9.8, 9.4, ax) * smooth(6.1, 5.7, lz) * smooth(.6, 1, lz) + .17 * smooth(2.3, 2, ax) * smooth(2.05, 1.75, lz);   // flags, the porch deck, the threshold
   }
-  return groundH(x, z) + .12 * smooth(1.7, 1.3, ax);                                                                            // the stones of the path stand proud of the soil
+  return groundH(x, z) + .12 * smooth(1.7, 1.3, Math.abs(x - bendX(z)));                                                                            // the stones of the path stand proud of the soil
 }
 const P = { x: qf('x', 0), z: qf('z', 62), yaw: qf('yaw', 0), pitch: qf('pitch', .2), y: 0, ph: 0, lv: qf('lv', 0) };
 // which floor he is on: he steps onto the stair only between its newels, and leaves it only there
@@ -1168,13 +1188,15 @@ function unstick() {                           // a start or a teleport that lan
 window.__walk = { P, move, standH, groundH, camera, HPAD, HOUSE, COL, BOX, PR, isFree, unstick, EYE, XB, ZB0, ZB1, SZ, scene, keys: null, joy: null, sim: null };
 
 // ---------- realtime render ----------
-const COARSE = matchMedia('(pointer:coarse)').matches || (navigator.deviceMemory || 8) < 4;
-let mode = 'home', rw = 0, rh = 0, rtW = null, rtX = null, wB = [], qual = qf('q', 0), adaptive = !Q.has('q'), fcount = 0, ema = .033, qsince = 0, qset = false, dirty = false;
+const COARSE = matchMedia('(pointer:coarse)').matches || (navigator.deviceMemory || 8) < 4, LOWMEM = COARSE && (navigator.deviceMemory || 8) <= 4;
+const TOUCHY = matchMedia('(pointer:coarse)').matches || /MicroMessenger/i.test(navigator.userAgent);
+let mode = 'home', rw = 0, rh = 0, rtW = null, rtX = null, wB = [], qual = qf('q', 0), adaptive = !Q.has('q'), fcount = 0, ema = .033, jit = .01, qsince = 0, qset = false, dirty = false, ctxLost = false;
+const lowPower = () => COARSE && ema > .030 && ema < .037 && jit < .004;      // dead steady at 33 ms: the phone is holding the page to 30 a second (low power mode). Going coarser buys nothing; stay on the second rung
 if (!qual) qual = COARSE ? .45 : .6;          // the first live frames are coarse and cheap; the resolution is then settled once, while the canvas is still fading in
-const RTW = () => new THREE.WebGLRenderTarget(rw, rh, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, samples: 4 });
+const RTW = () => new THREE.WebGLRenderTarget(rw, rh, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, samples: LOWMEM ? 2 : 4 });
 function resizeWalk() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2) * qual, iw = window.innerWidth, ih = window.innerHeight;
-  let w = iw * dpr, h = ih * dpr; const cap = 2.4e6; if (w * h > cap) { const f = Math.sqrt(cap / (w * h)); w *= f; h *= f; }
+  let w = iw * dpr, h = ih * dpr; const cap = LOWMEM ? 1.3e6 : 2.4e6; if (w * h > cap) { const f = Math.sqrt(cap / (w * h)); w *= f; h *= f; }
   const nw = Math.max(2, Math.round(w)), nh = Math.max(2, Math.round(h)); if (rtW && nw === rw && nh === rh) return; rw = nw; rh = nh;
   renderer.setSize(rw, rh, false);
   if (rtW) { rtW.dispose(); wB.forEach(t => t.dispose()); }
@@ -1211,6 +1233,7 @@ function setWorld(walk) {
   for (const o of LOD.inside) o.visible = walk && camera.position.z < SZ + 45;
   if (LOD.glint) LOD.glint.visible = walk && mode === 'walk';
   if (LOD.kept) LOD.kept.visible = mode !== 'climax' && mode !== 'card';
+  { const bent = walk && mode !== 'climax' && mode !== 'card'; LOD.lineB.visible = bent; LOD.lineS.visible = !bent; }     // from far off and from the air the line is straight; on foot it gives way to the tree
   const n = walk ? NEAR_WALK : 1, f = walk ? 6000 : 9000; if (camera.near !== n || camera.far !== f) { camera.near = n; camera.far = f; camera.updateProjectionMatrix(); }
 }
 // everything the way down will need - every program, every buffer, every texture, the near trees, the grass, the dissolve - is built and sent to the GPU before the first frame is shown
@@ -1233,32 +1256,40 @@ if (DBGNAN) window.__nan = () => {            // the raw scene into a float targ
 };
 
 // ---------- input ----------
-const keys = {}, joy = { x: 0, y: 0, id: -1 }, look = { id: -1, x: 0, y: 0 };
+const keys = {}, joy = { x: 0, y: 0, id: -1, sx: 0, sy: 0 }, look = { id: -1, x: 0, y: 0, ax: 0, ay: 0 };
 addEventListener('keydown', e => { keys[e.code] = 1; if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = 0; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = 0; });
 const turn = (dx, dy, k) => { P.yaw -= dx * k; P.pitch = Math.max(-1.25, Math.min(1.35, P.pitch - dy * k)); };
 const joyEl = $('joy'), knob = $('knob');
-function joySet(e) { const r = joyEl.getBoundingClientRect(), m = r.width * .36; let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); const d = Math.hypot(dx, dy); if (d > m) { dx *= m / d; dy *= m / d; } joy.x = dx / m; joy.y = dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`; }
-joyEl.addEventListener('pointerdown', e => { joy.id = e.pointerId; joyEl.setPointerCapture(e.pointerId); joySet(e); e.preventDefault(); e.stopPropagation(); });
+// the stick: a dead centre (14%), a soft start (power 1.25); a thumb that lands beside it finds the stick has come to it
+function joySet(e) { const r = joyEl.getBoundingClientRect(), m = r.width * .36; let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); const d = Math.hypot(dx, dy); if (d > m) { dx *= m / d; dy *= m / d; }
+  const n = Math.min(1, d / m), k = n < .14 ? 0 : Math.pow((n - .14) / .86, 1.25) / n; joy.x = dx / m * k; joy.y = dy / m * k; knob.style.transform = `translate(${dx}px,${dy}px)`; }
+const joyHome = () => { joyEl.style.transform = ''; return joyEl.getBoundingClientRect(); };
+function joyGrab(e) { const r = joyHome(), ox = clampv(e.clientX - (r.left + r.width / 2), 12 - r.left, window.innerWidth * .5 - r.right), oy = clampv(e.clientY - (r.top + r.height / 2), 8 - r.top, window.innerHeight - 8 - r.bottom); joyEl.style.transform = `translate(${ox}px,${oy}px)`; joy.id = e.pointerId; joySet(e); }
+joyEl.addEventListener('pointerdown', e => { joyHome(); joy.id = e.pointerId; try { joyEl.setPointerCapture(e.pointerId); } catch (_) { } joySet(e); e.preventDefault(); e.stopPropagation(); });
 joyEl.addEventListener('pointermove', e => { if (e.pointerId === joy.id) joySet(e); });
-const joyEnd = e => { if (e.pointerId === joy.id) { joy.id = -1; joy.x = joy.y = 0; knob.style.transform = ''; } };
+const joyEnd = e => { if (!e || e.pointerId === joy.id) { joy.id = -1; joy.x = joy.y = 0; knob.style.transform = ''; joyEl.style.transform = ''; } };
 joyEl.addEventListener('pointerup', joyEnd); joyEl.addEventListener('pointercancel', joyEnd);
 canvas.addEventListener('pointerdown', e => {
   if (mode !== 'walk') return;
+  if (e.pointerType !== 'mouse' && joy.id < 0 && joyEl.offsetParent) { const r = joyHome(); if (Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) < r.width * 1.15) { joyGrab(e); try { canvas.setPointerCapture(e.pointerId); } catch (_) { } return; } }
   if (e.pointerType === 'mouse' && canvas.requestPointerLock && !document.pointerLockElement) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => { }); } catch (_) { } }
   look.id = e.pointerId; look.x = e.clientX; look.y = e.clientY; try { canvas.setPointerCapture(e.pointerId); } catch (_) { }
 });
 canvas.addEventListener('pointermove', e => {
   if (mode !== 'walk') return;
   if (document.pointerLockElement === canvas) { turn(e.movementX, e.movementY, .0023); return; }
+  if (e.pointerId === joy.id) { joySet(e); return; }
   if (e.pointerId !== look.id) return;
-  turn(e.clientX - look.x, e.clientY - look.y, e.pointerType === 'mouse' ? .004 : .0055); look.x = e.clientX; look.y = e.clientY;
+  const dx = e.clientX - look.x, dy = e.clientY - look.y; look.x = e.clientX; look.y = e.clientY;
+  if (e.pointerType === 'mouse') turn(dx, dy, .004);
+  else { const k = window.innerWidth < window.innerHeight ? .0038 : .0034; look.ax += dx * k; look.ay += dy * k * .8; }      // a finger: set by the field of view, not by pixels (upright the view is narrow), less up and down than across, and eased in walkStep
 });
-const lookEnd = e => { if (e.pointerId === look.id) look.id = -1; };
+const lookEnd = e => { if (e.pointerId === joy.id) joyEnd(e); if (e.pointerId === look.id) look.id = -1; };
 canvas.addEventListener('pointerup', lookEnd); canvas.addEventListener('pointercancel', lookEnd);
 // the page itself never scrolls, zooms or selects
-for (const ev of ['touchmove', 'gesturestart', 'gesturechange', 'dblclick', 'contextmenu']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+for (const ev of ['touchmove', 'gesturestart', 'gesturechange', 'gestureend', 'dblclick', 'contextmenu']) document.addEventListener(ev, e => { if (e.target && e.target.id === 'saveimg') return; e.preventDefault(); }, { passive: false });      // (the saved picture alone keeps its long-press menu)
 document.addEventListener('touchstart', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 
@@ -1282,14 +1313,16 @@ function enter(instant) {
   U.camPos.value = camera.position; qA.copy(camera.quaternion);
   unstick(); P.y = standH(P.x, P.z) + EYE;
   if (instant) { xfA = 1; KAR = 1; }
-  if (adaptive && !qset) { qset = true; if (fcount > 8 && ema < .024 && qual < 1) { qual = 1; dirty = true; } }   // set off before the resolution was settled: settle it now, before the camera moves, never on the way down
+  if (adaptive && !qset) { qset = true; if (fcount > 8 && qual < 1 && (ema < .024 || lowPower())) { qual = ema < .024 ? 1 : Math.max(qual, .75); dirty = true; } }   // set off before the resolution was settled: settle it now, before the camera moves, never on the way down
   setTimeout(() => { $('stage').style.display = 'none'; }, 1500);
 }
 const sm5 = t => t * t * t * (t * (t * 6 - 15) + 10), lerp = (a, b, t) => a + (b - a) * t;
 const NORENDER = Q.has('norender');
 const FREEZE = parseInt(Q.get('freeze') || '0'), TREE_R = qf('tr', TEXQ < 1024 ? 40 : 56);
 function walkStep(dt) {
-  let mx = joy.x, mz = joy.y;
+  { const a = 1 - Math.exp(-dt / .07); joy.sx += (joy.x - joy.sx) * a; joy.sy += (joy.y - joy.sy) * a; if (!joy.x && !joy.y && Math.hypot(joy.sx, joy.sy) < .04) joy.sx = joy.sy = 0; }
+  if (look.ax || look.ay) { const a = 1 - Math.exp(-dt / .035), tx = look.ax * a, ty = look.ay * a; turn(tx, ty, 1); look.ax -= tx; look.ay -= ty; if (Math.abs(look.ax) + Math.abs(look.ay) < 2e-4) { turn(look.ax, look.ay, 1); look.ax = look.ay = 0; } }
+  let mx = joy.sx, mz = joy.sy;
   if (keys.KeyW || keys.ArrowUp) mz -= 1; if (keys.KeyS || keys.ArrowDown) mz += 1; if (keys.KeyA || keys.ArrowLeft) mx -= 1; if (keys.KeyD || keys.ArrowRight) mx += 1;
   const m = Math.hypot(mx, mz);
   if (m > .05) {
@@ -1314,7 +1347,10 @@ function walkStep(dt) {
 // ---------- the door, and the four things in the room that say something when you stand at them ----------
 const capEl = $('cap');
 let doorGo = false, doorT = 0, nearDoor = false, AC = null;
-function audio() { try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) { } return AC; }
+function audio() {                              // made in the first touch; woken again by any later one (iOS leaves it 'interrupted' after a call or a trip to the background)
+  try { if (!AC) { try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) { } AC = new (window.AudioContext || window.webkitAudioContext)(); }      // ambient: obeys the mute switch, leaves her own music playing
+    if (AC.state !== 'running' && !document.hidden) { const p = AC.resume(); if (p && p.catch) p.catch(() => { }); } } catch (e) { } return AC; }
+for (const ev of ['pointerup', 'touchend', 'click']) addEventListener(ev, audio, { capture: true, passive: true });     // iOS only unlocks sound on the END of a touch
 function doorSound() {                          // the pins turning dry in their straps, then both leaves coming to rest
   const a = audio(); if (!a || a.state !== 'running') return; const t = a.currentTime + .02;
   const o = a.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(84, t); o.frequency.linearRampToValueAtTime(132, t + .8); o.frequency.linearRampToValueAtTime(70, t + 1.9);
@@ -1327,9 +1363,10 @@ function doorSound() {                          // the pins turning dry in their
 }
 function openDoor(instant) { if (doorGo) return; doorGo = true; if (instant) { doorT = 1; U.uDoor.value = 1; LOD.setDoor(1.5); DOORC.shut.off = true; for (const c of DOORC.open) c.off = false; } else doorSound(); }
 if (Q.has('door')) { const v = qf('door', 1); if (v >= 1) openDoor(true); else { doorGo = true; doorT = v; const e = sm5(v); U.uDoor.value = e; LOD.setDoor(e * 1.5); } }   // ?door=1 open, ?door=.5 caught half way
-{ let tx = 0, ty = 0, tt = 0;                   // a tap (not a drag) anywhere while standing at the door pushes it
-  canvas.addEventListener('pointerdown', e => { audio(); tx = e.clientX; ty = e.clientY; tt = performance.now(); });
-  canvas.addEventListener('pointerup', e => { if (mode === 'walk' && Math.hypot(e.clientX - tx, e.clientY - ty) < 12 && performance.now() - tt < 600) doAct(); });
+{ const taps = new Map();                       // a tap (not a drag) anywhere while standing at the door pushes it; each finger is judged on its own
+  canvas.addEventListener('pointerdown', e => { audio(); taps.set(e.pointerId, [e.clientX, e.clientY, performance.now()]); });
+  canvas.addEventListener('pointercancel', e => taps.delete(e.pointerId));
+  canvas.addEventListener('pointerup', e => { const t = taps.get(e.pointerId); taps.delete(e.pointerId); if (t && mode === 'walk' && Math.hypot(e.clientX - t[0], e.clientY - t[1]) < 12 && performance.now() - t[2] < 600) doAct(); });
   addEventListener('keydown', e => { audio(); if (mode === 'walk' && !e.repeat && (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'Space')) doAct(); });
   joyEl.addEventListener('pointerdown', audio); }
 Object.assign(window.__walk, { keys, joy, sim: walkStep, IN, openDoor, door: () => ({ go: doorGo, t: doorT }) });
@@ -1400,8 +1437,8 @@ function findStep(dt, atDoor) {
   const rd = f && f.open ? f.read : '', more = !!f && !f.open;
   if (cap !== capOn || rd !== readOn || more !== moreOn) { capOn = cap; readOn = rd; moreOn = more; if (cap) { $('cap1').textContent = cap; capEl.classList.toggle('long', cap.length > 3); } $('read').textContent = rd; capEl.classList.toggle('open', !!rd); capEl.classList.toggle('more', more); document.body.classList.toggle('door', !!cap && HUD); }
   // quiet for a while: the nearest thing not yet found shows itself a little more, a bird calls from that side, the wind leans that way. Nothing is written.
-  const left = FINDS.filter(q => !q.found && q.g);
-  if (ST.clock - ST.lastNew > HINT && ST.clock - ST.lastHint > Math.min(40, HINT) && (left.length || (ST.ready && !ST.done))) {
+  let left = null;
+  if (ST.clock - ST.lastNew > HINT && ST.clock - ST.lastHint > Math.min(40, HINT) && ((left = FINDS.filter(q => !q.found && q.g)).length || (ST.ready && !ST.done))) {
     let t = null, bd = 1e9; if (ST.ready && !ST.done) t = { x: 0, z: SZ + 1.5, summit: 1 }; else for (const q of left) { const d = Math.hypot(q.x - P.x, q.z - P.z); if (d < bd) { bd = d; t = q; } }
     ST.lastHint = ST.clock; ST.nudge = t; ST.nudgeT = ST.clock;
     const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz) || 1, rx = (dx * Math.cos(P.yaw) - dz * Math.sin(P.yaw)) / d; bird(clampv(rx, -1, 1) * .9);
@@ -1479,13 +1516,25 @@ function closeCard() {
 function reopenCard() { if (mode !== 'walk' || !ST.done) return; CX.p0.copy(camera.position); CX.pitch0 = P.pitch; CX.yaw0 = Math.PI; CX.t = CL; mode = 'climax'; CX.card = false; document.body.classList.add('cine'); document.body.classList.remove('door'); capOn = ''; setClimax(CL); showCard(); }
 $('cardgo').addEventListener('click', e => { e.stopPropagation(); closeCard(); });
 tallyEl.addEventListener('click', e => { e.stopPropagation(); reopenCard(); });
+// sharing: the system sheet with the picture where there is one; on a phone without it (WeChat, or the sheet refused) the picture itself is shown, to be kept with a long press; on a desk it is downloaded
+const saveEl = $('save');
+async function shareOut(blob, name, saved, textToo) {
+  const url = location.origin + location.pathname, data = { title: '小满的 Innerscape', text: LINE.join('，'), url };
+  let file = null, canFile = false; try { if (blob) { file = new File([blob], name, { type: 'image/jpeg' }); canFile = !!(navigator.canShare && navigator.canShare({ files: [file] })); } } catch (e) { }
+  if (canFile) { try { await navigator.share(Object.assign({ files: [file] }, data)); return; } catch (er) { if (er && er.name === 'AbortError') return; } }
+  if (blob && TOUCHY && saveEl) {
+    const src = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.onerror = () => r(URL.createObjectURL(blob)); fr.readAsDataURL(blob); });
+    $('saveimg').src = src; $('savego').style.display = canFile ? '' : 'none'; $('savego').onclick = async ev => { ev.stopPropagation(); try { await navigator.share(Object.assign({ files: [file] }, data)); } catch (er) { } };
+    saveEl.classList.add('on'); try { await navigator.clipboard.writeText(url); } catch (er) { } return; }
+  if (textToo || !blob) { try { if (navigator.share) { await navigator.share(data); return; } } catch (er) { if (er && er.name === 'AbortError') return; } }
+  if (blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+  try { await navigator.clipboard.writeText(url); toast(blob ? saved + ' · 链接已复制' : '链接已复制'); } catch (er) { toast(blob ? saved : url); }
+}
+if (saveEl) saveEl.addEventListener('click', e => { if (e.target.id !== 'saveimg' && e.target.id !== 'savego') saveEl.classList.remove('on'); });
 $('cardshare').addEventListener('click', async e => {
   e.stopPropagation();
-  const url = location.origin + location.pathname, data = { title: '小满的 Innerscape', text: LINE.join('，'), url };
   let blob = null; try { blob = await posterBlob(cardC); } catch (_) { }
-  if (blob) { try { const f = new File([blob], 'innerscape-card.jpg', { type: 'image/jpeg' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share(Object.assign({ files: [f] }, data)); return; } } catch (er) { if (er && er.name === 'AbortError') return; } }
-  if (blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'innerscape-card.jpg'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
-  try { await navigator.clipboard.writeText(url); toast(blob ? '图已保存 · 链接已复制' : '链接已复制'); } catch (er) { toast(blob ? '图已保存' : url); }
+  shareOut(blob, 'innerscape-card.jpg', '图已保存', false);
 });
 // what was found on an earlier visit is still found; ?found=a,b,c and ?open=a set a state up for a picture or a test
 { let r = null; if (PERSIST) try { r = JSON.parse(localStorage.getItem(LSK) || 'null'); } catch (e) { }
@@ -1498,6 +1547,8 @@ const T0 = performance.now(), STEPM = Q.has('step');   // ?step=1: no clock - th
 let INSTANT = false;
 function tick(now) {
   if (!STEPM && (!FREEZE || fcount < FREEZE)) requestAnimationFrame(tick);
+  if (COARSE && !STEPM && !FREEZE && now - last < 12) return;                       // a 120 Hz phone screen: every other frame is enough, and half the heat
+  if (ctxLost) { last = now; return; }
   const dt = Math.max(0, Math.min(.1, (now - last) / 1000)), rdt = (now - last) / 1000; last = now;
   U.uT.value = mFinal.uniforms.tm.value = qf('t', (now - T0) / 1000);
   if (mode === 'home') {
@@ -1525,19 +1576,35 @@ function tick(now) {
     }
   }
   if (dirty) { dirty = false; resizeWalk(); }      // a change of size is always followed by a frame in the same turn: the canvas is never shown empty
-  if (!NORENDER) renderWalk(); else setWorld(mode !== 'home'); fcount++;
+  if (NORENDER) setWorld(mode !== 'home'); else if (!(COARSE && mode === 'card' && !FREEZE && (fcount & 1))) renderWalk(); fcount++;     // under the card the picture barely moves: half rate on a phone
   if (fcount === 1) { document.body.classList.add('live'); console.log('first live frame', Math.round(performance.now() - PAGE0), 'ms after script start, q', qual, rw + 'x' + rh); }
   if (fcount === (FREEZE || 3)) { const fin = () => { if ((mode === 'home' && !window.TYPE_READY) || (mode === 'card' && !window.CARD_FONTS)) return setTimeout(fin, 100); window.READY = true; }; fin(); }
   if (adaptive && fcount > 2) {                 // resolution: settled once, in the first quarter second (the canvas is still fading in); after that it only ever drops, only after a long drag, never on the way down
-    qsince++; if (qsince > 3) ema = ema * .85 + rdt * .15;
-    if (!qset) { if (mode === 'home' && qsince > 14) { qset = true; const q1 = ema < .024 ? 1 : ema > .045 ? Math.max(.35, qual * .75) : qual; if (q1 !== qual) { qual = q1; dirty = true; qsince = 0; ema = .033; console.log('quality set', qual.toFixed(2)); } } }
+    qsince++; if (qsince > 3 && rdt < .25) { jit = jit * .85 + Math.abs(rdt - ema) * .15; ema = ema * .85 + rdt * .15; }      // (a frame after a trip to the background is not a slow frame)
+    if (!qset) { if (mode === 'home' && qsince > 14) { qset = true; const q1 = ema < .024 ? 1 : lowPower() ? Math.max(qual, .75) : ema > .045 ? Math.max(.35, qual * .75) : qual; if (q1 !== qual) { qual = q1; dirty = true; qsince = 0; ema = .033; console.log('quality set', qual.toFixed(2)); } } }
     else if (mode !== 'fly' && qsince > 45 && ema > .05 && qual > .35) { qual = Math.max(.35, qual * .75); qsince = 0; ema = .033; dirty = true; console.log('quality down', qual.toFixed(2)); }
   }
 }
-window.__q = () => ({ qual, ema, rw, rh, mode, fcount, xfA });
+window.__q = () => ({ qual, ema, jit, rw, rh, mode, fcount, xfA, lost: ctxLost, sh: U.shTexel.value.y, samples: rtW && rtW.samples });
 addEventListener('resize', () => { dirty = true; });
+addEventListener('orientationchange', () => { dirty = true; setTimeout(() => { dirty = true; }, 380); });      // Safari reports the old size first: measure again once the turn has finished
+if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { dirty = true; });
+// away and back: the stick lets go, the sound sleeps and wakes, the frame clock starts fresh; and if the GPU took the context while she was away, everything is sent again (or, failing that, the page is loaded again)
+const letGo = () => { joyEnd(); look.id = -1; look.ax = look.ay = 0; for (const k in keys) keys[k] = 0; };
+function ctxCheck() { clearTimeout(ctxCheck.h); ctxCheck.h = setTimeout(() => { let lost = ctxLost; try { lost = lost || renderer.getContext().isContextLost(); } catch (e) { } if (lost && !document.hidden) location.reload(); }, 3500); }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { letGo(); try { if (AC && AC.state === 'running') AC.suspend(); } catch (e) { } }
+  else { last = performance.now(); qsince = 0; if (AC) audio(); ctxCheck(); }
+});
+addEventListener('pagehide', letGo); addEventListener('pageshow', e => { if (e.persisted) { last = performance.now(); qsince = 0; dirty = true; ctxCheck(); } });
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); ctxLost = true; console.log('webgl context lost'); if (!document.hidden) ctxCheck(); });
+canvas.addEventListener('webglcontextrestored', () => {
+  console.log('webgl context restored'); clearTimeout(ctxCheck.h);
+  try { LOD.bakeShadow(); if (rtW) { rtW.dispose(); rtW = null; } if (rtX) { rtX.dispose(); rtX = null; } resizeWalk(); warm(); } catch (e) { console.log('restore failed', e && e.message); location.reload(); return; }
+  ctxLost = false; last = performance.now(); qsince = 0; dirty = true;
+});
 // the first drag, tap, key or push of the stick: the camera leaves the poster and goes down to the foot of the cut
-const wake = e => { if (mode !== 'home' || (e.target && e.target.closest && e.target.closest('#share'))) return; enter(false); };
+const wake = e => { if (mode !== 'home' || (e.target && e.target.closest && e.target.closest('#share,#save'))) return; enter(false); };
 addEventListener('pointerdown', wake, true); addEventListener('wheel', wake, { passive: true });
 addEventListener('keydown', e => { if (!e.metaKey && !e.ctrlKey && !e.altKey && !['Tab', 'Escape', 'F5', 'F11', 'F12'].includes(e.key)) wake(e); });
 // share: the picture is taken from the live frame at that moment - the poster's 9:16 cut of it, the type set on top
@@ -1550,15 +1617,11 @@ async function posterBlob(over) {
   if (q0 !== qual) { qual = q0; resizeWalk(); renderWalk(); }
   return new Promise(r => c.toBlob(r, 'image/jpeg', .92));
 }
-window.__poster = posterBlob;
+window.__poster = posterBlob; window.__shareOut = (b, n) => shareOut(b, n || 'innerscape.jpg', '海报已保存', true);
 $('share').addEventListener('click', async e => {
   e.stopPropagation();
-  const url = location.origin + location.pathname, data = { title: '小满的 Innerscape', text: LINE.join('，'), url };
   let blob = null; try { blob = await posterBlob(); } catch (_) { }
-  if (blob) { try { const f = new File([blob], 'innerscape.jpg', { type: 'image/jpeg' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share(Object.assign({ files: [f] }, data)); return; } } catch (er) { if (er && er.name === 'AbortError') return; } }
-  try { if (navigator.share) { await navigator.share(data); return; } } catch (er) { if (er && er.name === 'AbortError') return; }
-  if (blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'innerscape.jpg'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
-  try { await navigator.clipboard.writeText(url); toast(blob ? '海报已保存 · 链接已复制' : '链接已复制'); } catch (er) { toast(blob ? '海报已保存' : url); }
+  shareOut(blob, 'innerscape.jpg', '海报已保存', true);
 });
 if (!HUD) document.body.classList.add('nohud');
 

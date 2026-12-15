@@ -12,7 +12,7 @@ ok   at the door: 推门
 ok   door opens on the tap / key
 ok   top of the stair: 推窗  推窗
 ok   tap / key: the flight starts, HUD away
-ok   the eye goes out of the window and down the whole line  -293.9 > -277 > -214.3 > -113.9 > -9.7 > 65.1
+ok   the eye goes out of the window and down the whole line  -293.9 > -277 > -214.3 > -115.1 > -10.8 > 65.1
 ok   ends on the first frame, card up  cam 1.5,48.4,95
 ok   card: keywords of what was found, right person, owner line only for the owner  {"owner":false,"ownLine":false,"who":"她","keys":["硬，但不独","硬的不躲","天天来"],"n":4}
 ok   share and go-on buttons are on screen
@@ -34,7 +34,7 @@ ok   at the door: 推门
 ok   door opens on the tap / key
 ok   top of the stair: 推窗  推窗
 ok   tap / key: the flight starts, HUD away
-ok   the eye goes out of the window and down the whole line  -293.9 > -277 > -214.3 > -115.2 > -9.7 > 65.1
+ok   the eye goes out of the window and down the whole line  -293.9 > -276.6 > -214.3 > -113.9 > -9.7 > 65.6
 ok   ends on the first frame, card up  cam 1.5,48.4,95
 ok   card: keywords of what was found, right person, owner line only for the owner  {"owner":true,"ownLine":true,"who":"你","keys":["硬，但不独","硬的不躲","天天来"],"n":4}
 ok   share and go-on buttons are on screen
@@ -56,7 +56,7 @@ ok   at the door: 推门
 ok   door opens on the tap / key
 ok   top of the stair: 推窗  推窗
 ok   tap / key: the flight starts, HUD away
-ok   the eye goes out of the window and down the whole line  -293.9 > -276.6 > -213.3 > -113.9 > -8.7 > 65.6
+ok   the eye goes out of the window and down the whole line  -293.9 > -276.6 > -214.3 > -113.9 > -9.7 > 65.6
 ok   ends on the first frame, card up  cam 1.5,48.4,95
 ok   card: keywords of what was found, right person, owner line only for the owner  {"owner":false,"ownLine":false,"who":"她","keys":["硬，但不独","硬的不躲","天天来"],"n":4}
 ok   share and go-on buttons are on screen
@@ -78,7 +78,7 @@ ok   at the door: 推门
 ok   door opens on the tap / key
 ok   top of the stair: 推窗  推窗
 ok   tap / key: the flight starts, HUD away
-ok   the eye goes out of the window and down the whole line  -293.8 > -275.8 > -212.4 > -111.6 > -7.6 > 66.2
+ok   the eye goes out of the window and down the whole line  -293.9 > -277 > -214.3 > -115.1 > -10.8 > 65.1
 ok   ends on the first frame, card up  cam 1.5,48.4,95
 ok   card: keywords of what was found, right person, owner line only for the owner  {"owner":true,"ownLine":true,"who":"你","keys":["硬，但不独","硬的不躲","天天来"],"n":4}
 ok   share and go-on buttons are on screen
