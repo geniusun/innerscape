@@ -270,10 +270,10 @@ const U = {
   shTexel: { value: new THREE.Vector2() }, beamK: { value: qf('beam', 0.00030) }, fogK: { value: qf('fog', 0.0011) },
   sunI: { value: qf('sun', 7.5) }, ambI: { value: qf('amb', 0.58) },
   tearY: { value: 0.368 }, tearW: { value: 0.115 }, tearH: { value: 0.064 },
-  uFade: { value: new THREE.Vector2(0, 0) }, uDoor: { value: 0 }, uPx: { value: 800 },
+  uFade: { value: new THREE.Vector2(0, 0) }, uDoor: { value: 0 }, uPx: { value: 800 }, uOpen: { value: new THREE.Vector2(0, -300) },
 };
 const LIT = `
-uniform sampler2D tRock, tWall, tWood, tBark, tBough, tDirt, tNeedle; uniform float uWalk, uT, uMist;
+uniform sampler2D tRock, tWall, tWood, tBark, tBough, tDirt, tNeedle; uniform float uWalk, uT, uMist; uniform vec2 uOpen;
 uniform vec3 sunDir, camPos; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform vec2 shTexel; uniform float beamK, fogK, sunI, ambI, tearY, tearW, tearH;
 // nothing that is not a finite, sane colour may leave a material: one such pixel, once in the glow chain, becomes a black block half the screen wide
 float fin1(float x){ return (x >= 0. && x <= 48.) ? x : (x > 48. ? 48. : 0.); }
@@ -286,7 +286,8 @@ float fbm(vec2 p){ float s=0., a=.5; for(int i=0;i<5;i++){ s+=a*noise(p); p=p*2.
 // the tear in the cloud lets the sun down onto the cut and nowhere else
 float cutMask(vec3 p){
   float w = ${(CUTW + 1.2).toFixed(2)};
-  float m = 1.-smoothstep(w, w+3.4, abs(p.x));
+  float wo = w + 170.*uOpen.x*(1.-smoothstep(uOpen.y-70., uOpen.y, p.z));        // once she has pushed the window: noon leaves the line and goes out across the mountain, from the top down
+  float m = 1.-smoothstep(wo, wo*1.3+3.4, abs(p.x));
   m *= smoothstep(${(SZ - 20).toFixed(1)}, ${(SZ - 8).toFixed(1)}, p.z);
   float r = length(p.xz - vec2(0., ${SZ.toFixed(1)}));
   m = max(m, 1.-smoothstep(22.,33.,r));
@@ -309,7 +310,7 @@ vec3 shade(vec3 alb, vec3 n, vec3 p, float ao, float wrap){
     dap = smoothstep(.50,.68,a)*smoothstep(.45,.62,b*.72+c*.28)*(.3+.7*smoothstep(.3,.7,c))*(1.-m)*(1.-smoothstep(22.,60.,abs(p.x)))*.55;
   }
   float drift = .80 + .34*noise(vec2(p.x*.02 + uT*.03, p.z*.011 + uT*.07));        // the hole in the cloud is not still: brighter and dimmer reaches travel up the cut
-  vec3 sun = vec3(1.,.95,.84)*sunI*ndl*(sh*m*drift + dap)*mix(1., .40, uWalk);
+  vec3 sun = vec3(1.,.95,.84)*sunI*ndl*(sh*m*drift + dap)*mix(1., .40, uWalk*(1.-.5*uOpen.x));
   vec3 amb = mix(vec3(.05,.07,.06), vec3(.40,.56,.74), n.y*.5+.5)*ao*ambI;
   amb += vec3(.62,.72,.86)*ambI*ao*0.9*pow(clamp(dot(n, normalize(vec3(-.35,.75,-.55)))*.5+.5,0.,1.),2.);   // the brighter side of the overcast
   amb += vec3(.70,.56,.32)*0.8*exp(-abs(p.x)/7.)*ao*smoothstep(${(SZ - 20).toFixed(1)}, ${(SZ).toFixed(1)}, p.z); // bounce off the lit cut
@@ -838,6 +839,91 @@ const treeMat = mat(`
       fragmentShader: `varying float vK; void main(){ vec2 q = gl_PointCoord - .5; float a = smoothstep(.5,.1,length(q)); gl_FragColor = vec4(vec3(1.,.90,.70)*a*vK*2.6, 1.); }` });
     const dust = new THREE.Points(dg, dmat); dust.frustumCulled = false; dust.userData.noShadow = true; dust.renderOrder = 6; scene.add(dust);
     LOD.inside = [sheet, dust]; sheet.visible = dust.visible = false; }
+  // ---------- six things she left out of doors, some by the line, some well off it: each one only she would have made (walking world only) ----------
+  { const gx = new Geo(), S = rng(60606), sr = (a, b) => a + (b - a) * S(), F = LOD.finds = {}, extraMesh = [];
+    const busy = (x0, x1, z0, z1) => COL.some(c => c[0] > x0 - c[2] && c[0] < x1 + c[2] && c[1] > z0 - c[2] && c[1] < z1 + c[2]) || BOX.some(b => b[0] < x1 && b[1] > x0 && b[2] < z1 && b[3] > z0);
+    const clearZ = (x0, x1, z, hl) => { for (let d = 0; d < 30; d += .75) for (const s of [1, -1]) if (!busy(x0, x1, z + s * d - hl, z + s * d + hl)) return z + s * d; return z; };
+    const nz3 = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+    const crs = (a, b, c) => { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; };
+    const fq = (a, b, c, d, out, col, aux) => { let n = nz3(crs(a, b, d)); if (n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0) { const t = b; b = d; d = t; n = [-n[0], -n[1], -n[2]]; } for (const p of [a, b, c, a, c, d]) gx.v(p, n, col, null, aux); };
+    // a peeled pole: a cylinder whose skin is clean wood, not bark
+    const pole = (A, B, r0, r1, seg, col, cap) => { const i0 = gx.a.length, ax = Math.abs(B[0] - A[0]) > Math.abs(B[1] - A[1]) && Math.abs(B[0] - A[0]) > Math.abs(B[2] - A[2]) ? 0 : (Math.abs(B[1] - A[1]) > Math.abs(B[2] - A[2]) ? 1 : 2);
+      gx.cyl(A, B, r0, r1, seg, col, cap); for (let k = i0; k < gx.a.length; k += 3) if (gx.a[k + 2] === 2) { gx.a[k] = ax; gx.a[k + 1] = (A[0] * 3.7 + A[2] * 1.9) % 1; gx.a[k + 2] = 3; } };
+    // a boulder: a lumpy block; clip() may press part of it flat (a split face, a dressed top) and says which way that face looks
+    const rock = (cx, cy, cz, rx, ry, rz, col, seed, clip, moss) => {
+      const NU = 22, NV = 13, V = [], T = [], ctr = [cx, cy, cz];
+      for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
+        const th = (i % NU) / NU * 6.2832, ph = j / NV * 3.1416, dx = Math.sin(ph) * Math.cos(th), dy = Math.cos(ph), dz = Math.sin(ph) * Math.sin(th);
+        const sq = Math.pow(Math.pow(Math.abs(dx), 3.2) + Math.pow(Math.abs(dy), 3.2) + Math.pow(Math.abs(dz), 3.2), -1 / 3.2);
+        const k = sq * (1 + .30 * (fbm(dx * 1.6 + dy + seed, dz * 1.6 - dy + seed * 2.3, 3) - .5) + .10 * (fbm(dx * 6 + seed, dz * 6 + dy * 5, 2) - .5));
+        const p = [cx + dx * rx * k, cy + dy * ry * k, cz + dz * rz * k]; V.push({ p, fl: clip ? clip(p) : null, n: [0, 0, 0] });
+      }
+      const id = (i, j) => j * (NU + 1) + i;
+      for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) for (const t of [[id(i, j), id(i + 1, j), id(i + 1, j + 1)], [id(i, j), id(i + 1, j + 1), id(i, j + 1)]]) {
+        const A = V[t[0]], B = V[t[1]], C = V[t[2]]; let n = crs(A.p, B.p, C.p); if (Math.hypot(n[0], n[1], n[2]) < 1e-9) continue;
+        const ref = A.fl && B.fl && C.fl ? A.fl : [(A.p[0] + B.p[0] + C.p[0]) / 3 - ctr[0], (A.p[1] + B.p[1] + C.p[1]) / 3 - ctr[1], (A.p[2] + B.p[2] + C.p[2]) / 3 - ctr[2]];
+        if (n[0] * ref[0] + n[1] * ref[1] + n[2] * ref[2] < 0) { const q = t[1]; t[1] = t[2]; t[2] = q; n = [-n[0], -n[1], -n[2]]; }
+        for (const q of t) { const N = V[q].n; N[0] += n[0]; N[1] += n[1]; N[2] += n[2]; } T.push(t);
+      }
+      for (let j = 0; j <= NV; j++) { const a = V[id(0, j)].n, b = V[id(NU, j)].n, s = [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; V[id(0, j)].n = s; V[id(NU, j)].n = s; }
+      for (const j of [0, NV]) { const s = [0, 0, 0]; for (let i = 0; i <= NU; i++) { const n = V[id(i, j)].n; s[0] += n[0]; s[1] += n[1]; s[2] += n[2]; } for (let i = 0; i <= NU; i++) V[id(i, j)].n = s; }
+      for (const t of T) for (const q of t) { const v = V[q], n = v.fl || nz3(v.n), kk = v.fl ? 1.22 : .82 + .3 * fbm(v.p[0] * 1.3 + seed, v.p[2] * 1.3 + v.p[1], 2); gx.v(v.p, n, [col[0] * kk, col[1] * kk, col[2] * kk], null, [v.fl ? .04 : moss * (.25 + .75 * Math.max(0, n[1])), 0, 0]); }
+    };
+    const TIMB = [.58, .555, .51], PEEL = [.52, .40, .25];
+    // 1. by the path, low down: a basin cut in a stone, fed by a wooden runnel; a cup upside down on the rim
+    { const x0 = -2.95, z0 = clearZ(-3.85, -2.05, 36, 1.4), y0 = groundH(x0, z0), top = y0 + .58;
+      gx.cur = [5, 0]; rock(x0, y0 + .12, z0, .66, .64, .8, [.44, .42, .39], 3.1, p => p[1] > top ? (p[1] = top, [0, 1, 0]) : null, .9);
+      gx.cur = [0, 0]; pole([x0 - .30, top + .66, z0 - 1.75], [x0 - .04, top + .19, z0 - .26], .05, .045, 8, PEEL, PEEL.map(v => v * .8));
+      const gy = groundH(x0 - .24, z0 - 1.3); pole([x0 - .25, gy - .3, z0 - 1.3], [x0 - .22, top + .47, z0 - 1.3], .035, .03, 7, [.2, .14, .09], [.3, .22, .14]);
+      pole([x0 + .34, top, z0 + .3], [x0 + .34, top + .085, z0 + .3], .046, .038, 10, [.36, .25, .14], [.3, .2, .11]);
+      const wg = new THREE.BufferGeometry(), wy = top + .008, a = .3, b = .44; wg.setAttribute('position', new THREE.Float32BufferAttribute([x0 - a, wy, z0 - b, x0 - a, wy, z0 + b, x0 + a, wy, z0 + b, x0 - a, wy, z0 - b, x0 + a, wy, z0 + b, x0 + a, wy, z0 - b], 3)); wg.setAttribute('uv', new THREE.Float32BufferAttribute([-1, -1, -1, 1, 1, 1, -1, -1, 1, 1, 1, -1], 2));
+      const wm = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false,
+        vertexShader: `varying vec2 vQ; varying vec3 vP; void main(){ vQ = uv; vP = position; gl_Position = projectionMatrix*viewMatrix*vec4(position,1.); }`,
+        fragmentShader: `uniform vec3 camPos; uniform float uT, ambI; varying vec2 vQ; varying vec3 vP;
+          void main(){ float r = length(vQ); if (r > 1.) discard; vec3 v = normalize(vP - camPos); float fr = pow(1.-clamp(-v.y,0.,1.), 3.);
+            float d = length(vQ - vec2(-.1,-.55)), rip = sin(d*26. - uT*5.5)*exp(-d*2.6);
+            vec3 c = mix(vec3(.010,.016,.014), vec3(.34,.44,.52)*ambI*1.6, clamp(fr*.85 + .05 + rip*.06, 0., 1.));
+            gl_FragColor = vec4(c, smoothstep(1., .8, r)*.96); }` });
+      const wmesh = new THREE.Mesh(wg, wm); wmesh.frustumCulled = false; wmesh.userData.noShadow = true; wmesh.renderOrder = 4; extraMesh.push(wmesh);
+      COL.push([x0, z0, .74, 'find']); F.spring = { x: x0, z: z0, r: 4.2, g: [x0 + .1, top + .5, z0] }; }
+    // 2. on the line itself: the one tree she did not fell. The stones run past its foot; she packed a kerb round the root.
+    { const x0 = 2.55, z0 = clearZ(1.6, 3.6, -44, 1.5), y0 = groundH(x0, z0);
+      inst(geoNear[1], [{ x: x0, z: z0, hh: 29, w: 21, ry: 1.3, c: [.034, .062, .036], tx: .01, tz: -.012 }], grpWalk);
+      COL.push([x0, z0, .66, 'tree']); gx.cur = [5, 0];
+      for (let i = 0; i < 7; i++) { const a = 3.1416 * (.55 + i / 6 * .9), px = x0 + Math.cos(a) * sr(.98, 1.1), pz = z0 + Math.sin(a) * sr(1.0, 1.12) * (i % 2 ? 1 : .96), k = sr(.75, 1.05); stone(gx, px, pz, sr(.34, .5), sr(.26, .36), groundH(px, pz) + sr(.1, .17), groundH(px, pz) - .3, TIMB.map(v => v * k), S, 0); }
+      F.tree = { x: x0, z: z0, r: 5, g: [x0 - .75, y0 + 1.5, z0 + .3] }; }
+    // 3. higher: a boulder lay across the line. She did not go round: it stands in two halves, and the path goes between
+    { const z0 = clearZ(-4.9, 4.9, -121, 3.3), y0 = groundH(0, z0) + .25, c = 1.74;
+      gx.cur = [5, 0];
+      for (const sd of [-1, 1]) { rock(0, y0, z0, 4.4, 3.0, 3.1, [.40, .385, .36], 7.3, p => { if (p[0] * sd >= c) return null; const f = Math.sqrt(1 - (c / 4.4) * (c / 4.4)) * .94, q = Math.hypot((p[1] - y0) / 3.0, (p[2] - z0) / 3.1); if (q > f) { p[1] = y0 + (p[1] - y0) * f / q; p[2] = z0 + (p[2] - z0) * f / q; } p[0] = sd * c; return [-sd, 0, 0]; }, .85);
+        BOX.push(sd > 0 ? [c, 3.3, z0 - 3.0, z0 + 3.0, 'rock'] : [-3.3, -c, z0 - 3.0, z0 + 3.0, 'rock'], sd > 0 ? [3.3, 4.7, z0 - 2.3, z0 + 2.3, 'rock'] : [-4.7, -3.3, z0 - 2.3, z0 + 2.3, 'rock']); }
+      F.rock = { x: 0, z: z0, r: 6.5, g: [c - .1, y0 + 1.6, z0 + .4] }; }
+    // 4. in the wood, off to the right: the easy way she tried first. It bends with the slope, fourteen stones, and stops
+    { const tr = COL.filter(c => c[3] === 'tree' && c[0] > 3 && c[0] < 25 && c[1] < -50 && c[1] > -110), zb = -72; let last = null, mid = null; gx.cur = [5, 0];
+      for (let i = 0; i < 14; i++) { const s = i / 13; let x = 5.6 + 13.6 * s + sr(-.12, .12), z = zb - 9.5 * Math.sin(s * 1.7) + sr(-.12, .12);
+        for (let t = 0; t < 8 && tr.some(c => Math.hypot(c[0] - x, c[1] - z) < c[2] + .62); t++) z += (t % 2 ? -1 : 1) * (.5 + t * .35);
+        const y = groundH(x, z), k = sr(.5, .72); stone(gx, x, z, sr(.62, .9), sr(.46, .6), y + sr(.05, .1), y - .32, [TIMB[0] * k * .8, TIMB[1] * k * .98, TIMB[2] * k * .74], S, 0);
+        last = [x, y, z]; if (i === 9) mid = [x, y, z]; }
+      F.bend = { x: mid[0], z: mid[2], r: 5.5, g: [last[0], last[1] + .7, last[2]] }; }
+    // 5. deeper in, on the left: a peeled bar between two trees that were already the right distance apart; the middle of it is polished
+    { const tt = lists.slice(0, NV).flat().filter(t => t.x < -8.6 && t.x > -15 && t.z < -130 && t.z > -235); let best = null;
+      for (const a of tt) for (const b of tt) { if (a === b || a.x > b.x) continue; const d = Math.hypot(a.x - b.x, a.z - b.z); if (d < 1.9 || d > 2.9) continue; const sc = Math.abs((a.z + b.z) / 2 + 175) + Math.abs(d - 2.3) * 20; if (!best || sc < best[0]) best = [sc, a, b]; }
+      if (best) { const a = best[1], b = best[2], y = Math.max(groundH(a.x, a.z), groundH(b.x, b.z)) + 2.26, ux = (b.x - a.x), uz = (b.z - a.z), d = Math.hypot(ux, uz), ex = ux / d, ez = uz / d;
+        const P = t => [a.x + ex * t, y, a.z + ez * t], dark = PEEL.map(v => v * .62), shine = [.66, .52, .33];
+        gx.cur = [0, 0]; pole(P(-.42), P(d * .3), .036, .036, 9, dark, dark); pole(P(d * .3), P(d * .7), .035, .035, 9, shine); pole(P(d * .7), P(d + .42), .036, .036, 9, dark, dark);
+        F.bar = { x: a.x + ux / 2, z: a.z + uz / 2, r: 5, g: [a.x + ux / 2, y, a.z + uz / 2] }; console.log('bar between', a.x.toFixed(1), a.z.toFixed(1), b.x.toFixed(1), b.z.toFixed(1)); } }
+    // 6. round the side of the house, at the back corner by the parapet: her whetstone on a block, worn into a curve
+    { const x0 = 14.25, z0 = SZ - 11.7, y0 = HPAD + HOUSE.T, top = y0 + .56, L = .27, Wd = .085, Hs = .11, SAND = [.56, .47, .33];
+      gx.cur = [0, 0]; gx.cyl([x0, y0 - .02, z0], [x0, top, z0], .31, .29, 14, [.15, .11, .08], [.62, .5, .33]);
+      gx.cur = [5, 0]; const ty = u => top + Hs - .038 * Math.sin(3.1416 * u) * (u > .04 && u < .96 ? 1 : 0), NS = 10;
+      for (let i = 0; i < NS; i++) { const u0 = i / NS, u1 = (i + 1) / NS, xa = x0 - L + 2 * L * u0, xb = x0 - L + 2 * L * u1;
+        fq([xa, ty(u0), z0 - Wd], [xb, ty(u1), z0 - Wd], [xb, ty(u1), z0 + Wd], [xa, ty(u0), z0 + Wd], [0, 1, 0], SAND.map(v => v * (1.05 + .25 * Math.sin(3.1416 * (u0 + u1) / 2))), [0, 0, 0]);
+        for (const s of [-1, 1]) fq([xa, top, z0 + s * Wd], [xb, top, z0 + s * Wd], [xb, ty(u1), z0 + s * Wd], [xa, ty(u0), z0 + s * Wd], [0, 0, s], SAND.map(v => v * .8), [.2, 0, 0]); }
+      for (const s of [-1, 1]) fq([x0 + s * L, top, z0 - Wd], [x0 + s * L, top, z0 + Wd], [x0 + s * L, top + Hs, z0 + Wd], [x0 + s * L, top + Hs, z0 - Wd], [s, 0, 0], SAND.map(v => v * .75), [.2, 0, 0]);
+      COL.push([x0, z0, .36, 'find']); F.whet = { x: x0, z: z0, r: 3.2, g: [x0, top + .45, z0] }; }
+    gx.cur = [0, 0];
+    const fm = new THREE.Mesh(gx.build(), solidMat); fm.frustumCulled = false; fm.userData.noShadow = true; grpWalk.add(fm); for (const m of extraMesh) grpWalk.add(m);
+    console.log('finds', JSON.stringify(Object.fromEntries(Object.entries(F).map(([k, v]) => [k, [+v.x.toFixed(1), +v.z.toFixed(1)]])))); }
 }
 
 // ---------- grass along the edges of the cut (walk only) ----------
@@ -986,7 +1072,7 @@ function drawType() {
   x.font = `400 38px ${serif}`; x.letterSpacing = '0px';
   LINE.forEach((s, i) => [...s].forEach((ch, j) => x.fillText(ch, 912 - i * 64, 1330 + i * 58 + j * 56)));   // set upright, parallel to the cut
 }
-(async () => { try { await Promise.race([Promise.all([document.fonts.load('400 96px "Noto Serif SC"', '小满的轻点或拖动走进去分享门关着' + LINE.join('')), document.fonts.load('400 40px "Cormorant Garamond"', 'INNERSCAPE')]), new Promise(r => setTimeout(r, 6000))]); } catch (e) { } drawType(); window.TYPE_READY = true; })();
+(async () => { try { await Promise.race([Promise.all([document.fonts.load('400 96px "Noto Serif SC"', '小满的轻点或拖动走进去分享门关着' + LINE.join('')), document.fonts.load('400 40px "Cormorant Garamond"', 'INNERSCAPE')]), new Promise(r => setTimeout(r, 6000))]); } catch (e) { } drawType(); window.TYPE_READY = true; try { if (typeof FINDS !== 'undefined') { const tx = '山上读到的她你路修到屋前。再往后惊蛰后第五天、正午生的人，手里生来就有这一条直的。山只是把它照出来。这句只对你说，只说这一次。分享这张接着走推窗' + FINDS.map(f => f.key + f.read + f.cap).join(''); await Promise.race([Promise.all(['300 29px', '400 34px', '500 62px'].map(w => document.fonts.load(w + ' "Noto Serif SC"', tx))), new Promise(r => setTimeout(r, 6000))]); } } catch (e) { } window.CARD_FONTS = true; if (mode === 'card') drawCard(); })();
 
 // ---------- walking: where you can stand ----------
 const $ = id => document.getElementById(id);
@@ -1119,6 +1205,7 @@ function setWorld(walk) {
   LOD.poster.visible = !walk; LOD.walk.visible = walk; LOD.wide.visible = walk || wideHome; U.uWalk.value = walk ? 1 : 0;
   for (const im of LOD.grass) im.visible = walk && !!im.userData.near;
   for (const o of LOD.inside) o.visible = walk && camera.position.z < SZ + 45;
+  if (LOD.glint) LOD.glint.visible = walk && mode === 'walk';
   const n = walk ? NEAR_WALK : 1, f = walk ? 6000 : 9000; if (camera.near !== n || camera.far !== f) { camera.near = n; camera.far = f; camera.updateProjectionMatrix(); }
 }
 // everything the way down will need - every program, every buffer, every texture, the near trees, the grass, the dissolve - is built and sent to the GPU before the first frame is shown
@@ -1217,20 +1304,10 @@ function walkStep(dt) {
     doorT = Math.min(1, doorT + dt / 2.1); const e = sm5(doorT); U.uDoor.value = e; LOD.setDoor(e * 1.5);
     if (doorT > .72 && !DOORC.shut.off) { DOORC.shut.off = true; for (const c of DOORC.open) c.off = false; }
   }
-  let cap = atDoor ? '推门' : '';
-  if (!cap && lz < 1.5 && lz > IN.Z0 && P.x > IN.X0 && P.x < IN.X1) {
-    const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
-    for (const f of FINDS) { if ((f[4] || 0) !== P.lv) continue; const dx = f[0] - P.x, dz = f[1] - lz, d = Math.hypot(dx, dz); if (d < f[2] && (d < .5 || (dx * fx + dz * fz) / d > .45)) { cap = f[3]; break; } }
-  }
-  if (cap !== capOn) { capOn = cap; if (cap) { capEl.textContent = cap; capEl.classList.toggle('long', cap.length > 3); } document.body.classList.toggle('door', !!cap && HUD); }
+  findStep(dt, atDoor);
 }
 // ---------- the door, and the four things in the room that say something when you stand at them ----------
-const capEl = $('cap'), FINDS = [
-  [0, 1.1, 1.3, '从这扇窗下去，一直到山脚', 1],
-  [IN.X0, -4.4, 2.7, '锯、撬杠、锤、斧，从长到短，每一件都挂回原处'],
-  [IN.X1, -1.55, 2.4, '整座山画满了等高线，只有一条是直的'],
-  [IN.X0 + .2, -.6, 2.0, '放线的木桩，顶上一道红漆，绳还缠在最后一根上'],
-];
+const capEl = $('cap');
 let doorGo = false, doorT = 0, nearDoor = false, AC = null;
 function audio() { try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) { } return AC; }
 function doorSound() {                          // the pins turning dry in their straps, then both leaves coming to rest
@@ -1247,10 +1324,168 @@ function openDoor(instant) { if (doorGo) return; doorGo = true; if (instant) { d
 if (Q.has('door')) { const v = qf('door', 1); if (v >= 1) openDoor(true); else { doorGo = true; doorT = v; const e = sm5(v); U.uDoor.value = e; LOD.setDoor(e * 1.5); } }   // ?door=1 open, ?door=.5 caught half way
 { let tx = 0, ty = 0, tt = 0;                   // a tap (not a drag) anywhere while standing at the door pushes it
   canvas.addEventListener('pointerdown', e => { audio(); tx = e.clientX; ty = e.clientY; tt = performance.now(); });
-  canvas.addEventListener('pointerup', e => { if (mode === 'walk' && nearDoor && Math.hypot(e.clientX - tx, e.clientY - ty) < 12 && performance.now() - tt < 600) openDoor(); });
-  addEventListener('keydown', e => { audio(); if (mode === 'walk' && nearDoor && (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'Space')) openDoor(); });
+  canvas.addEventListener('pointerup', e => { if (mode === 'walk' && Math.hypot(e.clientX - tx, e.clientY - ty) < 12 && performance.now() - tt < 600) doAct(); });
+  addEventListener('keydown', e => { audio(); if (mode === 'walk' && !e.repeat && (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'Space')) doAct(); });
   joyEl.addEventListener('pointerdown', audio); }
 Object.assign(window.__walk, { keys, joy, sim: walkStep, IN, openDoor, door: () => ({ go: doorGo, t: doorT }) });
+// ---------- reading her: ten things to come upon, a tally cut in the corner, a nudge when it has been quiet, the window, the card ----------
+const OWNER = Q.has('k'), WHO = OWNER ? '你' : '她', FY = HT + IN.F, LF = LOD.finds;
+const FINDS = [
+  { id: 'window', x: 0, z: SZ + 1.1, r: 1.3, lv: 1, room: 1, cap: '从这扇窗下去，一直到山脚', key: '看得全', read: '{w}爬到最高，不为别的，就为回头把自己走的那条看全。' },
+  { id: 'tools', x: IN.X0, z: SZ - 4.4, r: 2.7, room: 1, g: [IN.X0 + .32, FY + 1.5, SZ - 4.4], cap: '锯、撬杠、锤、斧，从长到短，每一件都挂回原处', key: '自己的规矩', read: '规矩是{w}自己定的，没人看着也照做。所以{w}要什么，伸手就在。' },
+  { id: 'map', x: IN.X1, z: SZ - 1.55, r: 2.4, room: 1, g: [IN.X1 - .14, FY + 1.6, SZ - 1.55], cap: '整座山画满了等高线，只有一条是直的', key: '不绕', read: '别人给{w}一百条路，{w}只要一条。认准了，就不绕。' },
+  { id: 'stakes', x: IN.X0 + .2, z: SZ - .6, r: 2.0, room: 1, g: [IN.X0 + .5, FY + 1.05, SZ - .6], cap: '放线的木桩，顶上一道红漆，绳还缠在最后一根上', key: '先量过', read: '{w}看着冲，其实每一步都先量过。敢，是因为算过了。' },
+  { id: 'spring', cap: '石头凿的水槽，接着一根引水的木头，沿上倒扣着一只杯子', key: '硬，但不独', read: '路是{w}一个人开的，水是留给后来人的。{w}硬，但不独。' },
+  { id: 'tree', cap: '一路的树都放倒了，只这一棵还站着，根上垫了一圈石头', key: '有分寸', read: '{w}下手快。可哪一棵不该动，{w}一眼就知道。' },
+  { id: 'rock', cap: '一块大石头挡在线上，从中间劈开，两半的纹路还对得上', key: '硬的不躲', read: '挡在线上的，{w}不躲也不吵，直接从中间过去。花多久都行。' },
+  { id: 'bend', cap: '林子里一段弯着上去的石阶，铺到第十四块，没有第十五块', key: '错了就走', read: '好走的那条{w}试过。不对，转身就走，十四块石头一块也不心疼。' },
+  { id: 'bar', cap: '两棵树中间架着一根剥了皮的杆，当中一段磨得发亮', key: '天天来', read: '没人催，{w}也天天来。{w}的力气不是天生的，是一下一下攒的。' },
+  { id: 'whet', cap: '屋后墙角一块磨石，中间磨下去一道弯', key: '磨出来的快', read: '{w}话快、眼睛准，都是磨出来的。刃口，{w}自己最在意。' },
+].filter(f => f.room || LF[f.id]);
+for (const f of FINDS) { if (LF[f.id]) Object.assign(f, LF[f.id]); f.read = f.read.replace(/\{w\}/g, WHO); f.found = f.open = false; f.visits = 0; }
+const ST = { order: [], clock: 0, lastNew: 0, lastHint: -1e9, nudge: null, nudgeT: 0, cur: null, act: '', ready: false, done: false, restoring: false };
+const HINT = qf('hint', 75), LSK = 'innerscape.w1', PERSIST = !Q.has('found') && !Q.has('fresh') && !Q.has('norender');
+const save = () => { if (!PERSIST) return; try { localStorage.setItem(LSK, JSON.stringify({ f: ST.order.map(f => f.id), o: FINDS.filter(f => f.open).map(f => f.id), d: ST.done })); } catch (e) { } };
+// the glints: one small point of light on each thing not yet found; found, it goes out
+const GL = FINDS.filter(f => f.g), glK = new Float32Array(GL.length + 1), glGeo = new THREE.BufferGeometry();
+{ const gp = []; for (const f of GL) gp.push(f.g[0], f.g[1], f.g[2]); gp.push(0, FY + 8.0, SZ + 1.55); glK.fill(1); glK[GL.length] = 0;
+  glGeo.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); glGeo.setAttribute('k', new THREE.BufferAttribute(glK, 1));
+  const gm = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `uniform float uT, uPx; attribute float k; varying float vK;
+      void main(){ vec4 mv = viewMatrix*vec4(position,1.); gl_Position = projectionMatrix*mv; float d = max(-mv.z, .3), far = 34.*k*k;
+        float pulse = .5+.5*sin(uT*1.4 + position.x*3.1 + position.z*1.7);
+        vK = k > 0. ? min(k, 1.8)*(.35+.65*pulse)*smoothstep(far, far*.4, d)*smoothstep(1.4, 4., d) : 0.;
+        gl_PointSize = clamp(uPx*(.045+.03*k)/d, 2.5, uPx*.028); }`,
+    fragmentShader: `varying float vK; void main(){ float r = length(gl_PointCoord - .5); float a = exp(-r*r*42.)*1.4 + smoothstep(.5, 0., r)*.1; gl_FragColor = vec4(vec3(1.,.87,.62)*a*vK*1.5, 1.); }` });
+  const pts = new THREE.Points(glGeo, gm); pts.frustumCulled = false; pts.userData.noShadow = true; pts.renderOrder = 7; pts.visible = false; scene.add(pts); LOD.glint = pts; }
+// sound: all of it made here, none of it loaded
+function tone(f0, f1, t0, dur, gain, type, pan) { const a = AC; if (!a || a.state !== 'running') return; const t = a.currentTime + t0, o = a.createOscillator(), g = a.createGain(); o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + Math.min(.02, dur * .3)); g.gain.exponentialRampToValueAtTime(.0008, t + dur); o.connect(g);
+  if (pan !== undefined && a.createStereoPanner) { const p = a.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(a.destination); } else g.connect(a.destination); o.start(t); o.stop(t + dur + .05); }
+let NOISE = null; function noiseBuf() { if (!NOISE) { NOISE = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate); const d = NOISE.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } return NOISE; }
+function hiss(t0, dur, f0, f1, gain, q) { const a = AC; if (!a || a.state !== 'running') return; const t = a.currentTime + t0, s = a.createBufferSource(), bp = a.createBiquadFilter(), g = a.createGain(); s.buffer = noiseBuf(); s.loop = true; bp.type = 'bandpass'; bp.Q.value = q || .8;
+  bp.frequency.setValueAtTime(f0, t); bp.frequency.exponentialRampToValueAtTime(f1, t + dur * .6); bp.frequency.exponentialRampToValueAtTime(f0 * 1.3, t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + dur * .45); g.gain.linearRampToValueAtTime(0, t + dur); s.connect(bp); bp.connect(g); g.connect(a.destination); s.start(t); s.stop(t + dur + .1); }
+const knock = () => { tone(240, 150, 0, .16, .16); tone(900, 420, 0, .05, .05, 'triangle'); hiss(.02, .22, 2400, 1500, .03, 2); };      // a blade taking one notch out of a stick
+function bird(pan) { for (let k = 0; k < 2; k++) for (let i = 0; i < 3; i++) tone(2500 + i * 260, 3300 + i * 240, k * .85 + i * .13, .1, .05, 'sine', pan); hiss(0, 3.2, 500, 900, .035, .6); }   // two phrases from that side, and the wind turning that way
+let WATER = null;
+function waterSound(d) { const a = AC; if (!a || a.state !== 'running') return; if (!WATER) { if (d > 16) return; const s = a.createBufferSource(), bp = a.createBiquadFilter(), g = a.createGain(), lf = a.createOscillator(), lg = a.createGain(); s.buffer = noiseBuf(); s.loop = true; bp.type = 'bandpass'; bp.frequency.value = 2100; bp.Q.value = 1.6; lf.frequency.value = 6.3; lg.gain.value = 600; lf.connect(lg); lg.connect(bp.frequency); g.gain.value = 0; s.connect(bp); bp.connect(g); g.connect(a.destination); s.start(); lf.start(); WATER = g; }
+  WATER.gain.setTargetAtTime(.05 * clampv(1 - d / 15, 0, 1) * (mode === 'walk' ? 1 : 0), a.currentTime, .3); }
+// the tally: one stroke for each thing found, every fifth across the four before it. It never says how many there are.
+const tallyEl = $('tally');
+function notch(quiet) { const i = document.createElement('i'), n = tallyEl.children.length; if (n % 5 === 4) i.className = 'x'; else i.style.transform = `rotate(${((n * 37) % 9) - 4}deg)`; if (quiet) i.style.animation = 'none'; tallyEl.appendChild(i); }
+function discover(f, quiet) {
+  if (f.found) return; f.found = true; ST.order.push(f); ST.lastNew = ST.clock; ST.nudge = null; notch(quiet); const gi = GL.indexOf(f); if (gi >= 0) glK[gi] = 0;
+  if (!quiet) { knock(); save(); }
+  if (ST.order.length >= 3 && !ST.done && !ST.ready) { ST.ready = true; if (!quiet) { tone(196, 294, .5, 1.6, .05); hiss(.3, 4, 300, 1100, .05, .7); } }   // the third: up at the top of the house, the gable window starts to catch the sun
+}
+function nearFind() {
+  const lz = P.z - SZ, inRoom = lz < 1.5 && lz > IN.Z0 && P.x > IN.X0 && P.x < IN.X1, fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
+  for (const f of FINDS) { if ((f.lv || 0) !== P.lv || !!f.room !== inRoom) continue; const dx = f.x - P.x, dz = f.z - P.z, d = Math.hypot(dx, dz); if (d < f.r && (d < .5 || (dx * fx + dz * fz) / d > .45)) return f; }
+  return null;
+}
+let readOn = '', moreOn = false;
+function findStep(dt, atDoor) {
+  const lz = P.z - SZ; ST.clock += dt;
+  let cap = atDoor ? '推门' : '', act = atDoor ? 'door' : '', f = null;
+  if (!cap && ST.ready && !ST.done && P.lv === 1 && lz > .25) { cap = '推窗'; act = 'window'; }
+  if (!cap) { f = nearFind(); if (f) { cap = f.cap; act = 'read'; } }
+  if (f !== ST.cur) { if (f) { f.visits++; if (!f.found) discover(f); else if (f.visits >= 2 && !f.open) { f.open = true; save(); } } ST.cur = f; }      // the second time she comes to it, it says the rest by itself
+  ST.act = act;
+  const rd = f && f.open ? f.read : '', more = !!f && !f.open;
+  if (cap !== capOn || rd !== readOn || more !== moreOn) { capOn = cap; readOn = rd; moreOn = more; if (cap) { $('cap1').textContent = cap; capEl.classList.toggle('long', cap.length > 3); } $('read').textContent = rd; capEl.classList.toggle('open', !!rd); capEl.classList.toggle('more', more); document.body.classList.toggle('door', !!cap && HUD); }
+  // quiet for a while: the nearest thing not yet found shows itself a little more, a bird calls from that side, the wind leans that way. Nothing is written.
+  const left = FINDS.filter(q => !q.found && q.g);
+  if (ST.clock - ST.lastNew > HINT && ST.clock - ST.lastHint > Math.min(40, HINT) && (left.length || (ST.ready && !ST.done))) {
+    let t = null, bd = 1e9; if (ST.ready && !ST.done) t = { x: 0, z: SZ + 1.5, summit: 1 }; else for (const q of left) { const d = Math.hypot(q.x - P.x, q.z - P.z); if (d < bd) { bd = d; t = q; } }
+    ST.lastHint = ST.clock; ST.nudge = t; ST.nudgeT = ST.clock;
+    const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz) || 1, rx = (dx * Math.cos(P.yaw) - dz * Math.sin(P.yaw)) / d; bird(clampv(rx, -1, 1) * .9);
+  }
+  for (let i = 0; i < GL.length; i++) { const q = GL[i]; glK[i] = q.found ? 0 : (ST.nudge === q && ST.clock - ST.nudgeT < 10 ? 1 + 2.6 * Math.sin(3.1416 * (ST.clock - ST.nudgeT) / 10) : 1); }
+  glK[GL.length] = ST.ready && !ST.done ? 3.2 + (ST.nudge && ST.nudge.summit && ST.clock - ST.nudgeT < 10 ? .8 : 0) : 0; glGeo.attributes.k.needsUpdate = true;
+  if (LF.spring) waterSound(Math.hypot(LF.spring.x - P.x, LF.spring.z - P.z));
+}
+function doAct() {
+  if (mode !== 'walk') return;
+  if (ST.act === 'door') openDoor(); else if (ST.act === 'window') startClimax();
+  else if (ST.act === 'read' && ST.cur && !ST.cur.open) { ST.cur.open = true; save(); }
+}
+// ---------- the window: she pushes it, and noon leaves the line. The eye goes out, down the whole cut to the foot, turns - and it is the first picture again, with the mountain lit ----------
+const CX = { t: 0, p0: new THREE.Vector3(), yaw0: Math.PI, pitch0: 0, hold: -1, card: false }, CL = 13.2;
+const homeFov = () => { const a = window.innerWidth / window.innerHeight; return a >= 9 / 16 ? 50 : 2 * Math.atan(Math.tan(25 * Math.PI / 180) * (9 / 16) / a) * 180 / Math.PI; };
+function startClimax() {
+  if (mode !== 'walk') return; const w = FINDS[0]; if (!w.found) discover(w);
+  CX.t = 0; CX.card = false; CX.p0.copy(camera.position); CX.pitch0 = P.pitch; CX.yaw0 = Math.PI + Math.atan2(Math.sin(P.yaw - Math.PI), Math.cos(P.yaw - Math.PI));
+  mode = 'climax'; document.body.classList.add('cine'); document.body.classList.remove('door'); capOn = ''; look.id = -1; joy.x = joy.y = 0; try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { }
+  if (AC && AC.state === 'running') { hiss(0, 12.5, 220, 1500, .16, .5); tone(55, 82.4, .2, 11, .10); tone(110, 164.8, 1.4, 10, .05); tone(880, 440, 0, .5, .03, 'triangle'); }   // the casement, then air and a long low note rising a fifth
+}
+function setClimax(t) {
+  const T1 = 1.5, T2 = 11.6, sm = x => x * x * (3 - 2 * x), a = sm(clampv(t / T1, 0, 1)), u = clampv((t - T1) / (T2 - T1), 0, 1), s = sm5(u), v = sm(smooth(.56, 1, u));
+  const zc = t < T1 ? lerp(CX.p0.z, SZ + 6, a) : lerp(SZ + 6, CAM.z, s), dir = tv.copy(LOOK).sub(CAM).normalize(), yawT = Math.atan2(-dir.x, -dir.z), pitchT = Math.asin(dir.y);
+  const yS = CX.p0.y + .5 * a, yG = groundH(0, zc) + lerp(12, CAM.y - groundH(0, CAM.z), Math.pow(s, 1.35));
+  camera.position.set(lerp(CX.p0.x, CAM.x, Math.max(a * .0, s)), lerp(lerp(yS, yG, smooth(0, .1, s)), CAM.y, v * v), zc);
+  const pitch = lerp(lerp(lerp(CX.pitch0, -.40, a), -.13, smooth(0, .5, u)), pitchT, v), yaw = lerp(lerp(CX.yaw0, Math.PI, a), 2 * Math.PI + yawT, v);
+  eu.set(pitch, yaw, 0); camera.quaternion.setFromEuler(eu);
+  camera.fov = lerp(walkFov(), homeFov(), v); camera.updateProjectionMatrix();
+  U.uOpen.value.set(smooth(0, 2.4, t), lerp(zc + 58, 320, v)); U.uMist.value = 1 - .85 * smooth(0, 3, t);
+  U.tearY.value = lerp(TEAR_W[0], .368, v); U.tearW.value = lerp(TEAR_W[1], qf('ctw', .30), v); U.tearH.value = lerp(TEAR_W[2], qf('cth', .15), v);
+  mFinal.uniforms.vigB.value = v; RAYK = lerp(RAYW, RAY0, v); mFinal.uniforms.bloomK.value = lerp(BLOOMW, 1, v); mFinal.uniforms.expo.value = lerp(EXPW, qf('cex', .9), v);
+}
+function climaxStep(dt) {
+  if (CX.hold < 0) CX.t += dt; setClimax(CX.hold >= 0 ? CX.hold : CX.t);
+  if (CX.t >= CL - 1.2 && !CX.card && CX.hold < 0) showCard();
+}
+// ---------- the card: what was read of her, set on the frame as it stands ----------
+const cardC = $('cardc'); cardC.width = 1080; cardC.height = 1920;
+let ownLineUsed = false;
+function drawCard() {
+  const x = cardC.getContext('2d'), serif = '"Noto Serif SC","Songti SC","STSong","SimSun",serif', lat = '"Cormorant Garamond","Noto Serif SC",serif';
+  x.clearRect(0, 0, 1080, 1920);
+  let ownLine = false; if (OWNER) { let seen = ownLineUsed; try { seen = seen || !!localStorage.getItem(LSK + '.own.' + Q.get('k')); } catch (e) { } ownLine = !seen || CX.ownShown === true; if (ownLine) { CX.ownShown = true; } }
+  const picks = ST.order.slice(0, 4), n = picks.length, gap = n > 3 ? 196 : 214, y0 = 1920 - 300 - (ownLine ? 150 : 0) - n * gap;
+  const g = x.createLinearGradient(0, y0 - 330, 0, 1920); g.addColorStop(0, 'rgba(6,11,12,0)'); g.addColorStop(.3, 'rgba(6,11,12,.62)'); g.addColorStop(1, 'rgba(5,9,10,.93)'); x.fillStyle = g; x.fillRect(0, y0 - 330, 1080, 1920 - y0 + 330);
+  x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.shadowColor = 'rgba(6,10,12,0.6)'; x.shadowBlur = 26; x.fillStyle = 'rgba(248,242,228,0.96)';
+  x.font = `400 60px ${serif}`; x.letterSpacing = '24px'; x.fillText('小满的', 540 + 12, 170);
+  x.font = `400 28px ${lat}`; x.letterSpacing = '22px'; x.fillText('INNERSCAPE', 540 + 11, 222);
+  x.textAlign = 'left'; x.shadowBlur = 14; x.shadowColor = 'rgba(4,8,8,.9)';
+  x.font = `400 26px ${serif}`; x.letterSpacing = '14px'; x.fillStyle = 'rgba(246,238,220,.62)'; x.fillText(`山上读到的${WHO}`, 112, y0 - 96);
+  x.fillStyle = 'rgba(246,238,220,.5)'; x.fillRect(112, y0 - 66, 64, 2);
+  picks.forEach((f, i) => { const y = y0 + i * gap;
+    x.font = `500 62px ${serif}`; x.letterSpacing = '8px'; x.fillStyle = 'rgba(250,244,230,.98)'; x.fillText(f.key, 108, y + 62);
+    x.font = `300 29px ${serif}`; x.letterSpacing = '2px'; x.fillStyle = 'rgba(246,238,220,.84)';
+    let line = '', yy = y + 116; for (const ch of f.read) { if (x.measureText(line + ch).width > 850) { x.fillText(line, 112, yy); line = ''; yy += 46; } line += ch; } x.fillText(line, 112, yy); });
+  let yb = y0 + n * gap + 40;
+  x.font = `400 34px ${serif}`; x.letterSpacing = '6px'; x.fillStyle = 'rgba(250,244,230,.9)'; x.fillText('路修到屋前。再往后', 112, yb + 34);
+  const wq = x.measureText('路修到屋前。再往后').width; x.fillStyle = 'rgba(246,238,220,.55)'; x.fillRect(112 + wq + 16, yb + 38, 968 - 112 - wq - 16, 2);        // the last line is hers to finish
+  if (ownLine) { yb += 112; x.fillStyle = 'rgba(255,214,150,.92)'; x.font = `400 27px ${serif}`; x.letterSpacing = '3px'; x.fillText('惊蛰后第五天、正午生的人，手里生来就有这一条直的。', 112, yb + 30); x.fillText('山只是把它照出来。这句只对你说，只说这一次。', 112, yb + 76); }
+  // her tally, as it stood
+  const ty = 1920 - 84; x.fillStyle = 'rgba(246,238,220,.6)'; for (let i = 0; i < ST.order.length; i++) { if (i % 5 === 4) { x.save(); x.translate(112 + (i - 2.5) * 14, ty - 12); x.rotate(-.42); x.fillRect(-34, -1.5, 68, 3); x.restore(); } else { x.save(); x.translate(112 + i * 14, ty - 12); x.rotate((((i * 37) % 9) - 4) * .0175); x.fillRect(-1.5, -14, 3, 28); x.restore(); } }
+  x.letterSpacing = '0px'; window.__cardInfo = { owner: OWNER, ownLine, who: WHO, keys: picks.map(f => f.key), n: ST.order.length };
+}
+function showCard() { CX.card = true; mode = 'card'; ST.done = true; drawCard(); if (CX.ownShown) { ownLineUsed = true; if (PERSIST || Q.has('k')) try { if (!Q.has('keepown')) localStorage.setItem(LSK + '.own.' + Q.get('k'), '1'); } catch (e) { } CX.ownShown = 'drawn'; } document.body.classList.add('card'); save(); }
+function closeCard() {
+  if (mode !== 'card') return; document.body.classList.add('blink'); document.body.classList.remove('card');
+  setTimeout(() => { mode = 'walk'; U.tearY.value = TEAR_W[0]; U.tearW.value = TEAR_W[1]; U.tearH.value = TEAR_W[2]; mFinal.uniforms.vigB.value = 0; RAYK = RAYW; mFinal.uniforms.bloomK.value = BLOOMW; mFinal.uniforms.expo.value = EXPW; U.uMist.value = 1; U.uOpen.value.set(.3, 320);     // she is back at the window; the wood below stays a little lighter than it was
+    document.body.classList.remove('cine', 'blink'); document.body.classList.add('after'); }, NORENDER ? 0 : 420);
+}
+function reopenCard() { if (mode !== 'walk' || !ST.done) return; CX.p0.copy(camera.position); CX.pitch0 = P.pitch; CX.yaw0 = Math.PI; CX.t = CL; mode = 'climax'; CX.card = false; document.body.classList.add('cine'); document.body.classList.remove('door'); capOn = ''; setClimax(CL); showCard(); }
+$('cardgo').addEventListener('click', e => { e.stopPropagation(); closeCard(); });
+tallyEl.addEventListener('click', e => { e.stopPropagation(); reopenCard(); });
+$('cardshare').addEventListener('click', async e => {
+  e.stopPropagation();
+  const url = location.origin + location.pathname, data = { title: '小满的 Innerscape', text: LINE.join('，'), url };
+  let blob = null; try { blob = await posterBlob(cardC); } catch (_) { }
+  if (blob) { try { const f = new File([blob], 'innerscape-card.jpg', { type: 'image/jpeg' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share(Object.assign({ files: [f] }, data)); return; } } catch (er) { if (er && er.name === 'AbortError') return; } }
+  if (blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'innerscape-card.jpg'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+  try { await navigator.clipboard.writeText(url); toast(blob ? '图已保存 · 链接已复制' : '链接已复制'); } catch (er) { toast(blob ? '图已保存' : url); }
+});
+// what was found on an earlier visit is still found; ?found=a,b,c and ?open=a set a state up for a picture or a test
+{ let r = null; if (PERSIST) try { r = JSON.parse(localStorage.getItem(LSK) || 'null'); } catch (e) { }
+  const ids = Q.has('found') ? Q.get('found').split(',') : (r && r.f) || [], op = Q.has('open') ? Q.get('open').split(',') : (r && r.o) || [];
+  for (const id of ids) { const f = FINDS.find(q => q.id === id); if (f) { discover(f, true); f.visits = 1; } }
+  for (const id of op) { const f = FINDS.find(q => q.id === id); if (f) f.open = true; }
+  if (r && r.d && !Q.has('found')) { ST.done = true; ST.ready = false; U.uOpen.value.set(.3, 320); document.body.classList.add('after'); } }
+window.__ex = { FINDS, ST, CX, CL, startClimax, setClimax, closeCard, reopenCard, doAct, discover, card: () => window.__cardInfo, mode: () => mode, cardBlob: () => posterBlob(cardC) };
 const T0 = performance.now(), STEPM = Q.has('step');   // ?step=1: no clock - the test advances time itself, frame by frame, with __step(seconds)
 let INSTANT = false;
 function tick(now) {
@@ -1268,6 +1503,8 @@ function tick(now) {
     U.tearY.value = lerp(.368, TEAR_W[0], e); U.tearW.value = lerp(.115, TEAR_W[1], e); U.tearH.value = lerp(.064, TEAR_W[2], e);
     mFinal.uniforms.vigB.value = 1 - e; RAYK = lerp(RAY0, RAYW, e); mFinal.uniforms.bloomK.value = lerp(1, BLOOMW, e); mFinal.uniforms.expo.value = lerp(1, EXPW, e);
     if (flyT >= 1) { mode = 'walk'; xfA = 1; KAR = 1; U.uMist.value = 1; if (HUD) document.body.classList.add('walk'); setTimeout(() => document.body.classList.add('hintoff'), 7000); }
+  } else if (mode === 'climax' || mode === 'card') {
+    climaxStep(dt);
   } else {
     walkStep(dt);
   }
@@ -1282,7 +1519,7 @@ function tick(now) {
   if (dirty) { dirty = false; resizeWalk(); }      // a change of size is always followed by a frame in the same turn: the canvas is never shown empty
   if (!NORENDER) renderWalk(); else setWorld(mode !== 'home'); fcount++;
   if (fcount === 1) { document.body.classList.add('live'); console.log('first live frame', Math.round(performance.now() - PAGE0), 'ms after script start, q', qual, rw + 'x' + rh); }
-  if (fcount === (FREEZE || 3)) { const fin = () => { if (mode === 'home' && !window.TYPE_READY) return setTimeout(fin, 100); window.READY = true; }; fin(); }
+  if (fcount === (FREEZE || 3)) { const fin = () => { if ((mode === 'home' && !window.TYPE_READY) || (mode === 'card' && !window.CARD_FONTS)) return setTimeout(fin, 100); window.READY = true; }; fin(); }
   if (adaptive && fcount > 2) {                 // resolution: settled once, in the first quarter second (the canvas is still fading in); after that it only ever drops, only after a long drag, never on the way down
     qsince++; if (qsince > 3) ema = ema * .85 + rdt * .15;
     if (!qset) { if (mode === 'home' && qsince > 14) { qset = true; const q1 = ema < .024 ? 1 : ema > .045 ? Math.max(.35, qual * .75) : qual; if (q1 !== qual) { qual = q1; dirty = true; qsince = 0; ema = .033; console.log('quality set', qual.toFixed(2)); } } }
@@ -1296,12 +1533,12 @@ const wake = e => { if (mode !== 'home' || (e.target && e.target.closest && e.ta
 addEventListener('pointerdown', wake, true); addEventListener('wheel', wake, { passive: true });
 addEventListener('keydown', e => { if (!e.metaKey && !e.ctrlKey && !e.altKey && !['Tab', 'Escape', 'F5', 'F11', 'F12'].includes(e.key)) wake(e); });
 // share: the picture is taken from the live frame at that moment - the poster's 9:16 cut of it, the type set on top
-async function posterBlob() {
+async function posterBlob(over) {
   const q0 = qual; if (qual < 1) { qual = 1; resizeWalk(); }
   renderWalk();
   const c = document.createElement('canvas'); c.width = 1080; c.height = 1920; const x = c.getContext('2d');
   const a = rw / rh; let sw = rw, sh = rh; if (a >= 9 / 16) sw = rh * 9 / 16; else sh = rw * 16 / 9;
-  x.drawImage(canvas, (rw - sw) / 2, (rh - sh) / 2, sw, sh, 0, 0, 1080, 1920); x.drawImage(tc, 0, 0);
+  x.drawImage(canvas, (rw - sw) / 2, (rh - sh) / 2, sw, sh, 0, 0, 1080, 1920); x.drawImage(over || tc, 0, 0);
   if (q0 !== qual) { qual = q0; resizeWalk(); renderWalk(); }
   return new Promise(r => c.toBlob(r, 'image/jpeg', .92));
 }
@@ -1318,7 +1555,7 @@ $('share').addEventListener('click', async e => {
 if (!HUD) document.body.classList.add('nohud');
 
 document.body.classList.add('home', 'ready');
-if (Q.has('go')) { U.tearY.value = TEAR_W[0]; U.tearW.value = TEAR_W[1]; U.tearH.value = TEAR_W[2]; mFinal.uniforms.vigB.value = 0; RAYK = RAYW; mFinal.uniforms.bloomK.value = BLOOMW; mFinal.uniforms.expo.value = EXPW; if (!Q.has('q')) qual = 1; enter(true); }
+if (Q.has('go')) { U.tearY.value = TEAR_W[0]; U.tearW.value = TEAR_W[1]; U.tearH.value = TEAR_W[2]; mFinal.uniforms.vigB.value = 0; RAYK = RAYW; mFinal.uniforms.bloomK.value = BLOOMW; mFinal.uniforms.expo.value = EXPW; if (!Q.has('q')) qual = 1; enter(true); if (Q.has('cx')) { mode = 'walk'; camera.position.set(P.x, P.y, P.z); startClimax(); const t = qf('cx', 99); if (t >= CL) { CX.t = CL; setClimax(CL); if (Q.get('card') !== '0') showCard(); else CX.hold = CL; } else CX.hold = t; } }
 else homeCam();
 resizeWalk(); if (!NORENDER) { const w0 = performance.now(); warm(); console.log('warm', Math.round(performance.now() - w0), 'ms'); }
 if (STEPM) { let sim = T0; last = T0; window.__step = s => { sim += s * 1000; tick(sim); }; window.__step(0); window.__step(1 / 30); window.__step(1 / 30); }

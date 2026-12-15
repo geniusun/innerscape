@@ -56,7 +56,7 @@ const inPage = () => {
     const inb = t => Math.abs(t.x) < w.XB - 1 && t.z < w.ZB1 - 1 && t.z > w.ZB0 + 1;
     const trees = (by.tree || []).filter(inb);
     out.push(...pick(trees.filter(t => Math.abs(t.x) < 15), 8).map(t => (t.k = 'tree(near build)', t)), ...pick(trees.filter(t => Math.abs(t.x) >= 15), 6).map(t => (t.k = 'tree(far build)', t)));
-    out.push(...pick((by.stump || []).filter(inb), 8), ...pick((by.stack || []).filter(inb), 5), ...(by.block || []), ...(by.post || []), ...(by.bench || []), ...(by.firewood || []), ...(by.door || []), ...(by.leaf || []), ...(by.hearth || []), ...(by.table || []), ...(by.tools || []), ...(by.stakes || []), ...(by.stool || []), ...(by.newel || []), ...(by.stairpost || []), ...(by.stairfoot || []));
+    out.push(...pick((by.stump || []).filter(inb), 8), ...pick((by.stack || []).filter(inb), 5), ...(by.block || []), ...(by.post || []), ...(by.bench || []), ...(by.firewood || []), ...(by.door || []), ...(by.leaf || []), ...(by.hearth || []), ...(by.table || []), ...(by.tools || []), ...(by.stakes || []), ...(by.stool || []), ...(by.newel || []), ...(by.stairpost || []), ...(by.stairfoot || []), ...(by.find || []), ...(by.rock || []));
     for (const b of (by.wall || []).concat(by.parapet || [])) { const c = b.box;     // long things: aim at several points along each face
       const L = [[c[0], (c[2] + c[3]) / 2], [c[1], (c[2] + c[3]) / 2], [(c[0] + c[1]) / 2, c[2]], [(c[0] + c[1]) / 2, c[3]], [c[0], c[2]], [c[1], c[2]], [c[0], c[3]], [c[1], c[3]], [c[0] * .7 + c[1] * .3, c[3]], [c[0] * .3 + c[1] * .7, c[3]]];
       for (const q of L) out.push({ k: b.k, x: q[0], z: q[1], r: 0 }); }
