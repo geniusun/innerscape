@@ -889,11 +889,11 @@ const treeMat = mat(`
       const wmesh = new THREE.Mesh(wg, wm); wmesh.frustumCulled = false; wmesh.userData.noShadow = true; wmesh.renderOrder = 4; extraMesh.push(wmesh);
       COL.push([x0, z0, .74, 'find']); F.spring = { x: x0, z: z0, r: 4.2, g: [x0 + .1, top + .5, z0] }; }
     // 2. on the line itself: the one tree she did not fell. The stones run past its foot; she packed a kerb round the root.
-    { const x0 = 2.55, z0 = clearZ(1.6, 3.6, -44, 1.5), y0 = groundH(x0, z0);
-      inst(geoNear[1], [{ x: x0, z: z0, hh: 29, w: 21, ry: 1.3, c: [.034, .062, .036], tx: .01, tz: -.012 }], grpWalk);
-      COL.push([x0, z0, .66, 'tree']); gx.cur = [5, 0];
-      for (let i = 0; i < 7; i++) { const a = 3.1416 * (.55 + i / 6 * .9), px = x0 + Math.cos(a) * sr(.98, 1.1), pz = z0 + Math.sin(a) * sr(1.0, 1.12) * (i % 2 ? 1 : .96), k = sr(.75, 1.05); stone(gx, px, pz, sr(.34, .5), sr(.26, .36), groundH(px, pz) + sr(.1, .17), groundH(px, pz) - .3, TIMB.map(v => v * k), S, 0); }
-      F.tree = { x: x0, z: z0, r: 5, g: [x0 - .75, y0 + 1.5, z0 + .3] }; }
+    { const x0 = 3.05, z0 = clearZ(2.1, 4.0, -44, 1.5), y0 = groundH(x0, z0);
+      LOD.kept = inst(geoNear[1], [{ x: x0, z: z0, hh: 24, w: 12.5, ry: 1.3, c: [.034, .062, .036], tx: .01, tz: -.012 }], grpWalk);
+      COL.push([x0, z0, .44, 'tree']); gx.cur = [5, 0];
+      for (let i = 0; i < 7; i++) { const a = 3.1416 * (.55 + i / 6 * .9), px = x0 + Math.cos(a) * sr(.78, .9), pz = z0 + Math.sin(a) * sr(.8, .92) * (i % 2 ? 1 : .96), k = sr(.75, 1.05); stone(gx, px, pz, sr(.34, .5), sr(.26, .36), groundH(px, pz) + sr(.1, .17), groundH(px, pz) - .3, TIMB.map(v => v * k), S, 0); }
+      F.tree = { x: x0, z: z0, r: 5, g: [x0 - .55, y0 + 1.5, z0 + .3] }; }
     // 3. higher: a boulder lay across the line. She did not go round: it stands in two halves, and the path goes between
     { const z0 = clearZ(-5.5, 5.5, -121, 3.7), y0 = groundH(0, z0) + .2, c = 1.74;
       gx.cur = [5, 0];
@@ -1210,6 +1210,7 @@ function setWorld(walk) {
   for (const im of LOD.grass) im.visible = walk && !!im.userData.near;
   for (const o of LOD.inside) o.visible = walk && camera.position.z < SZ + 45;
   if (LOD.glint) LOD.glint.visible = walk && mode === 'walk';
+  if (LOD.kept) LOD.kept.visible = mode !== 'climax' && mode !== 'card';
   const n = walk ? NEAR_WALK : 1, f = walk ? 6000 : 9000; if (camera.near !== n || camera.far !== f) { camera.near = n; camera.far = f; camera.updateProjectionMatrix(); }
 }
 // everything the way down will need - every program, every buffer, every texture, the near trees, the grass, the dissolve - is built and sent to the GPU before the first frame is shown
@@ -1428,7 +1429,7 @@ function setClimax(t) {
   const zc = t < T1 ? lerp(CX.p0.z, SZ + 6, a) : lerp(SZ + 6, CAM.z, s), dir = tv.copy(LOOK).sub(CAM).normalize(), yawT = Math.atan2(-dir.x, -dir.z), pitchT = Math.asin(dir.y);
   const yS = CX.p0.y + .5 * a, yG = groundH(0, zc) + lerp(12, CAM.y - groundH(0, CAM.z), Math.pow(s, 1.35));
   camera.position.set(lerp(CX.p0.x, CAM.x, Math.max(a * .0, s)), lerp(lerp(yS, yG, smooth(0, .1, s)), CAM.y, v * v), zc);
-  const pitch = lerp(lerp(lerp(CX.pitch0, -.40, a), -.13, smooth(0, .5, u)), pitchT, v), yaw = lerp(lerp(CX.yaw0, Math.PI, a), 2 * Math.PI + yawT, v);
+  const pitch = lerp(lerp(lerp(CX.pitch0, -.44, a), -.34, smooth(0, .5, u)), pitchT, v), yaw = lerp(lerp(CX.yaw0, Math.PI, a), 2 * Math.PI + yawT, v);
   eu.set(pitch, yaw, 0); camera.quaternion.setFromEuler(eu);
   camera.fov = lerp(walkFov(), homeFov(), v); camera.updateProjectionMatrix();
   U.uOpen.value.set(smooth(0, 2.4, t), lerp(zc + 58, 320, v)); U.uMist.value = 1 - .85 * smooth(0, 3, t);
@@ -1445,7 +1446,7 @@ let ownLineUsed = false;
 function drawCard() {
   const x = cardC.getContext('2d'), serif = '"Noto Serif SC","Songti SC","STSong","SimSun",serif', lat = '"Cormorant Garamond","Noto Serif SC",serif';
   x.clearRect(0, 0, 1080, 1920);
-  let ownLine = false; if (OWNER) { let seen = ownLineUsed; try { seen = seen || !!localStorage.getItem(LSK + '.own.' + Q.get('k')); } catch (e) { } ownLine = !seen || CX.ownShown === true; if (ownLine) { CX.ownShown = true; } }
+  const ownLine = !!CX.own;
   const picks = ST.order.slice(0, 3), n = picks.length, gap = 214, y0 = 1920 - 300 - (ownLine ? 150 : 0) - n * gap;
   const g = x.createLinearGradient(0, y0 - 330, 0, 1920); g.addColorStop(0, 'rgba(6,11,12,0)'); g.addColorStop(.3, 'rgba(6,11,12,.62)'); g.addColorStop(1, 'rgba(5,9,10,.93)'); x.fillStyle = g; x.fillRect(0, y0 - 330, 1080, 1920 - y0 + 330);
   x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.shadowColor = 'rgba(6,10,12,0.6)'; x.shadowBlur = 26; x.fillStyle = 'rgba(248,242,228,0.96)';
@@ -1466,7 +1467,10 @@ function drawCard() {
   const ty = 1920 - 84; x.fillStyle = 'rgba(246,238,220,.6)'; for (let i = 0; i < ST.order.length; i++) { if (i % 5 === 4) { x.save(); x.translate(112 + (i - 2.5) * 14, ty - 12); x.rotate(-.42); x.fillRect(-34, -1.5, 68, 3); x.restore(); } else { x.save(); x.translate(112 + i * 14, ty - 12); x.rotate((((i * 37) % 9) - 4) * .0175); x.fillRect(-1.5, -14, 3, 28); x.restore(); } }
   x.letterSpacing = '0px'; window.__cardInfo = { owner: OWNER, ownLine, who: WHO, keys: picks.map(f => f.key), n: ST.order.length };
 }
-function showCard() { CX.card = true; mode = 'card'; ST.done = true; drawCard(); if (CX.ownShown) { ownLineUsed = true; if (PERSIST || Q.has('k')) try { if (!Q.has('keepown')) localStorage.setItem(LSK + '.own.' + Q.get('k'), '1'); } catch (e) { } CX.ownShown = 'drawn'; } document.body.classList.add('card'); save(); }
+function showCard() { CX.card = true; mode = 'card'; ST.done = true;
+  let seen = ownLineUsed; try { seen = seen || !!localStorage.getItem(LSK + '.own.' + Q.get('k')); } catch (e) { }
+  CX.own = OWNER && !seen; if (CX.own) { ownLineUsed = true; try { localStorage.setItem(LSK + '.own.' + Q.get('k'), '1'); } catch (e) { } }      // said to the owner once, on the first card, and never again
+  drawCard(); document.body.classList.add('card'); save(); }
 function closeCard() {
   if (mode !== 'card') return; document.body.classList.add('blink'); document.body.classList.remove('card');
   setTimeout(() => { mode = 'walk'; U.tearY.value = TEAR_W[0]; U.tearW.value = TEAR_W[1]; U.tearH.value = TEAR_W[2]; mFinal.uniforms.vigB.value = 0; RAYK = RAYW; mFinal.uniforms.bloomK.value = BLOOMW; mFinal.uniforms.expo.value = EXPW; U.uMist.value = 1; U.uOpen.value.set(.3, 320);     // she is back at the window; the wood below stays a little lighter than it was
