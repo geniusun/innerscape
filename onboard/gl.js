@@ -17,6 +17,7 @@ float shape(vec3 p){
   vec3 e=p-uG;float r2=dot(e,e);
   float m=mix(1.,.1+2.3*exp(-r2*.085),uCond*.92);
   m*=mix(1.,.04+1.5*exp(-max(p.y-.1,0.)*1.5)*smoothstep(1.5,6.,p.z),uSettle);
+  m*=1.-.9*smoothstep(0.,.5,uRidge)*(1.-smoothstep(5.,8.5,p.z));
   float sq=(p.y-uCl.y)*uK1*uK1*7.;m*=exp(-sq*sq);
   return m;
 }
@@ -83,17 +84,19 @@ void main(){
     if(float(i)>=uSteps||t>tmax||T<.015)break;
     float dt=(t*.15+.07)*sk,tt=t+dt*jit;
     if(tt<tmax){
-      vec3 q=ro+rd*tt;vec3 tl=uLp-q;float dl=length(tl);tl/=dl;float d=dHi(q)+.012*(1.-uK1);
+      vec3 q=ro+rd*tt;vec3 tl=uLp-q;float dl=length(tl);tl/=dl;float d=dHi(q)+.012*(1.-uK1)*(1.-.55*op);
       d+=.03*exp(-dl*dl/(uDL*uDL*.12))*(1.-uK1)*(1.-.6*uSettle);
       // light from the line
       vec3 w=q-uCl;float s=clamp(dot(w,uLd),-2.*uLh,2.*uLh);vec3 lv=w-uLd*s;
       float ll=uSeamI*exp(-s*s/(uLh*uLh))/(1.+dot(lv,lv)*(26.-18.*uK1));
       vec3 S=mix(uA*.55,uB*.42,.35+.4*smoothstep(-1.,2.,q.y))*(.35+.65*exp(-d*1.6))+uC*ll*.9;
+      S+=(uB*.62+uC*uLight*.16)*op*smoothstep(6.5,11.,q.z)*exp(-max(q.y-.8,0.)*.45);
       if(d>.03||dl<uDL*.55){
         float sh=dLo(q+tl*min(.3,dl*.3))*.4+dLo(q+tl*min(1.,dl*.6))*.9+dLo(q+tl*min(2.6,dl*.9))*1.5;
         float sd=exp(-sh*1.7);
         float cs=dot(rd,tl),ph=mix(hg(cs,.74),hg(cs,-.25),.28)*4.;
         float at=1./(1.+pow(dl/(uDL*.34),2.));
+        if(op>.003){vec3 qm=q+tl*dl*.3;float ts=smoothstep(-.05,.3,qm.y-terr(qm.xz));qm=q+tl*dl*.6;ts*=smoothstep(-.05,.3,qm.y-terr(qm.xz));at*=mix(1.,.06+.94*ts,op);}
         float ring=1.+1.6*exp(-pow((dl-uPulse*uDL*.9)*2.4,2.))*(1.-uPulse)*step(.0005,uPulse);
         S+=uC*uLight*at*sd*(ph*.95+.1)*ring*(.55+.45*smoothstep(0.,.5,d)+.6*sd*sd*(1.-smoothstep(.1,.7,d)));
       }
@@ -107,7 +110,7 @@ void main(){
   vec3 sl=normalize(uLp-ro);float cs=dot(rd,sl),an=acos(clamp(cs,-1.,1.));
   float el=(p.y-uHy);
   vec3 sky=mix(uB*.72,uA*.85,smoothstep(0.,.95,el))+uC*uLight*exp(-an*2.9)*.42;
-  vec3 bg=mix(uA*.16,sky,uSettle)*(1.-uK1);
+  vec3 bg=mix(uA*.16,sky,max(uSettle,.6*smoothstep(0.,.5,uRidge)))*(1.-uK1);
   float behind=step(tH,dLc);
   col+=Ts*(1.-behind*op)*uC*uLight*(exp(-an*an*1100.)*1.5+exp(-an*an*90.)*.3)*(1.-uK1);
   bg=mix(bg,tc,op*step(tH,1e2));
@@ -159,11 +162,11 @@ vec3 inst(vec3 rd,float m,float M){
         float band=smoothstep(R-len-.006,R-len+.006,rho)*smoothstep(R+.006,R-.006,rho);
         acc+=prm.w*fa*band*(brass*.45+uC*isl*2.)*exp(-da*da*.8);
         acc+=prm.w*fa*uC*isl*exp(-(da*da+pow((rho-R)*sc,2.))*.02)*.5;
-        if(i==1&&prm.z>-.5)acc+=prm.w*fa*uC*.1*step(abs(floor(mod(ang,6.2831853)/seg)-prm.z),.5)*smoothstep(R-.1,R-.09,rho)*smoothstep(R+.006,R-.006,rho);
+        if(i==1&&prm.z>-.5)acc+=prm.w*fa*uC*.2*step(abs(floor(mod(ang,6.2831853)/seg)-prm.z),.5)*smoothstep(R-.13,R-.12,rho)*smoothstep(R+.006,R-.006,rho);
       }}
     }
   }
-  return acc*(.1+.9*M);
+  return acc*(.035+.965*M);
 }
 float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 void main(){
@@ -268,7 +271,7 @@ export function createGL(canvas, opt = {}) {
   const cam = [0, CAMH, 0], Lp = [0, 0, 0], G = [0, 0, 0], Cl = [0, CAMH, DLINE], Ld = [1, 0, 0];
   // the instrument: date ring (24 marks), hour ring (12 cells), a fine ring that never stops
   const I = { dated: 0, lam: 0, term: -1, hour: -1, al: 0, sg: [1, 1, 1], ph: [0, 2, 4], dr: 0, st: 0, stars: null };
-  const RR = [2.15, 1.5, 2.8], PHI = [.22, -.78, 1.02], OM = [.05, -.068, .041], RN = new Float32Array(9), RU = new Float32Array(9), RP = new Float32Array(12), ST = new Float32Array(33), NS = 11;
+  const RR = [1.95, 1.36, 2.62], PHI = [.22, -.5, 1.02], OM = [.05, -.068, .041], RN = new Float32Array(9), RU = new Float32Array(9), RP = new Float32Array(12), ST = new Float32Array(33), NS = 11;
   const arc = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2)), hs = (i, j) => { const x = Math.sin(S.seed * 12.9898 + i * 78.233 + j * 37.719) * 43758.5453; return x - Math.floor(x); };
   const sst = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
   function frame(now) {
@@ -321,7 +324,6 @@ export function createGL(canvas, opt = {}) {
       const wx = Ld[1] * bz - Ld[2] * by, wy = Ld[2] * bx - Ld[0] * bz, wz = Ld[0] * by - Ld[1] * bx, shr = 1 - .97 * k1;
       if (I.dated) I.dr = arc(I.dr) * Math.exp(-dt / .3); else I.dr += dt * .03;
       I.ph[0] += arc(-I.lam + I.dr - I.ph[0]) * ea;
-      if (I.hour >= 0) I.ph[1] += arc(-(I.hour + .5) * Math.PI / 6 - I.ph[1]) * ea; else I.ph[1] += dt * .05;
       I.ph[2] -= dt * .012;
       for (let i = 0; i < 3; i++) {
         const a = 1.3 + i * 2.1 + t * OM[i]; let fx = Math.sin(a), fy = .5 * Math.sin(a * .7 + i * 2), fz = Math.cos(a);
@@ -329,6 +331,8 @@ export function createGL(canvas, opt = {}) {
         if (al < .02) I.sg[i] = fx * ax + fy * ay + fz * az < 0 ? -1 : 1;
         const g = al * I.sg[i]; let nx = fx * (1 - al) + ax * g, ny = fy * (1 - al) + ay * g, nz = fz * (1 - al) + az * g; const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
         const d = Ld[0] * nx + Ld[1] * ny + Ld[2] * nz; let ux = Ld[0] - nx * d, uy = Ld[1] - ny * d, uz = Ld[2] - nz * d; const ul = Math.hypot(ux, uy, uz) || 1;
+        // the hour's cell comes to the top of its ring
+        if (i === 1) { if (I.hour >= 0) I.ph[1] += arc((nz * ux - nx * uz > 0 ? 1 : -1) * Math.PI / 2 - (I.hour + .5) * Math.PI / 6 - I.ph[1]) * ea; else I.ph[1] += dt * .05; }
         RN[i * 3] = nx; RN[i * 3 + 1] = ny; RN[i * 3 + 2] = nz; RU[i * 3] = ux / ul; RU[i * 3 + 1] = uy / ul; RU[i * 3 + 2] = uz / ul;
         RP[i * 4] = RR[i] * shr; RP[i * 4 + 1] = I.ph[i]; RP[i * 4 + 2] = i === 0 ? (I.dated ? I.term : -1) : i === 1 ? I.hour : -1; RP[i * 4 + 3] = c.uInst * (1 - k2) * (i === 2 ? .7 : 1);
       }

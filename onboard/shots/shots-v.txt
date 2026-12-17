@@ -1,0 +1,14 @@
+shot v01-open 4.2s
+shot v02-date 24.0s
+shot v03-hour 39.2s
+shot v04-place 58.4s
+shot v05-moment 87.8s
+shot v06-q1 110.3s
+shot v07-q2 144.1s
+shot v08-q3 170.5s
+shot v09-q4 205.6s
+shot v10-q5 229.7s
+shot v11-q6 255.5s
+shot v12-end 278.5s
+shot v13-make 303.2s
+gone false {"v":1,"at":"2026-12-17T21:01:24.116Z","done":true,"birth":{"y":1995,"m":3,"d":10,"h":6,"place":"湖南"},"read":{"term":"惊蛰","dayWords":"惊蛰后第五天","hourWords":"正午","season":"春天","k":3},"answers":{"sound":"stream","soundHow":"nod","outlet":"move","outletHow":"nod","keep":"hone","keepHow":"nod","praise":"call","praiseHow":"nod","sky":"amber","skyHow":"nod","nick":"小满"}}
