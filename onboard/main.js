@@ -1,7 +1,7 @@
 // the walk through: opening -> day -> hour -> place -> the moment -> six light questions -> the end -> ../
 import { createGL } from './gl.js';
 import { read, SEASON } from './script.js';
-import { HOURS, PLACES, daysIn, jdn } from './almanac.js';
+import { HOURS, PLACES, daysIn, jdn, termOf } from './almanac.js';
 
 const Q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
 const NOR = Q.has('norender'), SLOW = +Q.get('slow') || 0, STAY = Q.has('stay'), CLX = +Q.get('clx') || 0, KEY = 'innerscape.onboard';
@@ -20,6 +20,9 @@ const SHAPE = { forest: [2.2, .17, 1, 0], sea: [1.2, .022, 0, 0], stream: [3.1, 
 const mix3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 function apply() {
   const b = st.birth, n = st.n, land = innerWidth > innerHeight, hy = land ? -.07 : -.1, o = { uCond: 0, uSeam: 0, uTilt: 0, uRidge: 0, uSettle: 0, uLight: .95, uSea: 0, uExp: 1 };
+  // the rings: the day's place on the year ring (the sun's longitude, from the same reckoning as the words), the hour's cell, how far the points have come in
+  const tm = termOf(b.y, b.m, b.d); o.lam = (tm.k * 15 + Math.min(14.5, tm.since * .986)) * Math.PI / 180; o.term = tm.k; o.dated = st.dated ? 1 : 0; o.hour = st.houred && b.h != null ? b.h : -1;
+  o.uInst = !st.stage || st.stage === 'open' ? .6 : n >= 5 ? .42 : n >= 3 ? .5 : n >= 1 ? .66 : st.dated ? .95 : .75; o.uGa = n / 6;
   const doy = jdn(b.y, b.m, b.d) - jdn(b.y, 1, 1), ang = doy / 365.25 * Math.PI * 2, tilt0 = Math.sin(ang * 3 + b.y) * .2 + (Math.cos(ang) > 0 ? .16 : -.16);
   let L = [.04, -.16], pal = NEUT, pm = 0, night = false;
   o.flow = ang + .6; o.seed = (jdn(b.y, b.m, b.d) % 997) * .137 + 1;
@@ -87,9 +90,13 @@ function save(done) {
   try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { } return o;
 }
 const later = (ms, f) => setTimeout(f, ms);
-$('b-open').addEventListener('click', () => { show('date'); gl.spin(.3); });
-$('b-date').addEventListener('click', () => { liveDate(); st.dated = true; st.reading = read(st.birth); apply(); gl.pulse(); show('hour'); rec(); });
-$('b-hour').addEventListener('click', () => { st.birth.h = wh.value(); st.houred = true; st.reading = read(st.birth); apply(); gl.pulse(); show('place'); rec(); });
+// one very light touch of metal when the rings stop (made here, a few partials that die away fast)
+let AC = null;
+function clink(g, wait) { try { const A = window.AudioContext || window.webkitAudioContext; if (!A || NOR) return; AC = AC || new A(); if (AC.state === 'suspended') AC.resume(); const t = AC.currentTime + wait;
+  for (const [f, a, d] of [[2489, 1, .55], [3731, .45, .34], [5870, .3, .2], [6893, .16, .14], [1244, .2, .8]]) { const o = AC.createOscillator(), v = AC.createGain(); o.frequency.value = f; v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(g * a, t + .003); v.gain.exponentialRampToValueAtTime(1e-4, t + d); o.connect(v); v.connect(AC.destination); o.start(t); o.stop(t + d + .05); } } catch (e) { } }
+$('b-open').addEventListener('click', () => { show('date'); apply(); gl.spin(.3); });
+$('b-date').addEventListener('click', () => { liveDate(); st.dated = true; st.reading = read(st.birth); show('hour'); apply(); gl.pulse(); clink(.035, .62); rec(); });
+$('b-hour').addEventListener('click', () => { st.birth.h = wh.value(); st.houred = true; st.reading = read(st.birth); show('place'); apply(); gl.pulse(); if (st.birth.h != null) clink(.018, .45); rec(); });
 $('b-place').addEventListener('click', () => {
   st.birth.place = wp.value(); st.placed = true; st.reading = read(st.birth); apply(); gl.pulse(); save(false);
   $('m-lines').innerHTML = st.reading.moment.map(s => `<span>${s}</span>`).join(''); show('moment'); rec();
