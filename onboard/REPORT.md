@@ -181,6 +181,7 @@ v01–v13 是按真实流程一步步点出来的（`CLX=0.36 node onboard/test/
 | 测试 | 结果 |
 |---|---|
 | 手机全流程 `node onboard/test/flow.cjs > onboard/shots/flow-test.txt`（最终代码） | 114 / 114（四套手机设置，其中微信 UA 那一套开着渲染跑） |
+| 同一个测试打线上地址（`BASE=https://geniusun.github.io/innerscape/onboard/ ONLY=portrait`，线上 gl.js 与本地逐字节一致后跑的） | 86 / 86，最后跳到 `/innerscape/` |
 | 文案扫描 `node onboard/test/words.mjs` | 460577 个出生时刻，0 个有问题（文案逻辑没动，重跑确认） |
 
 ### 没验证的
