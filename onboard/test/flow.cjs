@@ -1,6 +1,6 @@
 // the whole onboard walk on emulated phones, real touch events, nothing teleported: node onboard/test/flow.cjs > onboard/shots/flow-test.txt
 const { chromium, devices } = require('/tmp/pw/node_modules/playwright');
-const PORT = process.env.PORT || 8791, ONLY = process.env.ONLY || '';
+const PORT = process.env.PORT || 8791, ONLY = process.env.ONLY || '', BASE = process.env.BASE || 'http://127.0.0.1:' + PORT + '/onboard/';   // BASE=https://geniusun.github.io/innerscape/onboard/ runs it on the published page
 const WX = ' MicroMessenger/8.0.50(0x18003237) NetType/WIFI Language/zh_CN';
 const BAD = ['等待', '回响', '微光', '灯火', '守候', '彼岸', '温柔', '治愈', '八字', '五行', '天干', '地支', '日主', '命盘', '命理', '星座', '属相', '生肖', '子时', '午时', '金', '木命', '水命', '火命', '土命'];
 const A = { y: 1995, m: 3, d: 10, h: 6, place: '湖南', nick: '小满', nod: true }, B = { y: 2001, m: 11, d: 23, h: 11, place: null, nick: null, nod: false };
@@ -17,7 +17,7 @@ const RUNS = [
     p.on('pageerror', e => errs.push('PAGEERR ' + e.message.slice(0, 200))); p.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 200)); });
     const ok = (what, cond, info) => { total++; if (!cond) fails++; console.log(`  ${cond ? 'ok  ' : 'FAIL'} ${what}${info !== undefined ? '  [' + info + ']' : ''}`); };
     console.log(`\n== ${name}  ${W}x${H}  ${uaAdd ? 'WeChat UA' : dev}  ${who.y}-${who.m}-${who.d} ${who.nod ? 'nods' : 'corrects'}  (${qs})`);
-    const t0 = Date.now(); await p.goto(`http://127.0.0.1:${PORT}/onboard/index.html?${qs}`, { waitUntil: 'commit' }); await p.waitForFunction('window.READY', null, { timeout: 60000 });
+    const t0 = Date.now(); await p.goto(`${BASE}index.html?${qs}`, { waitUntil: 'commit' }); await p.waitForFunction('window.READY', null, { timeout: 60000 });
     console.log(`  ready in ${Date.now() - t0} ms`);
     const cdp = await c.newCDPSession(p);
     const T = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 1 })) });
