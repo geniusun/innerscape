@@ -1,0 +1,15 @@
+shot o01-open 5.6s
+shot o02-date 13.4s
+shot o03-hour 21.9s
+shot o04-place 30.1s
+shot o05-moment 39.0s
+shot o06-q1 47.2s
+shot o07-q2 58.3s
+shot o08-q3 73.9s
+shot o09-q4 83.1s
+shot o09-q4-alt 87.8s
+shot o10-q5 95.1s
+shot o11-q6 102.4s
+shot o12-end 109.5s
+shot o13-make 118.8s
+gone false {"v":1,"at":"2026-12-17T16:43:00.845Z","done":true,"birth":{"y":1995,"m":3,"d":10,"h":6,"place":"湖南"},"read":{"term":"惊蛰","dayWords":"惊蛰后第五天","hourWords":"正午","season":"春天","k":3},"answers":{"sound":"stream","soundHow":"nod","outlet":"move","outletHow":"nod","keep":"hone","keepHow":"nod","praise":"centre","praiseHow":"corrected","sky":"amber","skyHow":"nod","nick":"小满"}}

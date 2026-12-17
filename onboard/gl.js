@@ -31,13 +31,15 @@ void main(){
   vec2 q=vec2(fbm(fp+fl),fbm(fp+vec2(5.2,1.3)-fl.yx));
   vec2 r=vec2(fbm(fp+2.8*q+vec2(1.7,9.2)+t*.013),fbm(fp+2.8*q+vec2(8.3,2.8)-t*.011));
   float f=fbm(fp+2.4*r+fl*.5);
-  float dens=smoothstep(.2,.78,f),fil=smoothstep(.38,.8,r.x)*dens;
+  float dens=smoothstep(.2,.78,f),fil=smoothstep(.42,.68,r.x)*dens;
   float g=exp(-dl*dl*mix(1.1,4.2,uCond));
   dens*=mix(1.,.2+1.5*g,uCond*.85);
   vec3 col=mix(uA*.3,uA*1.5+uB*.22,dens);
   col=mix(col,uB*1.05,fil*.75*(.35+.65*mix(1.,g,uCond)));
   float edge=smoothstep(.0,.5,abs(q.x-r.y))*dens;
-  col+=uC*uLight*(exp(-dl*mix(2.1,3.2,uCond))*(.3+1.5*dens*dens+.5*fil)+exp(-dl*5.)*edge*.35);
+  float occ=smoothstep(.36,.6,r.y)*(1.-uCond*.5);
+  col*=1.-.62*occ;
+  col+=uC*uLight*(exp(-dl*mix(2.1,3.2,uCond))*(.24+1.3*dens*dens+.8*fil)*(1.-.5*occ)+exp(-dl*4.)*edge*.5+exp(-dl*dl*mix(20.,34.,uCond))*.6*(1.-.96*occ));
   // the place: sky, ground, three ridges
   vec3 sky=mix(uB*.6,uA*.75,smoothstep(0.,.95,w.y))+uC*uLight*(exp(-dl*2.7)*.5+exp(-dl*dl*650.)*.85)+uB*dens*.28;
   float refl=exp(-abs(d.x)*(5.+18.*abs(w.y)))*(.35+.65*vn(vec2(w.x*26.,w.y*190.-t*.5)))*exp(w.y*2.2);
@@ -61,7 +63,7 @@ void main(){
   for(int i=0;i<2;i++){float fi=float(i),sc=mix(8.,15.,fi);vec2 gp=pc*sc+vec2(t*.028*(1.+fi),t*.017)+fi*17.;vec2 id=floor(gp),gf=fract(gp)-.5;float rn=h2(id+fi*7.3);
     vec2 o=(vec2(h2(id+1.7),h2(id+9.1))-.5)*.62;float rr=length(gf-o),rad=(1.5-fi*.5)/m*sc;
     mo+=step(.6,rn)*exp(-rr*rr/(rad*rad))*(.5+.5*sin(t*.55+rn*40.))*(1.-fi*.4);}
-  col+=uC*mo*(.07+.9*exp(-dl*2.4)*uLight)*.55*(1.-k1);
+  col+=uC*mo*(.025+.9*exp(-dl*2.6)*uLight)*.55*(1.-k1);
   // an answer lands
   float rq=(dl-uPulse*1.5)*6.,ring=exp(-rq*rq)*(1.-uPulse)*step(.0005,uPulse);
   col+=(uC*.07+col*.7)*ring;
@@ -71,7 +73,7 @@ void main(){
   col+=uC*k1*smoothstep(xw,xw-.12,abs(s.x)+.0001)*(exp(-py*py*.44)*1.3+exp(-abs(s.y)*mix(30.,90.,k1))*.35);
   col+=uC*k2*(1.-smoothstep(.9,1.,k))*exp(-dot(s,s)*mix(900.,120.,k2))*1.6;
   col*=uExp;
-  vec2 vv=(frag/uR-.5)*1.25;col*=1.-.6*dot(vv,vv);
+  vec2 vv=(frag/uR-.5)*1.3;col*=1.-.72*dot(vv,vv);
   col=1.-exp(-col*1.35);
   col+=(fract(sin(dot(frag,vec2(12.9898,78.233))+fract(t)*6.2831)*43758.5453)-.5)*.032;
   gl_FragColor=vec4(max(col,0.),1.);
@@ -79,9 +81,9 @@ void main(){
 const SC = ['uCond', 'uSeam', 'uTilt', 'uRidge', 'uSettle', 'uLight', 'uSea', 'uExp'];
 export function createGL(canvas, opt = {}) {
   const P = { cur: {}, tgt: {} };
-  const def = { uCond: 0, uSeam: 0, uTilt: 0, uRidge: 0, uSettle: 0, uLight: .62, uSea: 0, uExp: 1 };
+  const def = { uCond: 0, uSeam: 0, uTilt: 0, uRidge: 0, uSettle: 0, uLight: .95, uSea: 0, uExp: 1 };
   for (const k of SC) P.cur[k] = P.tgt[k] = def[k];
-  const V = { uL: [[0, .1], [0, .1]], uA: [[.055, .06, .064], [.055, .06, .064]], uB: [[.3, .31, .3], [.3, .31, .3]], uC: [[.95, .9, .8], [.95, .9, .8]], uSh: [[2, .14, 0, 0], [2, .14, 0, 0]] };
+  const V = { uL: [[.04, -.16], [.04, -.16]], uA: [[.044, .058, .068], [.044, .058, .068]], uB: [[.27, .3, .31], [.27, .3, .31]], uC: [[1, .9, .76], [1, .9, .76]], uSh: [[2, .14, 0, 0], [2, .14, 0, 0]] };
   const TAU = { uL: 1.9, uA: 2.2, uB: 2.2, uC: 2.2, uSh: .8 };
   const S = { gl: null, prog: null, U: {}, w: 0, h: 0, pr: 1, t0: performance.now(), last: 0, spin: 0, flow: .6, flowT: .6, pulse0: -1e9, collapse0: 0, collapseDur: 0, seed: 3.7, hy: -.1, drift: 1, frames: 0, lost: false, lock: false, ok: false };
   const LAD = [1.5, 1.25, 1, .8, .62]; let li = 0, acc = 0, accN = 0, accT = 0, bad = 0, stepsDown = 0;
@@ -113,7 +115,7 @@ export function createGL(canvas, opt = {}) {
     S.spin *= Math.exp(-dt / 1.3); let df = S.flowT - S.flow; S.flow += df * (1 - Math.exp(-dt / 2.5));
     const t = (now - S.t0) / 1000, U = S.U;
     S.drift += ((P.tgt.uCond > 0 ? 0 : 1) - S.drift) * (1 - Math.exp(-dt / 1.5));
-    const lx = V.uL[0][0] + S.drift * Math.sin(t * .09) * .16, ly = V.uL[0][1] + S.drift * Math.cos(t * .07) * .14;
+    const lx = V.uL[0][0] + S.drift * Math.sin(t * .09 + 1) * .12, ly = V.uL[0][1] + S.drift * Math.cos(t * .07) * .08;
     gl.uniform2f(U.uR, S.w, S.h); gl.uniform2f(U.uL, lx, ly); gl.uniform1f(U.uT, t + 40); gl.uniform1f(U.uHy, S.hy);
     for (const k of SC) gl.uniform1f(U[k], P.cur[k]);
     gl.uniform4fv(U.uSh, V.uSh[0]); gl.uniform3fv(U.uA, V.uA[0]); gl.uniform3fv(U.uB, V.uB[0]); gl.uniform3fv(U.uC, V.uC[0]);
