@@ -1,6 +1,0 @@
-ok shots/_a.png
-ok shots/_b.png
-ok shots/_c.png
-ok shots/_d.png
-ok shots/_e.png
-ok shots/_f.png

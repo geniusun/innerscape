@@ -15,9 +15,15 @@
   ok   q5: layout   «天有了，地有了，只差方向。 往后，你更想—— 往高处去 往远处去 往深处去 在一处扎下根»
   ok   said: layout   «方向定了。»
   ok   nick: layout   «这片天地是你的了。 朋友们平时怎么叫你？ 就叫这个 跳过»
-  FAIL flow stopped: page.screenshot: Timeout 120000ms exceeded.
+  ok   end: layout   «小满的天地，开了。 惊蛰后第五天， 就定下的样子。 走进去»
+  ok   saved birth {"y":1995,"m":3,"d":10,"slot":6,"place":"湖南"}
+  ok   saved answers {"land":"forest","sky":"cloud","nature":"sharp","outlet":"say","way":"high"}
+  ok   saved nick "小满"
+  ok   saved day {"term":"惊蛰","since":4,"words":"惊蛰后第五天","season":0,"part":1,"key":3}
+  ok   nickname shown as plain text
+  FAIL flow stopped: page.waitForURL: Timeout 20000ms exceeded.
   ok   no banned words or terms on screen
   ok   no symbols
   ok   no page errors
 
-18 / 19 passed
+24 / 25 passed

@@ -1,0 +1,120 @@
+
+== portrait-nod 393x659 (logic only)
+  ok   open: layout   «一切还没有定。 没有天，没有地， 也还没有你。 从我出生那天说起»
+  ok   birth: layout   «你是哪一天来的？ 这一件，是早就定下的。 2026 2025 2024 2023 2022 2021 2020 2019 2018 2017»
+  ok   birth: cannot go on before a day is chosen
+  ok   seam: layout   «1995 年 3 月 10 日 惊蛰后第五天，正午。 影子最短的时候，你来了。 混沌从这里，裂开第一道光。 看它开出什么»
+  ok   q1: layout   «生在春天的人，心里总有东西在往外长。 光照进来， 你最想先看见的是—— 一片林子 一片海 连绵的山 望不到边的平野»
+  ok   said: layout   «重的沉下去，成了地。 地上长出一片林子。»
+  ok   q2: layout   «清的要升上去，成你的天。 你像春天正午， 大朵的云慢慢走的天。 是，就是这样 更像别的»
+  ok   said: layout   «清的升上去，成了天。 大朵的云慢慢走的天，是你的。»
+  ok   q3: layout   «惊蛰后第五天来的人，朋友常这样说她： 「她眼光准，下手利落，该断的时候从不拖。」 是我 不太像»
+  ok   said: layout   «光定下来了。 太阳挂在哪儿，脾气随你。»
+  ok   q4: layout   «你身上有股闲不住的劲儿， 总得找个出口。 它最常从哪儿出去？ 说出来 写下来 动起来 做出点什么 画下来、拍下来 唱出来、弹出来»
+  ok   said: layout   «那股劲有了去处： 一条河，从天边流到你脚下。»
+  ok   q5: layout   «天有了，地有了，只差方向。 往后，你更想—— 往高处去 往远处去 往深处去 在一处扎下根»
+  ok   said: layout   «方向定了。»
+  ok   nick: layout   «这片天地是你的了。 朋友们平时怎么叫你？ 就叫这个 跳过»
+  ok   end: layout   «小满的天地，开了。 惊蛰后第五天， 就定下的样子。 走进去»
+  ok   saved birth {"y":1995,"m":3,"d":10,"slot":6,"place":"湖南"}
+  ok   saved answers {"land":"forest","sky":"cloud","nature":"sharp","outlet":"say","way":"high"}
+  ok   saved nick "小满"
+  ok   saved day {"term":"惊蛰","since":4,"words":"惊蛰后第五天","season":0,"part":1,"key":3}
+  ok   nickname shown as plain text
+  ok   button leads to /innerscape/
+  ok   no banned words or terms on screen
+  ok   no symbols
+  ok   no page errors
+
+== portrait-correct-skip 393x659 (logic only)
+  ok   open: layout   «一切还没有定。 没有天，没有地， 也还没有你。 从我出生那天说起»
+  ok   birth: layout   «你是哪一天来的？ 这一件，是早就定下的。 2026 2025 2024 2023 2022 2021 2020 2019 2018 2017»
+  ok   birth: cannot go on before a day is chosen
+  ok   seam: layout   «2000 年 2 月 29 日 雨水后第十一天。 就在这一天，你来了。 混沌从这里，裂开第一道光。 看它开出什么»
+  ok   q1: layout   «生在春天的人，心里总有东西在往外长。 光照进来， 你最想先看见的是—— 一片林子 一片海 连绵的山 望不到边的平野»
+  ok   said: layout   «重的沉下去，汇到一处， 成了一片海。»
+  ok   q2: layout   «清的要升上去，成你的天。 你像春天， 雨刚停、到处发亮的天。 是，就是这样 更像别的»
+  ok   q2b: layout   «那你更像春天—— 晴得通透的天 起着薄雾的天 大朵的云慢慢走的天»
+  ok   q2: "不太像" offers 3 other readings
+  ok   said: layout   «清的升上去，成了天。 起着薄雾的天，是你的。»
+  ok   q3: layout   «雨水后第十一天来的人，朋友常这样说她： 「她一到，场子就亮了，想冷都冷不下来。」 是我 不太像»
+  ok   q3b: layout   «那哪一句更像你？ 认准的事，不用人推，她自己就往上长。 有她在，大家就踏实。她答应的事，没有落空过。 她眼光准，下手利落，该断的时候从不拖。»
+  ok   q3: "不太像" offers 4 other readings
+  ok   said: layout   «光定下来了。 太阳挂在哪儿，脾气随你。»
+  ok   q4: layout   «你身上有股闲不住的劲儿， 总得找个出口。 它最常从哪儿出去？ 说出来 写下来 动起来 做出点什么 画下来、拍下来 唱出来、弹出来»
+  ok   said: layout   «那股劲有了去处： 一条河，从天边流到你脚下。»
+  ok   q5: layout   «天有了，地有了，只差方向。 往后，你更想—— 往高处去 往远处去 往深处去 在一处扎下根»
+  ok   said: layout   «方向定了。»
+  ok   nick: layout   «这片天地是你的了。 朋友们平时怎么叫你？ 就叫这个 跳过»
+  ok   end: layout   «她的天地，开了。 雨水后第十一天， 就定下的样子。 走进去»
+  ok   saved birth {"y":2000,"m":2,"d":29,"slot":null,"place":null}
+  ok   saved answers {"land":"sea","sky":"mist","nature":"steady","outlet":"write","way":"far"}
+  ok   saved nick null
+  ok   saved day {"term":"雨水","since":10,"words":"雨水后第十一天","season":0,"part":4,"key":1}
+  ok   no nickname: 「她的」
+  ok   button leads to /innerscape/
+  ok   no banned words or terms on screen
+  ok   no symbols
+  ok   no page errors
+
+== landscape-correct 734x343 (logic only)
+  ok   open: layout   «一切还没有定。 没有天，没有地， 也还没有你。 从我出生那天说起»
+  ok   birth: layout   «你是哪一天来的？ 这一件，是早就定下的。 2026 2025 2024 2023 2022 2021 2020 2019 2018 2017»
+  ok   birth: cannot go on before a day is chosen
+  ok   seam: layout   «1988 年 11 月 7 日 立冬当天，半夜。 一天和下一天正在交接的时候，你来了。 混沌从这里，裂开第一道光。 看它开出什么»
+  ok   q1: layout   «生在冬天的人，心里留着一块很静的地方。 光照进来，你最想先看见的是—— 一片林子 一片海 连绵的山 望不到边的平野»
+  ok   said: layout   «重的沉下去，又隆起来， 成了连绵的山。»
+  ok   q2: layout   «清的要升上去，成你的天。 你像冬天半夜，晴得通透的夜。 是，就是这样 更像别的»
+  ok   q2b: layout   «那你更像冬天半夜—— 雨刚停、到处发亮的夜 起着薄雾的夜 大朵的云慢慢走的夜»
+  ok   q2: "不太像" offers 3 other readings
+  ok   said: layout   «清的升上去，成了天。 大朵的云慢慢走的夜，是你的。»
+  ok   q3: layout   «立冬当天来的人，朋友常这样说她： 「她一到，场子就亮了，想冷都冷不下来。」 是我 不太像»
+  ok   q3b: layout   «那哪一句更像你？ 认准的事，不用人推，她自己就往上长。 有她在，大家就踏实。她答应的事，没有落空过。 她眼光准，下手利落，该断的时候从不拖。»
+  ok   q3: "不太像" offers 4 other readings
+  ok   said: layout   «光定下来了。 月亮挂在哪儿，脾气随你。»
+  ok   q4: layout   «你身上有股闲不住的劲儿，总得找个出口。 它最常从哪儿出去？ 说出来 写下来 动起来 做出点什么 画下来、拍下来 唱出来、弹出来»
+  ok   said: layout   «那股劲有了去处： 一条河，从天边流到你脚下。»
+  ok   q5: layout   «天有了，地有了，只差方向。 往后，你更想—— 往高处去 往远处去 往深处去 在一处扎下根»
+  ok   said: layout   «方向定了。»
+  ok   nick: layout   «这片天地是你的了。 朋友们平时怎么叫你？ 就叫这个 跳过»
+  ok   end: layout   «<b>阿树</b>的天地，开了。 立冬当天，就定下的样子。 走进去»
+  ok   saved birth {"y":1988,"m":11,"d":7,"slot":0,"place":"海外"}
+  ok   saved answers {"land":"mountain","sky":"cloud","nature":"sharp","outlet":"move","way":"deep"}
+  ok   saved nick "<b>阿树</b>"
+  ok   saved day {"term":"立冬","since":0,"words":"立冬当天","season":3,"part":3,"key":1}
+  ok   nickname shown as plain text
+  ok   button leads to /innerscape/
+  ok   no banned words or terms on screen
+  ok   no symbols
+  ok   no page errors
+
+== small-portrait-auto 320x500 (logic only)
+  ok   open: layout   «一切还没有定。 没有天，没有地， 也还没有你。 从我出生那天说起»
+  ok   birth: layout   «你是哪一天来的？ 这一件，是早就定下的。 2026 2025 2024 2023 2022 2021 2020 2019 2018 2017»
+  ok   birth: cannot go on before a day is chosen
+  ok   seam: layout   «2004 年 8 月 31 日 处暑后第九天，深夜。 四下都静了的时候，你来了。 混沌从这里，裂开第一道光。 看它开出什么»
+  ok   q1: layout   «生在秋天的人，看得远，心里要一片开阔。 光照进来， 你最想先看见的是—— 一片林子 一片海 连绵的山 望不到边的平野»
+  ok   said: layout   «重的沉下去，铺开， 成了望不到边的平野。»
+  ok   q2: layout   «清的要升上去，成你的天。 你像秋天深夜， 起着薄雾的夜。 是，就是这样 更像别的»
+  ok   said: layout   «清的升上去，成了天。 起着薄雾的夜，是你的。»
+  ok   q3: layout   «处暑后第九天来的人，朋友常这样说她： 「她话不多，看得深，再绕的路也走得到。」 是我 不太像»
+  ok   q3b: layout   «那哪一句更像你？ 认准的事，不用人推，她自己就往上长。 她一到，场子就亮了，想冷都冷不下来。 有她在，大家就踏实。她答应的事，没有落空过。 »
+  ok   q3: "不太像" offers 4 other readings
+  ok   said: layout   «光定下来了。 月亮挂在哪儿，脾气随你。»
+  ok   q4: layout   «你身上有股闲不住的劲儿， 总得找个出口。 它最常从哪儿出去？ 说出来 写下来 动起来 做出点什么 画下来、拍下来 唱出来、弹出来»
+  ok   said: layout   «那股劲有了去处： 一条河，从天边流到你脚下。»
+  ok   q5: layout   «天有了，地有了，只差方向。 往后，你更想—— 往高处去 往远处去 往深处去 在一处扎下根»
+  ok   said: layout   «方向定了。»
+  ok   nick: layout   «这片天地是你的了。 朋友们平时怎么叫你？ 就叫这个 跳过»
+  ok   end: layout   «她的天地，开了。 处暑后第九天， 就定下的样子。 走进去»
+  ok   saved birth {"y":2004,"m":8,"d":31,"slot":11,"place":null}
+  ok   saved answers {"land":"plain","sky":"mist","nature":"sharp","outlet":"make","way":"root"}
+  ok   saved nick null
+  ok   saved day {"term":"处暑","since":8,"words":"处暑后第九天","season":2,"part":3,"key":4}
+  ok   no nickname: 「她的」
+  ok   goes on by itself to /innerscape/
+  ok   no banned words or terms on screen
+  ok   no symbols
+  ok   no page errors
+
+110 / 110 passed
