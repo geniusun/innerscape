@@ -4,7 +4,7 @@ const VS = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
 const FS = `precision highp float;
 uniform vec2 uRes,uShake,uSun;uniform float uT,uHz,uFov,uGap,uBurst,uLand,uDawn,uSeed,uGlow,uOpen,uHaze;uniform vec3 uC,uK;
 const float EY=.10,D=3.,ZB=20.;const vec2 CS=vec2(.819,.574);
-vec3 sd;float px;
+vec3 sd;float px,refl=0.;
 float h2(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+1.),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+vec2(17.1,9.2);a*=.5;}return s;}
@@ -20,16 +20,16 @@ vec3 sky(vec3 rd){
   float el=rd.y/length(rd.xz),az=rd.x/max(rd.z,1e-3);
   float d=length(vec2(az-uSun.x,(el-uSun.y)*1.5));
   vec3 c=uK*(.03+.07*exp(-max(el,0.)*2.5));
-  float nr=exp(-abs(az-uSun.x)*3.2);c+=uC*mix(vec3(1.,.62,.36),vec3(1.),nr)*uGlow*(1.1*exp(-max(el,0.)*16.)*(.16+.84*nr));
-  c+=uC*uGlow*(22.*exp(-d*d*2600.)+2.6*exp(-d*24.)+.5*exp(-d*5.));
+  float nr=exp(-abs(az-uSun.x)*3.2);c+=uC*mix(vec3(1.,.62,.36),vec3(1.),nr)*uGlow*(.9*exp(-max(el,0.)*42.)*(.12+.88*nr));
+  c+=uC*uGlow*(26.*exp(-d*d*1900.)+3.*exp(-d*22.)+.4*exp(-d*5.));
   return c;
 }
 vec3 haze(vec3 col,vec3 ro,vec3 rd,float t){
   float hm=max(ro.y+rd.y*t*.5,0.);
   float a=1.-exp(-t*uHaze*exp(-hm*1.9));
   float c=max(dot(rd,sd),0.);
-  float c2=pow(c,60.);vec3 g=uC*mix(vec3(1.,.6,.34),vec3(1.),c2)*uGlow*(.012+.95*c2+.16*pow(c,9.))+uK*.012;
-  return mix(col,g,a);
+  float c2=pow(c,60.);vec3 g=uC*mix(vec3(1.,.6,.34),vec3(1.),c2)*uGlow*(.012+.95*c2+.08*pow(c,9.))+uK*.012;
+  g*=.22+.78*exp(-abs(rd.y)*46.);return mix(col,g,a);
 }
 vec3 shade(vec3 ro,vec3 rd,float t,int id){
   vec3 p=ro+rd*t,c=vec3(0.);
@@ -37,26 +37,26 @@ vec3 shade(vec3 ro,vec3 rd,float t,int id){
     vec2 q=p.xz;float foot=t*px/max(abs(rd.y),.02);
     vec2 g=vec2(dot(vec2(CS.x,-CS.y),q),dot(vec2(-CS.x,-CS.y),q))/.7;vec2 cell=floor(g),f=abs(fract(g)-.5);
     float jd=(.5-max(f.x,f.y))*.7,joint=(1.-smoothstep(0.,.01+foot,jd))*clamp(.05/foot,0.,1.);
-    float tone=.55+.6*h2(cell+uSeed);
+    float tone=.62+.5*h2(cell+uSeed);
     float fa=clamp(.012/foot,0.,1.);
     float h=fbm(q*1.6+uSeed),hb=fbm((q+vec2(0.,.09))*1.6+uSeed),fine=mix(.5,vn(q*22.),fa);
-    float lit=smoothstep(-.03,.06,hb-h);
-    vec3 nb=normalize(vec3((h-.5)*.10,-1.,(h-hb)*2.2));
+    float lit=smoothstep(-.03,.06,hb-h)*fa;
+    vec3 nb=normalize(vec3((h-.5)*.06*fa,-1.,(h-hb)*1.2*fa+(tone-.8)*.012));
     float sp=pow(max(dot(reflect(rd,nb),sd),0.),26.);
-    c=uC*vec3(1.,.74,.5)*uGlow*(.02*tone*(.15+lit)*(.7+.6*fine)*smoothstep(2.5,15.,p.z)+sp*.16*(.6+.4*tone))+uK*.002*tone;
+    c=uC*vec3(1.,.74,.5)*uGlow*(.011*tone*tone*(.8+.2*lit)*(.7+.6*fine)*smoothstep(2.,15.,p.z)+sp*.22*(.45+.55*tone))+uK*.003*tone;
     c*=1.-.7*joint;
     float ed=min(-dot(vec2(CS.x,-CS.y),q)-CS.y*D,-dot(vec2(-CS.x,-CS.y),q)-CS.y*D);c*=.35+.65*smoothstep(0.,.5,ed);
   }else if(id==1||id==2){                                // the two faces: courses, rain streaks, almost no light — only what leaks up round the bottom edge
     float a=id==1?dot(p.xz,vec2(CS.y,CS.x)):dot(p.xz,vec2(-CS.y,CS.x))+31.7;float y=p.y-uGap,foot=t*px;
-    float streak=vn(vec2(a*38.,y*1.1+uSeed))*vn(vec2(a*5.+3.,y*.35));
+    float streak=vn(vec2(a*13.,y*.5+uSeed))*vn(vec2(a*4.+3.,y*.3))+.35*vn(vec2(a*60.,y*2.))*vn(vec2(a*2.,y*1.3));
     float big=fbm(vec2(a*1.3,y*1.1)+uSeed*.3),fine=vn(vec2(a*60.,y*60.));
     float yc=y/.62,row=floor(yc),dj=min(fract(yc),1.-fract(yc))*.62;
     float ac=a/1.9+.5*mod(row,2.)+h2(vec2(row,7.))*.3,da=min(fract(ac),1.-fract(ac))*1.9;
     float line=(1.-smoothstep(.003,.006+foot*1.5,min(dj,da)))*clamp(.012/foot,0.,1.);
     float tone=.7+.5*h2(vec2(floor(ac),row)+uSeed);
-    c=uK*(.0025+.009*big*tone+.011*streak+.003*fine)*(id==1?1.3:.75);
+    c=uK*(.0025+.010*big*tone+.007*streak+.003*fine)*(id==1?1.3:.75);
     c*=1.-.45*line;
-    c+=uC*vec3(1.,.7,.45)*uGlow*(.012*exp(-y*3.2)*(.3+big+streak)+.06*exp(-y*38.)*(.5+fine));
+    c+=uC*vec3(1.,.7,.45)*uGlow*(.012*exp(-y*3.2)*(.3+big+streak)+.05*exp(-y*60.));
   }
   return c;
 }
@@ -70,30 +70,29 @@ void main(){
   int id;float ts=slab(ro,rd,id),tw=rd.y<-1e-4?-ro.y/rd.y:1e9,tm;vec3 col;
   if(ts>0.&&ts<tw){col=shade(ro,rd,ts,id);tm=ts;}
   else if(tw<1e8){
-    vec3 p=ro+rd*tw;float foot=tw*px/max(-rd.y,.004),amp=1./(1.+foot*30.),tt=uT*.22;
-    vec2 w=p.xz*vec2(9.,2.6);float r1=vn(w+vec2(tt,tt*.6)),r2=vn(w*2.3-vec2(tt*.7,tt));
-    vec3 n=normalize(vec3(((r1-.5)*.05+(r2-.5)*.03)*amp,1.,((r2-.5)*.11+(r1-.5)*.07)*amp));
-    vec3 rr=reflect(rd,n);rr.y=abs(rr.y)+.0004;
+    vec3 p=ro+rd*tw;float foot=tw*px/max(-rd.y,.004),amp=clamp(1.-foot*42.,0.,1.),tt=uT*.22;
+    vec2 w=p.xz*vec2(14.,3.2);float r1=vn(w+vec2(tt,tt*.6)),r2=vn(w*2.3-vec2(tt*.7,tt));
+    vec3 rr=vec3(rd.x+(r2-.5)*.012*amp,-rd.y*(1.+(r1+r2-1.)*.55*amp)+.0004,rd.z);
     float fr=mix(.22,.96,pow(1.-clamp(-rd.y,0.,1.),7.));
-    col=above(p,normalize(rr))*fr+uK*.003;tm=tw;
+    refl=1.;col=above(p,normalize(rr))*fr+uK*.003;refl=0.;tm=tw;
   }else{col=sky(rd);tm=40.;}
   col=haze(col,ro,rd,tm);
   float dust=0.;                                          // sand letting go of the underside, lit from behind
   for(int i=0;i<12;i++){
     float fi=float(i),s=.12+h2(vec2(fi,uSeed))*2.6,side=mod(fi,2.)<1.?1.:-1.;
-    vec2 ps=vec2(0.,D)+s*vec2(side*CS.y,CS.x)+vec2(0.,.03+h2(vec2(fi,3.))*.6);
+    vec2 ps=vec2(0.,D)+s*vec2(side*CS.y,CS.x)+vec2(0.,.03+h2(vec2(fi,3.))*.6);ps.x+=sin(uT*.3+fi)*.004;
     vec2 dx=rd.xz;float t2=dot(ps-ro.xz,dx)/dot(dx,dx);if(t2<0.||t2>tm)continue;
     float dist=length(ro.xz+dx*t2-ps),y=ro.y+rd.y*t2,fall=uGap-y;if(fall<0.||y<0.)continue;
-    float wd=.006+px*t2*1.4,on=.3+.7*smoothstep(.3,.7,vn(vec2(fi*3.1,uT*.045+uSeed)));
+    float wd=.003+px*t2*.9,on=.3+.7*smoothstep(.3,.7,vn(vec2(fi*3.1,uT*.045+uSeed)));
     float grain=.5+.5*vn(vec2(fi*9.,y*24.+uT*2.4));
-    dust+=(1.-smoothstep(0.,wd,dist))*grain*exp(-fall*1.3)*(on+uBurst*1.8)*min(1.,fall*40.);
+    dust+=(1.-smoothstep(0.,wd,dist))*grain*grain*exp(-fall*(3.2-1.6*min(uBurst,1.)))*(on+uBurst*2.2)*min(1.,fall*40.);
   }
-  col+=uC*uGlow*dust*.2;
+  col+=uC*uGlow*dust*.13;
   float zb=D/max(1.-abs(u.x)*CS.x/CS.y,.04),yb=-EY/zb;      // where the faces meet the water
   if(uLand>0.)col+=uC*uLand*(2.6*exp(-abs(u.y-yb)/(px*1.1))+.9*max(uLand-.3,0.)*exp(-abs(u.y-yb)/.02));
   if(uDawn>0.){
     float e=abs(u.y-yb);
-    vec3 dw=mix(uC*1.5,uK*.3+uC*.1,1.-exp(-e*(u.y>yb?2.4:4.5)));
+    vec3 dw=mix(uC*vec3(1.5,1.3,1.1),uK*vec3(.2,.24,.3)+uC*.03,1.-exp(-e*(u.y>yb?3.2:5.5)));
     dw+=uC*2.5*exp(-length(vec2(u.x-uSun.x,u.y-yb-uDawn*.04))*9.);
     if(u.y<yb)dw*=.55;
     col=mix(col,dw,smoothstep(0.,1.,uDawn*2.3-e*1.7));
@@ -105,7 +104,7 @@ void main(){
   float body=max(abs(f.x)-mix(.0054,.0036,clamp(f.y/.029,0.,1.)),max(-f.y,f.y-.029));
   float fig=min(body,length(f-vec2(0.,.0326))-.0033);
   col=mix(col,vec3(.0015),1.-smoothstep(-px*.4,px*.8,fig));
-  col+=uC*pow(uDawn,4.)*2.6;
+  col+=uC*pow(uDawn,7.)*3.;
   vec2 v=fc/uRes-.5;col*=1.-.5*dot(v,v);
   col*=uOpen;
   col=1.-exp(-col*1.7);col=pow(col,vec3(.4545));

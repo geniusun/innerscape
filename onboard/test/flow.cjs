@@ -2,7 +2,7 @@
 const { chromium, devices } = require('/tmp/pw/node_modules/playwright');
 const PORT = process.env.PORT || 8791, ONLY = process.env.ONLY || '', BASE = process.env.BASE || 'http://127.0.0.1:' + PORT + '/onboard/';   // BASE=https://geniusun.github.io/innerscape/onboard/ runs it on the published page
 const WX = ' MicroMessenger/8.0.50(0x18003237) NetType/WIFI Language/zh_CN';
-const BAD = ['等待', '回响', '微光', '灯火', '守候', '彼岸', '温柔', '治愈', '八字', '五行', '天干', '地支', '日主', '命盘', '命理', '星座', '属相', '生肖', '子时', '午时', '金', '木命', '水命', '火命', '土命'];
+const BAD = ['等待', '回响', '微光', '灯火', '守候', '彼岸', '温柔', '治愈', '八字', '五行', '天干', '地支', '日主', '命盘', '命理', '星座', '属相', '生肖', '子时', '午时', '金', '运势', '木命', '水命', '火命', '土命'];
 const A = { y: 1995, m: 3, d: 10, h: 6, place: '湖南', nick: '小满', nod: true }, B = { y: 2001, m: 11, d: 23, h: 11, place: null, nick: null, nod: false };
 const RUNS = [
   ['iphone15pro-portrait', 'iPhone 15 Pro', 393, 659, '', A, 'norender=1'], ['iphone15pro-landscape', 'iPhone 15 Pro', 734, 343, '', B, 'norender=1'],
@@ -40,7 +40,7 @@ const RUNS = [
     // a drag on the picture must not scroll or zoom the page
     await T('touchStart', [[W / 2, H * .4]]); for (let i = 1; i <= 6; i++) await T('touchMove', [[W / 2, H * .4 - i * 30]]); await T('touchEnd', []);
     ok('dragging the picture moves nothing', await p.evaluate('scrollY===0&&document.documentElement.scrollTop===0') && await stage() === 'open');
-    await tapEl('#b-open'); await waitStage('date');
+    const gOpen = await p.evaluate('__ob.gl.P.tgt.gap'); await tapEl('#b-open'); await waitStage('date');
     // ---- wheels: a real swipe turns one, taps on the rows walk it to the day
     const val = k => p.evaluate(k => __ob.wheels[k].value(), k), still = k => p.evaluate(k => new Promise(res => { const el = __ob.wheels[k].el; let last = el.scrollTop, n = 0; const f = () => { if (el.scrollTop === last) { if (++n > 6) return res(); } else { n = 0; last = el.scrollTop; } setTimeout(f, 40); }; f(); }), k);
     const wr = await rect('#w-y'), cx = (wr.l + wr.r) / 2, cy = (wr.t + wr.b) / 2, y0 = await val('y');
@@ -52,19 +52,19 @@ const RUNS = [
     const walk = async (k, sel, want) => { for (let i = 0; i < 80; i++) { const idx = await p.evaluate(k => __ob.wheels[k].idx, k), wi = await p.evaluate(([k, v]) => __ob.wheels[k].items.findIndex(o => o[1] === v), [k, want]); if (idx === wi) return true;
       const q = await rect(sel), step = Math.max(-((rows - 1) / 2), Math.min((rows - 1) / 2, wi - idx)); await tap((q.l + q.r) / 2, (q.t + q.b) / 2 + step * rowH); await still(k); } return false; };
     ok('taps on the rows reach the year, month and day', await walk('y', '#w-y', who.y) && await walk('m', '#w-m', 2) && (await p.evaluate('__ob.wheels.d.items.length')) === (who.y % 4 ? 28 : 29) && await walk('m', '#w-m', who.m) && await walk('d', '#w-d', who.d), `${await val('y')}-${await val('m')}-${await val('d')}; February showed ${who.y % 4 ? 28 : 29} days`);
-    const g0 = await p.evaluate('({c:__ob.gl.P.tgt.uCond,s:__ob.gl.P.tgt.uSeam})'); r = await rect('#b-date'); ok('the day button inside the screen, clear of the wheels', inside(r) && r.t >= wr.b && r.h >= 44);
+    const g0 = await p.evaluate('({g:__ob.gl.P.tgt.gap,hard:__ob.gl.G.hard})'); r = await rect('#b-date'); ok('the day button inside the screen, clear of the wheels', inside(r) && r.t >= wr.b && r.h >= 44);
     await tapEl('#b-date'); await waitStage('hour');
-    const g1 = await p.evaluate('({c:__ob.gl.P.tgt.uCond,s:__ob.gl.P.tgt.uSeam,rec:document.getElementById("rec").textContent,on:document.getElementById("rec").classList.contains("on")})');
-    ok('the moment the day is given: the fog starts to gather, the first line is drawn, the day is written at the top in plain words', g0.c === 0 && g0.s === 0 && g1.c > .4 && g1.s > .3 && g1.on && g1.rec.length > 3, g1.rec);
+    const g1 = await p.evaluate('({g:__ob.gl.P.tgt.gap,hard:__ob.gl.G.hard,rec:document.getElementById("rec").textContent,on:document.getElementById("rec").classList.contains("on")})');
+    ok('opening the wheels lets the stone down slowly; the moment the day is given it falls a long way and stops hard, and the day is cut at the top in plain words', gOpen === 1.25 && g0.g === 1 && !g0.hard && g1.g <= .8 && g1.hard && g1.on && g1.rec.length > 3, `gap ${gOpen} -> ${g0.g} -> ${g1.g}  ${g1.rec}`);
     ok('hour wheel opens on 不知道', await val('h') === null);
-    if (who.h != null) await walk('h', '#w-h', who.h); const L1 = await p.evaluate('__ob.gl.V.uL[1].join()'); await tapEl('#b-hour'); await waitStage('place');
-    ok('hour taken; the light has a side now', await p.evaluate('__ob.st.birth.h') === who.h && (who.h == null || L1 !== '0,' + (W > H ? .08 : .05)), 'light at ' + L1);
+    if (who.h != null) await walk('h', '#w-h', who.h); await tapEl('#b-hour'); await waitStage('place'); const L1 = await p.evaluate('__ob.gl.P.tgt.sunX');
+    ok('hour taken; the light comes from the side that hour gives it, the stone is lower again', await p.evaluate('__ob.st.birth.h') === who.h && (who.h == null || who.h === 6 ? L1 === 0 : L1 !== 0) && await p.evaluate('__ob.gl.P.tgt.gap') < g1.g, 'light at ' + L1);
     ok('place wheel opens on 不说', await val('p') === null); if (who.place) await walk('p', '#w-p', who.place);
     r = await rect('#rec'); ok('the written line fits the screen', r.l >= 0 && r.r <= W, `${Math.round(r.l)}..${Math.round(r.r)} of ${W}`);
     await tapEl('#b-place'); await waitStage('moment'); t = await rect('#m-lines'); ok('the moment: day / hour / place in plain words, inside the screen', inside(t), await p.evaluate('document.getElementById("m-lines").innerText.replace(/\\n/g," / ")'));
     await waitStage('q');
     // ---- six questions
-    let prev = await p.evaluate('__ob.gl.P.tgt'), grew = 0; const pal0 = await p.evaluate('__ob.gl.V.uB[1].join()');
+    let prev = await p.evaluate('__ob.gl.P.tgt.gap'), grew = 0;
     for (let i = 0; i < 6; i++) {
       await p.waitForFunction(i => __ob.st.qi === i && !document.getElementById('s-q').classList.contains('swap') && getComputedStyle(document.getElementById('q-top')).opacity > .95, i, { timeout: 20000 });
       const say = await p.evaluate('document.getElementById("q-say").textContent+" "+document.getElementById("q-quote").textContent'); said[name].push(say);
@@ -77,17 +77,19 @@ const RUNS = [
       else { const inp = await rect('#nick'); fine = fine && inp.fs >= 16 && inp.h >= 44 && inside(inp) && (await rect('#b-skip')).h >= 44;
         if (who.nick) { await tapEl('#nick'); await p.keyboard.type(who.nick); await tapEl('#b-nick'); } else await tapEl('#b-skip'); }
       ok(`question ${i + 1}: fits, text clear of the buttons, 44px targets`, fine, note);
-      const now = await p.evaluate('__ob.gl.P.tgt'); if (JSON.stringify(now) !== JSON.stringify(prev) || await p.evaluate('__ob.gl.V.uB[1].join()') !== pal0) grew++; prev = now;
+      const now = await p.evaluate('__ob.gl.P.tgt.gap'); if (now < prev) grew++; prev = now;
     }
-    ok('each answer moved the picture on', grew === 6, grew + ' / 6');
+    ok('each answer let the stone further down', grew === 6, grew + ' / 6, gap now ' + prev);
     const all = said[name].join(' '), hit = BAD.filter(w => all.includes(w)); ok('no forbidden word, no fortune-telling term on screen', hit.length === 0, hit.join(' '));
     // ---- the end
+    await p.waitForFunction('__ob.gl.S.landing>0', null, { timeout: 20000 }); ok('after the last answer the stone goes the whole way down', await p.evaluate('__ob.gl.P.tgt.gap') === 0);
     await waitStage('end'); t = await rect('#e-lines'); const endTxt = await p.evaluate('document.getElementById("e-lines").innerText.replace(/\\n/g," ")'); said[name].push('END  ' + endTxt);
     ok('the closing lines fit, the written line has gone', inside(t) && !(await p.evaluate('document.getElementById("rec").classList.contains("on")')), endTxt);
     const store = await p.evaluate('JSON.parse(localStorage.getItem("innerscape.onboard"))'), a = store.answers;
     ok('localStorage innerscape.onboard holds the day and the six answers', store.done && store.birth.y === who.y && store.birth.m === who.m && store.birth.d === who.d && store.birth.h === who.h && store.birth.place === who.place && a.sound && a.outlet && a.keep && a.praise && a.sky && a.nick === who.nick && a.soundHow === (who.nod ? 'nod' : 'corrected'), JSON.stringify(store).slice(0, 400));
-    await waitStage('make'); const cl = await p.evaluate('__ob.gl.S.collapseDur'); ok('the close into a line has begun', cl > 0, await p.evaluate('document.getElementById("mk").textContent'));
-    if (!qs.includes('norender')) ok('the picture was really drawn all the way (WebGL frames, no context loss)', await p.evaluate('__ob.gl.S.frames>20&&!__ob.gl.S.lost'), await p.evaluate('__ob.gl.S.frames') + ' frames');
+    await waitStage('make'); const cl = await p.evaluate('__ob.gl.S.dawnDur'); ok('light has begun to rise from the line it landed on', cl > 0, await p.evaluate('document.getElementById("mk").textContent'));
+    if (!qs.includes('norender')) { ok('the picture was really drawn all the way (WebGL frames, no context loss)', await p.evaluate('__ob.gl.S.frames>20&&!__ob.gl.S.lost'), await p.evaluate('__ob.gl.S.frames') + ' frames');
+      ok('every fall ended in a stop that was drawn (day, hour, place, six answers, the landing), and it did land', await p.evaluate('__ob.gl.S.drops>=9&&__ob.gl.S.landed'), await p.evaluate('__ob.gl.S.drops') + ' stops'); }
     await p.waitForURL(u => !u.pathname.includes('/onboard/'), { timeout: 20000, waitUntil: 'commit' }); ok('then it goes to ../ (the world)', /\/$|\/index\.html$/.test(new URL(p.url()).pathname), new URL(p.url()).pathname);
     ok('no page errors', errs.filter(e => !/world|three|404/.test(e)).length === 0, errs.slice(0, 3).join(' | ')); console.log(`  whole walk ${((Date.now() - t0) / 1000).toFixed(0)} s`);
     console.log('  --- what was on screen'); for (const s of said[name]) console.log('  | ' + s);
