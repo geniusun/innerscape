@@ -259,7 +259,7 @@ void main(){
 // Nothing is simulated: where a point is follows from four random numbers and the time, so any count costs one draw call.
 // Disc and arm points drift inward along the arms, a bulge turns round the core, streamers ride tilted orbits and a wide
 // halo gives depth; points off the focal distance swell into soft discs. A second call draws some of them again as lines
-// from where they are to where they were: the light trails.
+// through where they were over the last seconds, six points along the real path: the light trails.
 const PVS = `#version 300 es
 precision highp float;
 layout(location=0) in vec4 a;
@@ -274,7 +274,7 @@ vec3 unframe(vec3 d){return d.x*vec3(.9,-.436,0.)+d.y*vec3(.301,.622,-.723)+d.z*
 vec3 place(float lag,out float kind,out float rr,out float fade){
   float k=a.w;vec3 d;fade=1.;
   if(k<.66){
-    float x=fract(a.x-(uFlow-lag*9.)*.006*(.6+.8*hh(1.)));
+    float x=fract(a.x-(uFlow-lag*13.)*.006*(.6+.8*hh(1.)));
     float r=.1+2.9*pow(x,1.45);
     float u=fract(a.y*2.),arm=floor(a.y*2.);
     float g=(u+hh(2.)+hh(3.))/1.5-1.;g*=abs(g)+.3;
@@ -284,7 +284,7 @@ vec3 place(float lag,out float kind,out float rr,out float fade){
     float ang=1.7*log(r*1.8+.1)-uSpin+arm*3.14159+g*wid*(.55+.5/(.4+r));
     float y=(hh(4.)+hh(5.)-1.)*(.035+.075*r);
     d=vec3(r*cos(ang),y,r*sin(ang));
-    d+=.035*sin(vec3(a.z*40.,a.x*31.,a.y*23.)+(uT-lag*9.)*vec3(.31,.27,.36));
+    d+=.035*sin(vec3(a.z*40.,a.x*31.,a.y*23.)+(uT-lag*13.)*vec3(.31,.27,.36));
     kind=k<.47?0.:.5;fade=smoothstep(0.,.05,x)*smoothstep(1.,.86,x)*(k<.47?.45+.9*cl:1.);
   }else if(k<.8){
     float r=.035+.62*pow(a.x,1.9);
@@ -292,7 +292,7 @@ vec3 place(float lag,out float kind,out float rr,out float fade){
     d=r*vec3(sz*cos(th),cz*.62,sz*sin(th));kind=1.;
   }else if(k<.87){
     float r=.45+3.1*a.x;
-    float w=.5/pow(r,1.5),th=a.y*50.+uFlow*w-lag*min(.2,w*2.2);
+    float w=.5/pow(r,1.5),th=a.y*50.+uFlow*w-lag*min(.5,w*4.5);
     float inc=(a.z-.5)*(a.z-.5)*sign(a.z-.5)*1.8,nd=hh(6.)*6.28318;
     vec3 o=r*vec3(cos(th),0.,sin(th));
     o=vec3(o.x,-o.z*sin(inc),o.z*cos(inc));
@@ -307,7 +307,7 @@ vec3 place(float lag,out float kind,out float rr,out float fade){
 }
 void main(){
   float kind,rr,fade;
-  float lag=uLine>.5&&gl_VertexID==1?1.:0.;
+  float lag=uLine>.5?float(gl_VertexID)*.2:0.;
   vec3 d=place(lag,kind,rr,fade);
   // after the button: everything draws in toward the core
   d*=mix(1.,kind>2.5?.86:.62,uGather*(1.-.5*uSeam));
@@ -325,7 +325,7 @@ void main(){
   vec2 s0=s;float pd=clamp(2.8/q.z,.6,1.6);
   for(int i=0;i<6;i++){
     vec4 k=uPoke[i];if(k.z<.003)continue;
-    vec2 v=s-k.xy;float dd=dot(v,v),f=k.z*exp(-dd*15.)*pd;
+    vec2 v=s-k.xy;float dd=dot(v,v),f=k.z*exp(-dd*24.)*pd;
     float an=f*1.15,ca=cos(an),sa=sin(an);
     v=vec2(ca*v.x-sa*v.y,sa*v.x+ca*v.y);
     s=k.xy+v+v/sqrt(dd+.004)*.075*f+uPokeV[i]*.045*f;
@@ -620,7 +620,7 @@ function frame(now) {
   if (!gl || NOR || !volDone || !fbo.length || gl.isContextLost() || !progReady()) return;
   // every eleven seconds a ring of light leaves the core; the core itself swells as it goes
   const pT = PULSE >= 0 ? PULSE : time % 11, ptOn = pt && P.pt > .004 ? P.pt : 0;
-  const ripE = 1 - Math.pow(1 - rip, 3), glow = P.glow * (.9 + .1 * Math.sin(time * .55)) * (1 + .55 * ptOn * Math.exp(-pT * 1.3)) * (1 + .7 * P.swirl * (1 - P.gather));
+  const ripE = 1 - Math.pow(1 - rip, 3), glow = P.glow * (.9 + .1 * Math.sin(time * .55)) * (1 + .55 * ptOn * Math.exp(-pT * 1.3)) * (1 + 1.5 * P.swirl * (1 - P.gather));
   // the camera starts far out and comes in, then drifts inside the cloud, very slowly; once the seam is there it holds level with it
   const cam = [.3 * Math.sin(time * .045) * (.35 + .65 * P.swirl) + .22 * tX * P.swirl, .14 * Math.sin(time * .033 + 1) * P.swirl + .16 * tY * P.swirl, .3 * Math.sin(time * .021 + 2) - (1 + 2.8 * Math.exp(-time / 6.5)) * P.swirl * (1 - P.gather)];
   const steps = Q.has('ns') ? +Q.get('ns') : TIERS[tier].s;
@@ -655,7 +655,7 @@ function frame(now) {
     for (let i = 0; i < 6; i++) { const p = pokes[i]; pkA[i * 4] = p.x; pkA[i * 4 + 1] = p.y; pkA[i * 4 + 2] = p.s; pkB[i * 2] = p.vx; pkB[i * 2 + 1] = p.vy; }
     gl.uniform4fv(q.uPoke, pkA); gl.uniform2fv(q.uPokeV, pkB);
     gl.bindVertexArray(vaoP); gl.uniform1f(q.uLine, 0); gl.drawArrays(gl.POINTS, 0, n);
-    gl.bindVertexArray(vaoL); gl.uniform1f(q.uLine, 1); gl.drawArraysInstanced(gl.LINES, 0, 2, Math.round(n * .14));
+    gl.bindVertexArray(vaoL); gl.uniform1f(q.uLine, 1); gl.drawArraysInstanced(gl.LINE_STRIP, 0, 6, Math.round(n * .14));
     gl.bindVertexArray(vaoQ); gl.disable(gl.BLEND);
     gl.bindTexture(gl.TEXTURE_2D, pt.t); gl.generateMipmap(gl.TEXTURE_2D);
     ptN = n;
@@ -877,8 +877,8 @@ function debugOpen() {
 
 initGL(); size();
 bakeVolume(loadVolume);
-window.__ob = { P, T };
+window.__ob = { P, T, pokes };
 resume();
 if (Q.has('nopt')) T.pt = P.pt = 0;   // ?nopt=1: the opening without its points, to compare frame times
 if (Q.has('st')) { if (+Q.get('st') >= 0) debug(+Q.get('st')); else debugOpen(); document.body.dataset.scene = 'debug'; }
-else run();
+else { debugOpen(); run(); }

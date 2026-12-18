@@ -1,0 +1,11 @@
+[{"x":0.33,"y":-0.19,"s":0.9,"v":1.35},{"x":-0.16,"y":0.25,"s":0.38,"v":1.12},{"x":0,"y":0.1,"s":0.44,"v":1.19},{"x":0.17,"y":-0.04,"s":0.5,"v":1.34},{"x":0.33,"y":-0.19,"s":0.58,"v":1.35},{"x":0,"y":0,"s":0,"v":0}]
+  ok   the finger itself stirs (strength 0.9)
+  ok   the stir carries the finger's speed (1.35)
+  ok   eddies are left along the path (4)
+  ok   a drag that starts on the words does not press anything
+  ok   four seconds after the finger lifts the stir has died away (0.023)
+  ok   the button still goes on to the birthday
+  ok   and the points are told to draw in
+  ok   no page errors 
+
+8 / 8 passed
