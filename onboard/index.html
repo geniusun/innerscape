@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b1013">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Innerscape</title>
+<link rel="modulepreload" href="./almanac.js">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#0b1013;overscroll-behavior:none;-webkit-text-size-adjust:100%;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+body{position:fixed;inset:0;overflow:hidden;color:#f1e8d6;font-family:"Songti SC","STSongti-SC-Regular","STSong","Noto Serif CJK SC","Source Han Serif SC","SimSun",serif;letter-spacing:.06em}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#ui{position:absolute;inset:0;height:100dvh;display:flex;flex-direction:column;justify-content:space-between;align-items:center;
+  padding:calc(env(safe-area-inset-top) + 8dvh) calc(env(safe-area-inset-right) + 26px) calc(env(safe-area-inset-bottom) + 5dvh) calc(env(safe-area-inset-left) + 26px);
+  transition:opacity .45s ease;pointer-events:none}
+#ui.out{opacity:0}
+#ui.out *{pointer-events:none!important}
+body.fast #ui{transition-duration:.03s}
+#top,#bot{width:100%;max-width:560px;text-align:center;pointer-events:auto}
+#top{text-shadow:0 0 14px rgba(5,9,11,.95),0 0 4px rgba(5,9,11,.9),0 1px 2px rgba(5,9,11,.9)}
+#top>*{opacity:0;animation:rise 1.1s ease forwards;animation-delay:calc(var(--i,0) * .55s)}
+body.fast #top>*{animation-duration:.03s;animation-delay:0s}
+@keyframes rise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+h1{font-size:30px;font-weight:600;letter-spacing:.22em;margin-bottom:20px;text-indent:.22em}
+h2{font-size:23px;font-weight:600;letter-spacing:.12em;line-height:1.5;margin:8px 0 12px}
+p{font-size:17px;line-height:1.85}
+p.s{font-size:15px;opacity:.82}
+p.q{font-size:19px;line-height:1.7;margin-top:8px}
+p.quote{font-size:20px;line-height:1.7;margin-top:10px;font-weight:600}
+p.date{font-size:15px;letter-spacing:.2em;opacity:.85}
+#bot{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+button,select,input{font:inherit;color:inherit;letter-spacing:inherit}
+button{min-height:46px;padding:9px 18px;font-size:16px;background:rgba(7,11,13,.5);border:1px solid rgba(241,232,214,.42);border-radius:3px;cursor:pointer;touch-action:manipulation;
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);transition:background .2s,border-color .2s,opacity .3s}
+button:active{background:rgba(241,232,214,.2);border-color:rgba(241,232,214,.9)}
+button.o{flex:1 1 40%;max-width:260px}
+button.w{flex:1 1 100%;max-width:520px;text-align:left;line-height:1.5}
+button.go{min-width:220px;font-size:17px;letter-spacing:.14em;border-color:rgba(241,232,214,.7);padding:11px 26px}
+button.plain{background:none;border-color:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;opacity:.8;min-width:0}
+button:disabled{opacity:.35}
+.form{width:100%;display:flex;flex-direction:column;align-items:center;gap:14px}
+.row{display:flex;gap:10px;width:100%;justify-content:center}
+select,input[type=text]{-webkit-appearance:none;appearance:none;min-height:48px;background:rgba(7,11,13,.5);border:1px solid rgba(241,232,214,.42);border-radius:3px;
+  padding:8px 10px;font-size:18px;text-align:center;text-align-last:center;flex:1 1 0;min-width:0;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);-webkit-user-select:text;user-select:text}
+select option{color:#111;background:#f1e8d6}
+.row.opt select{font-size:16px}
+input[type=text]{flex:1 1 100%;max-width:340px;font-size:20px;letter-spacing:.12em}
+input::placeholder{color:rgba(241,232,214,.45)}
+select:focus,input:focus,button:focus-visible{outline:none;border-color:rgba(241,232,214,.95)}
+#veil{position:absolute;inset:0;background:#f4ecdc;opacity:0;pointer-events:none;transition:opacity 1.1s ease}
+#veil.on{opacity:1}
+@media (max-height:440px){
+  #ui{padding-top:calc(env(safe-area-inset-top) + 14px);padding-bottom:calc(env(safe-area-inset-bottom) + 14px);padding-left:calc(env(safe-area-inset-left) + 20px);padding-right:calc(env(safe-area-inset-right) + 20px)}
+  #top,#bot{max-width:700px}
+  h1{font-size:24px;margin-bottom:6px}
+  h2{font-size:19px;margin:2px 0 4px}
+  p{font-size:15px;line-height:1.55}
+  p.q{font-size:17px;margin-top:2px;line-height:1.5}
+  p.quote{font-size:17px;margin-top:2px;line-height:1.5}
+  br.pb{display:none}
+  #bot{gap:8px}
+  button{min-height:44px;padding:6px 14px}
+  button.o{flex:0 1 auto}
+  button.w{flex:1 1 46%;font-size:15px}
+  .form{flex-direction:row;flex-wrap:wrap;gap:8px;justify-content:center}
+  .row{width:auto;flex:1 1 44%}
+  select{min-height:44px;font-size:16px}
+}
+</style>
+</head>
+<body data-scene="load">
+<canvas id="c"></canvas>
+<main id="ui" class="out"><section id="top"></section><section id="bot"></section></main>
+<div id="veil"></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
