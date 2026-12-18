@@ -239,7 +239,7 @@ void main(){
   if(uPtOn>.002){
     vec3 pt=texture2D(uPt,uv).rgb;
     vec3 bl=texture2D(uPt,uv,1.5).rgb*.5+texture2D(uPt,uv,3.).rgb*.7+texture2D(uPt,uv,4.5).rgb*.8+texture2D(uPt,uv,6.).rgb*.7;
-    col+=(pt+bl*.55)*uPtOn;
+    col+=(pt+bl*.7)*uPtOn;
   }
   float gx=exp(-p.x*p.x*1.6/(asp*asp));
   if(uSeam*(1.-open)>.002)col+=cLight*(exp(-abs(y)*mix(16.,40.,open))*.4+exp(-abs(y)*4.5)*.2*gx)*uSeam*(1.-open)*lat;
@@ -274,24 +274,26 @@ vec3 unframe(vec3 d){return d.x*vec3(.9,-.436,0.)+d.y*vec3(.301,.622,-.723)+d.z*
 vec3 place(float lag,out float kind,out float rr,out float fade){
   float k=a.w;vec3 d;fade=1.;
   if(k<.66){
-    float x=fract(a.x-(uFlow-lag*5.)*.006*(.6+.8*hh(1.)));
+    float x=fract(a.x-(uFlow-lag*9.)*.006*(.6+.8*hh(1.)));
     float r=.1+2.9*pow(x,1.45);
     float u=fract(a.y*2.),arm=floor(a.y*2.);
-    float g=(u+hh(2.)+hh(3.))/1.5-1.;g*=abs(g)+.25;
-    float wid=k<.47?.3:1.45;
+    float g=(u+hh(2.)+hh(3.))/1.5-1.;g*=abs(g)+.3;
+    // the arms are not smooth ropes: clumps and gaps along them
+    float cl=.5+.5*sin(a.x*38.+arm*2.)*sin(a.x*13.7+1.);
+    float wid=k<.2?.22:k<.47?.62:1.5;
     float ang=1.7*log(r*1.8+.1)-uSpin+arm*3.14159+g*wid*(.55+.5/(.4+r));
     float y=(hh(4.)+hh(5.)-1.)*(.035+.075*r);
     d=vec3(r*cos(ang),y,r*sin(ang));
-    d+=.035*sin(vec3(a.z*40.,a.x*31.,a.y*23.)+(uT-lag*5.)*vec3(.31,.27,.36));
-    kind=k<.47?0.:.5;fade=smoothstep(0.,.05,x)*smoothstep(1.,.86,x);
+    d+=.035*sin(vec3(a.z*40.,a.x*31.,a.y*23.)+(uT-lag*9.)*vec3(.31,.27,.36));
+    kind=k<.47?0.:.5;fade=smoothstep(0.,.05,x)*smoothstep(1.,.86,x)*(k<.47?.45+.9*cl:1.);
   }else if(k<.8){
     float r=.035+.62*pow(a.x,1.9);
     float th=a.y*6.28318+(uFlow-lag*.8)*.22/(.12+r),cz=a.z*2.-1.,sz=sqrt(1.-cz*cz);
     d=r*vec3(sz*cos(th),cz*.62,sz*sin(th));kind=1.;
   }else if(k<.87){
     float r=.45+3.1*a.x;
-    float w=.5/pow(r,1.5),th=a.y*50.+uFlow*w-lag*min(.34,w*3.);
-    float inc=(a.z-.5)*1.9,nd=hh(6.)*6.28318;
+    float w=.5/pow(r,1.5),th=a.y*50.+uFlow*w-lag*min(.2,w*2.2);
+    float inc=(a.z-.5)*(a.z-.5)*sign(a.z-.5)*1.8,nd=hh(6.)*6.28318;
     vec3 o=r*vec3(cos(th),0.,sin(th));
     o=vec3(o.x,-o.z*sin(inc),o.z*cos(inc));
     d=vec3(o.x*cos(nd)-o.z*sin(nd),o.y,o.x*sin(nd)+o.z*cos(nd));kind=2.;
@@ -320,17 +322,19 @@ void main(){
   if(q.z<.12){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;vC=vec4(0.);return;}
   vec2 s=vec2(q.x,q.y)/q.z*F;s.y+=uHy;
   // the finger: points near it are pushed off, swung round it and dragged along with it; near points move most
-  vec2 o=vec2(0.);
+  vec2 s0=s;float pd=clamp(2.8/q.z,.6,1.6);
   for(int i=0;i<6;i++){
     vec4 k=uPoke[i];if(k.z<.003)continue;
-    vec2 v=s-k.xy;float dd=dot(v,v),f=k.z*exp(-dd*6.5);
-    o+=(v/sqrt(dd+.012)*.15+vec2(-v.y,v.x)*1.5+uPokeV[i]*.1)*f;
+    vec2 v=s-k.xy;float dd=dot(v,v),f=k.z*exp(-dd*15.)*pd;
+    float an=f*1.15,ca=cos(an),sa=sin(an);
+    v=vec2(ca*v.x-sa*v.y,sa*v.x+ca*v.y);
+    s=k.xy+v+v/sqrt(dd+.004)*.075*f+uPokeV[i]*.045*f;
   }
-  o*=clamp(2.8/q.z,.5,2.4);s+=o;
+  vec2 o=s-s0;
   gl_Position=vec4(s.x/uAsp,s.y,0.,1.);
-  float h=hh(7.),big=pow(hh(8.),9.);
+  float h=hh(7.),big=pow(hh(8.),14.);
   float zf=ZC-uCam.z;
-  float raw=uPx*((.75+2.4*big)*3./q.z+abs(1./q.z-1./zf)*(kind>2.5?13.:5.));
+  float raw=uPx*((.62+2.6*big)*3./q.z+abs(1./q.z-1./zf)*(kind>2.5?10.:3.5));
   float sz=clamp(raw,1.,uPx*26.);
   gl_PointSize=sz;
   // colour: amber out in the disc, pale gold nearer the core, white for the brightest, a few cold blue ones
@@ -340,15 +344,15 @@ void main(){
   float blue=step(kind<.25?.9:kind>2.5?.72:.96,hh(10.));
   col=mix(col,vec3(.5,.74,1.),blue);
   float b=.1+2.6*pow(h,5.)+5.*big;
-  if(kind<.25)b*=1.25;else if(kind<.75)b*=.5;else if(kind<1.5){b*=.42;col=mix(vec3(1.,.8,.5),vec3(1.,.96,.88),hc);}
+  if(kind<.25)b*=.62;else if(kind<.75)b*=.5;else if(kind<1.5){b*=.55;col=mix(vec3(1.,.8,.5),vec3(1.,.96,.88),hc);}
   else if(kind<2.5)b*=1.5;else b*=.55*min(1.,3.5/(q.z*q.z)+.25);
   b*=fade;
   // the pulse: a ring of light running out from the core through everything
   float pr=rr-uPulse;
-  b*=1.+3.2*exp(-pr*pr*26.)*max(0.,1.-uPulse*.24);
-  b*=1.+5.*length(o)+3.*uFlash;
+  b*=1.+(kind>.25&&kind<.75?16.:7.)*exp(-pr*pr*30.)*max(0.,1.-uPulse*.24);
+  b*=1.+4.*min(length(o),.5)+3.*uFlash;
   float e=b*uBright*uFade*min(raw,1.)*min(raw,1.)/pow(sz,1.25);
-  if(uLine>.5)e*=(1.-lag)*(kind>1.5&&kind<2.5?.5:.3);
+  if(uLine>.5)e*=(1.-lag)*(1.-uSeam)*(kind>2.5?0.:kind>1.5?.55*smoothstep(1.3,2.6,q.z):kind>.75?0.:.4);
   vC=vec4(col*e,sz);
 }`;
 const PFS = `#version 300 es
@@ -536,7 +540,7 @@ function poke(cx, cy, str) {
   else wake = null;
   h.x = x; h.y = y; h.vx += (vx - h.vx) * .5; h.vy += (vy - h.vy) * .5; h.s = Math.max(h.s, str);
   if (!wake || Math.hypot(x - wake[0], y - wake[1]) > .2) {
-    if (wake) { const p = pokes[pkI]; pkI = pkI % 5 + 1; p.x = x; p.y = y; p.vx = h.vx; p.vy = h.vy; p.s = h.s * .85; }
+    if (wake) { const p = pokes[pkI]; pkI = pkI % 5 + 1; p.x = x; p.y = y; p.vx = h.vx; p.vy = h.vy; p.s = h.s * .6; }
     wake = [x, y];
   }
   pkLast = [x, y]; pkT = now;
@@ -616,9 +620,9 @@ function frame(now) {
   if (!gl || NOR || !volDone || !fbo.length || gl.isContextLost() || !progReady()) return;
   // every eleven seconds a ring of light leaves the core; the core itself swells as it goes
   const pT = PULSE >= 0 ? PULSE : time % 11, ptOn = pt && P.pt > .004 ? P.pt : 0;
-  const ripE = 1 - Math.pow(1 - rip, 3), glow = P.glow * (.9 + .1 * Math.sin(time * .55)) * (1 + .55 * ptOn * Math.exp(-pT * 1.3));
+  const ripE = 1 - Math.pow(1 - rip, 3), glow = P.glow * (.9 + .1 * Math.sin(time * .55)) * (1 + .55 * ptOn * Math.exp(-pT * 1.3)) * (1 + .7 * P.swirl * (1 - P.gather));
   // the camera starts far out and comes in, then drifts inside the cloud, very slowly; once the seam is there it holds level with it
-  const cam = [.3 * Math.sin(time * .045) * (.35 + .65 * P.swirl) + .22 * tX * P.swirl, .14 * Math.sin(time * .033 + 1) * P.swirl + .16 * tY * P.swirl, .3 * Math.sin(time * .021 + 2) - 2.8 * Math.exp(-time / 6.5) * P.swirl + .5 * P.gather * P.swirl];
+  const cam = [.3 * Math.sin(time * .045) * (.35 + .65 * P.swirl) + .22 * tX * P.swirl, .14 * Math.sin(time * .033 + 1) * P.swirl + .16 * tY * P.swirl, .3 * Math.sin(time * .021 + 2) - (1 + 2.8 * Math.exp(-time / 6.5)) * P.swirl * (1 - P.gather)];
   const steps = Q.has('ns') ? +Q.get('ns') : TIERS[tier].s;
   // pass 1: the volume, a few steps per ray, jittered, blended into what was there
   const dst = fbo[1 - cur], src = carry || fbo[cur], u = UB;
@@ -700,7 +704,7 @@ const SKY = { clear: { haze: .08, cloud: .12, wet: .35 }, rain: { haze: .3, clou
 const RIV = { say: [.9, .5, .32, .1], write: [1.5, 2.1, .42, -.12], move: [.6, 1.2, .2, .22], make: [1.2, 3.6, .36, -.2], draw: [1.9, .2, .46, .05], sing: [1.0, 4.4, .5, .14] };
 const WAY = { high: -.1, far: -.2, deep: .16, root: 0 };
 const STEP = [
-  d => { const L = LIGHT[d.part]; sunFrac = L.sun[0]; set({ swirl: 0, seam: 1, glow: .2, sep: .12, gather: 1, pt: .85, gT: .03, gB: .024, cLight: mul(L.l, SEAS_L[d.season]), cHor: mul(L.h, SEAS_L[d.season]), cZen: L.z, cGround: GROUND[d.season], sun: [sunFrac * W / H, L.sun[1], L.sun[2]] }); P.gT = Math.max(P.gT, 0); P.gB = Math.max(P.gB, 0); ripOn = true; flash = 1; },
+  d => { const L = LIGHT[d.part]; sunFrac = L.sun[0]; set({ swirl: 0, seam: 1, glow: .2, sep: .12, gather: 1, pt: .4, gT: .03, gB: .024, cLight: mul(L.l, SEAS_L[d.season]), cHor: mul(L.h, SEAS_L[d.season]), cZen: L.z, cGround: GROUND[d.season], sun: [sunFrac * W / H, L.sun[1], L.sun[2]] }); P.gT = Math.max(P.gT, 0); P.gB = Math.max(P.gB, 0); ripOn = true; flash = 1; },
   (d, a) => set({ gT: .17, gB: .10, ground: 1, sep: 1, glow: 0, pt: 0, terr: TERR[a.land] }),
   (d, a) => set({ gT: .32, gB: .16, ...SKY[a.sky] }),
   () => set({ gT: .44, gB: .21, sunDef: 1 }),
