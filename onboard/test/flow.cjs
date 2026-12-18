@@ -22,10 +22,10 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? '  ok   ' : '  FAIL
     const ctx = await br.newContext({ ...devices['iPhone 15 Pro'], viewport: { width: S.w, height: S.h } });
     const p = await ctx.newPage(); const errs = []; let text = '', n = 0;
     p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); }); p.on('pageerror', e => errs.push(e.message));
-    await p.goto(BASE + (shot ? '?fresh=1&q=1.5' : '?fresh=1&norender=1&fast=1'));
-    const snap = async (tag, ms = 4200) => { if (!shot) return; await p.waitForTimeout(ms); n++; await p.screenshot({ path: path.join(__dirname, '../shots', `${SHOT}${String(n).padStart(2, '0')}-${tag}.png`) }); };
+    await p.goto(BASE + (shot ? '?fresh=1&q=1.2&said=7000&fps=5&stay=1' : '?fresh=1&norender=1&fast=1'));
+    const snap = async (tag, ms = 4200) => { if (!shot) return; await p.waitForTimeout(ms); n++; await p.screenshot({ timeout: 120000, path: path.join(__dirname, '../shots', `${SHOT}${String(n).padStart(2, '0')}-${tag}.png`) }); };
     const scene = async s => {
-      await p.waitForSelector(`body[data-scene="${s}"] #ui:not(.out)`, { timeout: 30000 });
+      await p.waitForSelector(`body[data-scene="${s}"] #ui:not(.out)`, { timeout: shot ? 90000 : 30000 });
       await p.waitForTimeout(shot ? 300 : 60);
       const r = await p.evaluate(() => {
         const out = { text: document.getElementById('ui').innerText, bad: [] }, W = innerWidth, H = innerHeight;
@@ -49,18 +49,18 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? '  ok   ' : '  FAIL
       if (S.b[3] != null) await p.selectOption('#bh', String(S.b[3])); if (S.b[4]) await p.selectOption('#bp', S.b[4]);
       await snap('birth', 1500);
       await tap('#ok');
-      if (shot) { await p.waitForTimeout(1200); n++; await p.screenshot({ path: path.join(__dirname, '../shots', `${SHOT}${String(n).padStart(2, '0')}-split.png`) }); }
+      if (shot) { await p.waitForTimeout(1200); n++; await p.screenshot({ timeout: 120000, path: path.join(__dirname, '../shots', `${SHOT}${String(n).padStart(2, '0')}-split.png`) }); }
       await scene('seam'); await snap('seam', 3000);
       await tap('#bot button');
       for (const q of ['q1', 'q2', 'q3', 'q4', 'q5']) {
         await scene(q); if (q === 'q1' || q === 'q3') await snap(q, 2500);
         if (S.no.includes(q)) { await tap('#bot button', 1); await scene(q + 'b'); if (q === 'q3') await snap('q3-other', 1500); const c = await p.locator('#bot button').count(); ok(c >= 3, `${q}: "不太像" offers ${c} other readings`); await tap('#bot button', S.pick); }
         else await tap('#bot button', q === 'q2' || q === 'q3' ? 0 : S.pick);
-        await scene('said'); if (q === 'q1' || q === 'q4') await snap(q + '-said', 3200);
+        await scene('said'); if (shot) await snap(q + '-said', 4500);
       }
       await scene('nick');
       if (S.nick) { await p.locator('#nick').fill(S.nick); await snap('nick', 1200); await tap('#bot button', 0); } else { await snap('nick', 1200); await tap('#bot button', 1); }
-      if (shot) { await p.waitForTimeout(1500); n++; await p.screenshot({ path: path.join(__dirname, '../shots', `${SHOT}${String(n).padStart(2, '0')}-opening.png`) }); }
+      if (shot) { await p.waitForTimeout(1500); n++; await p.screenshot({ timeout: 120000, path: path.join(__dirname, '../shots', `${SHOT}${String(n).padStart(2, '0')}-opening.png`) }); }
       await scene('end'); await snap('end', 4500);
       const st = JSON.parse(await p.evaluate(() => localStorage.getItem('innerscape.onboard')));
       ok(st && st.birth.y === S.b[0] && st.birth.m === S.b[1] && st.birth.d === S.b[2] && st.birth.slot === S.b[3] && st.birth.place === S.b[4], 'saved birth ' + JSON.stringify(st && st.birth));

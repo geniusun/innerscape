@@ -1,0 +1,28 @@
+
+== landscape-correct 734x343 (rendered, shots)
+  ok   open: layout   «一切还没有定。 没有天，没有地， 也还没有你。 从我出生那天说起»
+  ok   birth: layout   «你是哪一天来的？ 这一件，是早就定下的。 2026 2025 2024 2023 2022 2021 2020 2019 2018 2017»
+  ok   birth: cannot go on before a day is chosen
+  ok   seam: layout   «1988 年 11 月 7 日 立冬当天，半夜。 一天和下一天正在交接的时候，你来了。 混沌从这里，裂开第一道光。 看它开出什么»
+  ok   q1: layout   «生在冬天的人，心里留着一块很静的地方。 光照进来，你最想先看见的是—— 一片林子 一片海 连绵的山 望不到边的平野»
+  ok   said: layout   «重的沉下去，又隆起来， 成了连绵的山。»
+  ok   q2: layout   «清的要升上去，成你的天。 你像冬天半夜，晴得通透的夜。 是，就是这样 更像别的»
+  ok   q2b: layout   «那你更像冬天半夜—— 雨刚停、到处发亮的夜 起着薄雾的夜 大朵的云慢慢走的夜»
+  ok   q2: "不太像" offers 3 other readings
+  ok   said: layout   «清的升上去，成了天。 大朵的云慢慢走的夜，是你的。»
+  ok   q3: layout   «立冬当天来的人，朋友常这样说她： 「她一到，场子就亮了，想冷都冷不下来。」 是我 不太像»
+  ok   q3b: layout   «那哪一句更像你？ 认准的事，不用人推，她自己就往上长。 有她在，大家就踏实。她答应的事，没有落空过。 她眼光准，下手利落，该断的时候从不拖。»
+  ok   q3: "不太像" offers 4 other readings
+  ok   said: layout   «光定下来了。 月亮挂在哪儿，脾气随你。»
+  ok   q4: layout   «你身上有股闲不住的劲儿，总得找个出口。 它最常从哪儿出去？ 说出来 写下来 动起来 做出点什么 画下来、拍下来 唱出来、弹出来»
+  ok   said: layout   «那股劲有了去处： 一条河，从天边流到你脚下。»
+  ok   q5: layout   «天有了，地有了，只差方向。 往后，你更想—— 往高处去 往远处去 往深处去 在一处扎下根»
+  ok   said: layout   «方向定了。»
+  ok   nick: layout   «这片天地是你的了。 朋友们平时怎么叫你？ 就叫这个 跳过»
+  FAIL flow stopped: page.screenshot: Timeout 120000ms exceeded.
+  ok   no banned words or terms on screen
+  ok   no symbols
+  ok   no page errors
+
+22 / 23 passed
+done

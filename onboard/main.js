@@ -33,8 +33,8 @@ vec3 sky(vec2 xy){
   vec3 s=mix(cHor,cZen,1.-exp(-h*2.4));
   s=mix(s,cHor*1.04,uHaze*exp(-h*4.)*.85);
   float d=length(xy-uSun.xy);
-  float disc=smoothstep(uSun.z,uSun.z*.86,d)*uSunDef;
-  s+=cLight*(disc*1.4+.5*exp(-d*mix(3.2,7.,uSunDef))+.22*exp(-d*1.5));
+  float disc=smoothstep(uSun.z,uSun.z*.7,d)*uSunDef;
+  s+=cLight*(disc*1.4+.5*exp(-d*mix(3.2,6.,uSunDef))+.3*uSunDef*exp(-d*16.)+.22*exp(-d*1.5));
   float cl=fbm(vec2(xy.x*1.3+uT*.008,h*5.5)+11.);
   cl=smoothstep(.46,.72,cl)*uCloud*smoothstep(.04,.22,h);
   vec3 cc=mix(cHor,vec3(1.),.45)*(.72+.5*exp(-d*1.6));
@@ -49,9 +49,9 @@ vec3 scene(float x,float h){
   float hD=(.05+.3*rg(x*.33+8.)*n1(x*.4+1.))*uGround;
   s=mix(s,mix(cZen,hz,.8),.5*smoothstep(px,-px,h-hD));
   float hC=terr(x*.45+4.3)*1.7*uGround;
-  s=mix(s,mix(cGround,hz,.84+.1*uHaze),smoothstep(px,-px,h-hC)*step(.0005,hC));
-  s=mix(s,mix(cGround*.9,hz,.6+.22*uHaze),smoothstep(px,-px,h-hA)*step(.0005,hA));
-  s=mix(s,mix(cGround*.6,hz,.28+.3*uHaze),smoothstep(px,-px,h-hB)*step(.0005,hB));
+  s=mix(s,mix(cGround,hz,.72+.2*uHaze),smoothstep(px,-px,h-hC)*step(.0005,hC));
+  s=mix(s,mix(cGround*.9,hz,.48+.3*uHaze),smoothstep(px,-px,h-hA)*step(.0005,hA));
+  s=mix(s,mix(cGround*.6,hz,.2+.35*uHaze),smoothstep(px,-px,h-hB)*step(.0005,hB));
   return s;
 }
 void main(){
@@ -67,20 +67,20 @@ void main(){
   float ca=cos(ang),sa=sin(ang);q=mat2(ca,-sa,sa,ca)*q;
   q.x*=mix(1.,.5,strat);
   vec2 w=vec2(fbm(q*1.15+vec2(0.,uT*.021)),fbm(q*1.15+vec2(5.2,1.3)-vec2(uT*.017,0.)));
-  vec2 qq=q*1.45+2.6*(w-.5)+vec2(uT*.006,3.);
+  vec2 qq=q*1.45+2.6*(w-.5)+vec2(uT*.006+17.,9.);
   float c=fbm(qq);
   float c2=fbm(qq+vec2(0.,-.14*sign(y)));
-  float cd=mix(c,fbm(qq*2.9+7.),.24);
-  float cc=smoothstep(.24,.76,cd);
-  vec3 ch=mix(vec3(.012,.02,.027),vec3(.2,.125,.06),pow(cc,1.4));
-  float vein=pow(1.-abs(2.*fract(cd*3.)-1.),12.);
-  ch+=vec3(.7,.47,.18)*vein*.2*(1.-uSep*.8)*(.4+cc);
+  float cd=mix(c,fbm(qq*3.1+7.),.34);
+  float cc=smoothstep(.26,.74,cd);
+  vec3 ch=mix(vec3(.01,.022,.03),vec3(.15,.1,.055),pow(cc,1.5));
+  float vein=pow(1.-abs(2.*fract(cd*4.)-1.),14.);
+  ch+=vec3(.95,.63,.24)*vein*.3*(1.-uSep*.8)*(.25+cc);
   float up=smoothstep(-.04,.04,y);
-  vec3 cloudC=mix(vec3(.07,.10,.12),mix(vec3(.38,.41,.41),cZen*1.3,.3),cc);
+  vec3 cloudC=mix(vec3(.04,.075,.1),mix(vec3(.34,.4,.43),cZen*1.3,.4),cc);
   vec3 earthC=cGround*(.08+.42*cc);
   ch=mix(ch,mix(earthC,cloudC,up),uSep*.88);
-  float gl=exp(-(y*y*6.+p.x*p.x*2.))*uGlow;
-  ch+=cLight*vec3(1.,.78,.5)*gl*(smoothstep(.62,.36,cd)*.85+.05);
+  float gl=(exp(-(y*y*16.+p.x*p.x*1.1))+.35*exp(-(y*y*3.+p.x*p.x*1.5)))*uGlow;
+  ch+=cLight*vec3(1.,.74,.42)*gl*(smoothstep(.6,.36,cd)*1.05+.04);
   // the two lips of the seam
   float xn=abs(p.x)/asp;
   float tap=1.-mix(.6,.52,smoothstep(.1,.6,uGT))*xn*xn;
@@ -114,7 +114,7 @@ void main(){
     water+=cLight*glit*.7*mix(.4,1.,uSunDef);
     float tex=noise(vec2(p.x*z*2.,z*5.));
     vec3 land=cGround*(.85+.8*tex);
-    land=mix(land,mix(cHor,cZen,.25)*.85,exp(-ry*7.)*(.55+.3*uHaze));
+    land=mix(land,mix(cHor,cZen,.25)*.85,exp(-ry*11.)*(.45+.4*uHaze));
     land+=refl*.12*uWet+cLight*.14*exp(-pow((p.x-uSun.x)/(gw*2.),2.))*exp(-ry*2.);
     float shd=smoothstep(.38,.62,fbm(vec2(p.x*z*.55+uT*.02,z*1.1)+4.));
     land*=1.-.45*shd;water*=1.-.2*shd;
@@ -124,17 +124,18 @@ void main(){
   if(y<0.&&uRiver>.001){
     float ry=-y,z=1./(ry+.04);
     float cx=uSun.x*.6*exp(-ry*2.5)+(sin(z*uRivS.x+uRivS.y)+.35*sin(z*uRivS.x*2.3+1.))*uRivS.z*ry+uRivS.w*ry;
-    float wd=(.0025+ry*.07*(1.+.4*sin(z*.9+uRivS.y)))*uRiver;
+    float wd=(.0025+ry*.04*(1.+.4*sin(z*.9+uRivS.y)))*uRiver;
     float rm=smoothstep(wd,wd*.6,abs(p.x-cx));
-    vec3 rc=mix(cHor*1.05+cLight*.25,mix(cHor,cZen,.6)*.8,smoothstep(0.,.7,ry))*(.8+.3*noise(vec2(p.x*z*9.,z*20.-uT*1.2)));
-    col*=1.-.45*smoothstep(wd*1.9+.004,wd,abs(p.x-cx));
+    vec3 rc=mix(cLight*1.15,cZen*.55+cLight*.22,smoothstep(.05,.8,ry))*(.82+.3*noise(vec2(p.x*70.+uT*.3,ry*110.-uT*.8)));
+    col+=cLight*.16*exp(-abs(p.x-cx)/(wd*2.5+.012))*uRiver*(1.-rm);
     col=mix(col,rc,rm);
   }
   col+=cLight*exp(-abs(y)*mix(16.,40.,open))*.55*uSeam*(1.-open);
   col+=cLight*uFlash*exp(-abs(y)*5.)*1.1;
   float pw=abs(y)-uPulse*1.5;
   col+=cLight*exp(-pw*pw*40.)*(1.-uPulse)*.28;
-  col=mix(col,col*1.08+.015,uEnd);
+  col+=cLight*exp(-abs(y)*3.2)*.16*uEnd;
+  col*=1.-.42*smoothstep(.56,1.,uv.y)*uSeam*(1.-.4*uEnd);
   col*=1.-.38*pow(length(uv-.5)*1.25,2.5);
   col=1.-exp(-col*1.5);
   col+=(hash(gl_FragCoord.xy+fract(uT))-.5)/128.;
@@ -185,13 +186,14 @@ addEventListener('orientationchange', () => { askSize(); setTimeout(askSize, 380
 cv.addEventListener('webglcontextlost', e => e.preventDefault());
 cv.addEventListener('webglcontextrestored', () => { initGL(); size(); });
 
+const MINF = Q.has('fps') ? 1000 / +Q.get('fps') : 0;   // tests under software GL: leave the browser room between frames
 let last = 0, acc = 0, nfr = 0, tsum = 0, tchk = 0, noUp = false, moving = 0;
 function frame(now) {
   raf = requestAnimationFrame(frame);
   const raw = Math.min(100, now - last || 16);
   // 30 fps while nothing is changing, full rate while the seam moves
   acc += raw; last = now;
-  if (moving < .002 && acc < 30) return;
+  if (acc < MINF || (moving < .002 && acc < 30)) return;
   const dt = Math.min(.1, acc / 1000); acc = 0;
   time += dt; spin += dt * .022 * P.swirl;
   const k = 1 - Math.exp(-dt * (FAST ? 12 : .95));
@@ -231,7 +233,7 @@ document.addEventListener('visibilitychange', () => { cancelAnimationFrame(raf);
 // ---------------------------------------------------------------- the look of each step
 const LIGHT = [ // dawn, midday, dusk, night, hour not given
   { l: [1, .80, .52], h: [.98, .74, .46], z: [.22, .42, .52], sun: [-.42, .035, .052] },
-  { l: [1, .94, .8], h: [.94, .9, .8], z: [.09, .29, .5], sun: [.14, .34, .04] },
+  { l: [1, .91, .72], h: [.95, .9, .78], z: [.09, .29, .5], sun: [.14, .34, .04] },
   { l: [1, .62, .30], h: [.96, .54, .25], z: [.13, .29, .40], sun: [.42, .04, .056] },
   { l: [.80, .90, .93], h: [.26, .42, .47], z: [.025, .08, .13], sun: [.3, .3, .034] },
   { l: [1, .86, .62], h: [.95, .80, .58], z: [.19, .40, .52], sun: [0, .02, .05] },
@@ -286,7 +288,7 @@ async function show(scene, topH, botH) {
   void ui.offsetWidth; ui.classList.remove('out');
 }
 const opts = (list, cls = 'o') => list.map(([v, t]) => `<button class="${cls}" data-v="${v}">${t}</button>`).join('');
-async function said(html, ms = 3000) { await show('said', [`<p class="q">${html}</p>`], ''); await wait(ms); }
+async function said(html, ms = 3000) { if (Q.has('said')) ms = +Q.get('said'); await show('said', [`<p class="q">${html}</p>`], ''); await wait(ms); }
 
 function birthForm() {
   const now = new Date().getFullYear();
@@ -384,7 +386,7 @@ async function run() {
   go(6, day, a);
   await wait(1800);
   await show('end', [`<h1>${nick ? esc(nick) + '的' : '她的'}天地，开了。</h1>`, `<p>${day.words}，<br class="pb">就定下的样子。</p>`], '<button class="go" data-v="go">走进去</button>');
-  const leave = async () => { document.getElementById('veil').classList.add('on'); await wait(1100); if (!STAY) location.href = '../'; };
+  const leave = async () => { document.getElementById('veil').classList.add('on'); await wait(1100); location.href = '../'; };
   await Promise.race([pick(), wait(STAY ? 1e9 : 9000)]);
   leave();
 }
