@@ -22,7 +22,7 @@ const W = +process.env.W || 393, H = +process.env.H || 659, B = (process.env.B |
     if (NO.includes(String(i + 1))) { await p.tap('#b-no'); await p.waitForTimeout(900); await shot(names[i] + '-alt'); await p.tap('#alts button:nth-child(2)'); } else await p.tap('#b-yes');
   }
   await p.waitForFunction('__ob.st.stage==="end"', null, { timeout: 60000 }); await p.waitForTimeout(4600); await shot('12-end');
-  await p.waitForFunction('__ob.st.stage==="make"', null, { timeout: 60000 }); await p.waitForTimeout(6500); await shot('13-make');
+  await p.waitForFunction('__ob.st.stage==="make"', null, { timeout: 60000 }); await p.waitForTimeout(3600); await shot('13-make');
   console.log('gone', await p.evaluate('!!window.__gone'), JSON.stringify(await p.evaluate('window.__done')));
   await b.close();
 })();

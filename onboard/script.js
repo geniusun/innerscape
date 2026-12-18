@@ -42,8 +42,8 @@ export function read(b) {                                                     //
       { id: 'sky', say: `如果把你换成一种天色，多半是${g5[1]}。${t.name}前后来的人里，这样的不多。`, yes: '是', no: '更像别的', ask: '那你更像——', guess: g5, alts: rest(SKIES, g5[0]) },
       { id: 'nick', say: '最后一件。朋友们平时怎么叫你？', name: true },
     ],
-    ending: nick => [...(nick ? [nick + '，'] : []), '这个地方不是刚有的。', whenOf + '，', '它跟你一起来的。'],
-    making: '正在把它带到你面前',
+    ending: nick => [...(nick ? [nick + '，'] : []), '落定了。', whenOf + '来的人，', '这是你的地方。'],
+    making: '天亮了',
   };
 }
 export { SEASON };

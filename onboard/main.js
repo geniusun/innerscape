@@ -1,4 +1,4 @@
-// the walk through: opening -> day -> hour -> place -> the moment -> six light questions -> the end -> ../
+// the walk through (the stone comes down a little with each step): opening -> day -> hour -> place -> the moment -> six light questions -> the end -> ../
 import { createGL } from './gl.js';
 import { read, SEASON } from './script.js';
 import { HOURS, PLACES, daysIn, jdn, termOf } from './almanac.js';
@@ -10,38 +10,21 @@ const st = { stage: '', birth: { y: 1998, m: 6, d: 15, h: null, place: null }, d
 let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { }
 if (saved && saved.birth && !Q.has('fresh')) Object.assign(st.birth, { y: saved.birth.y, m: saved.birth.m, d: saved.birth.d, h: saved.birth.h ?? null, place: saved.birth.place ?? null });
 
-// ---------- the picture follows the answers
-const NEUT = { uA: [.044, .058, .068], uB: [.27, .3, .31], uC: [1, .9, .76] };
-const SEAS = [{ uA: [.04, .07, .058], uB: [.34, .41, .33], uC: [1, .93, .72] }, { uA: [.02, .068, .066], uB: [.2, .42, .37], uC: [1, .88, .6] }, { uA: [.072, .056, .05], uB: [.46, .33, .24], uC: [1, .74, .44] }, { uA: [.044, .06, .08], uB: [.36, .42, .48], uC: [.92, .95, 1] }];
-const SKY = { amber: { uA: [.058, .058, .074], uB: [.52, .36, .25], uC: [1, .66, .36] }, afterrain: { uA: [.04, .07, .06], uB: [.42, .49, .38], uC: [1, .95, .74] }, mist: { uA: [.06, .075, .08], uB: [.5, .55, .55], uC: [.95, .97, .95] },
-  noon: { uA: [.02, .07, .06], uB: [.3, .5, .4], uC: [1, .95, .8] }, snow: { uA: [.03, .05, .08], uB: [.25, .33, .46], uC: [.85, .92, 1] }, dusk: { uA: [.08, .06, .044], uB: [.5, .38, .25], uC: [1, .78, .5] } };
-const SKYH = { amber: .075, afterrain: .15, mist: .13, noon: .31, snow: .22, dusk: .05 };
-const SHAPE = { forest: [2.2, .17, 1, 0], sea: [1.2, .022, 0, 0], stream: [3.1, .3, .3, 0], city: [2, .13, 0, 1], plain: [1.1, .07, .12, 0] };
+// ---------- the picture follows the answers: every confirmation lets the stone down a little further
+const NEUT = [1, .86, .66], COLD = [.55, .68, .85];
+const SEAS = [[1, .92, .66], [1, .84, .56], [1, .7, .42], [.86, .92, 1]];
+const SKY = { amber: [1, .64, .34], afterrain: [1, .93, .7], mist: [.9, .95, .96], noon: [1, .95, .8], snow: [.78, .88, 1], dusk: [1, .74, .46] };
+const QGAP = [.54, .45, .37, .3, .23, .17];
 const mix3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-function apply() {
-  const b = st.birth, n = st.n, land = innerWidth > innerHeight, hy = land ? -.07 : -.1, o = { uCond: 0, uSeam: 0, uTilt: 0, uRidge: 0, uSettle: 0, uLight: .95, uSea: 0, uExp: 1 };
-  // the rings: the day's place on the year ring (the sun's longitude, from the same reckoning as the words), the hour's cell, how far the points have come in
-  const tm = termOf(b.y, b.m, b.d); o.lam = (tm.k * 15 + Math.min(14.5, tm.since * .986)) * Math.PI / 180; o.term = tm.k; o.dated = st.dated ? 1 : 0; o.hour = st.houred && b.h != null ? b.h : -1;
-  o.uInst = !st.stage || st.stage === 'open' ? .6 : n >= 5 ? .42 : n >= 3 ? .5 : n >= 1 ? .66 : st.dated ? .95 : .75; o.uGa = n / 6;
-  const doy = jdn(b.y, b.m, b.d) - jdn(b.y, 1, 1), ang = doy / 365.25 * Math.PI * 2, tilt0 = Math.sin(ang * 3 + b.y) * .2 + (Math.cos(ang) > 0 ? .16 : -.16);
-  let L = [.04, -.16], pal = NEUT, pm = 0, night = false;
-  o.flow = ang + .6; o.seed = (jdn(b.y, b.m, b.d) % 997) * .137 + 1;
-  if (st.dated) { o.uCond = .52; o.uSeam = .42; o.uTilt = tilt0; o.uLight = .85; L = [Math.sin(ang) * .1, hy + .03]; pal = SEAS[st.reading.season]; pm = .22; }
-  if (st.houred) {
-    o.uCond = .7; o.uSeam = .62; o.uTilt = tilt0 * .5; o.uLight = .9; pm = .3;
-    if (b.h == null) L = [0, hy + .15];
-    else { const ch = b.h * 2; night = ch < 5 || ch > 19; const x = night ? ((ch + 12) % 24 - 12) / 6 * .3 : (ch - 12) / 6 * .34, e = night ? .08 + .2 * Math.cos(((ch + 12) % 24 - 12) / 6 * Math.PI / 2) : .05 + .26 * Math.sin(Math.PI * (ch - 6) / 12);
-      L = [x * (land ? 2 : 1), hy + e * (n >= 3 ? 1 : n >= 1 ? .55 : .4)]; if (night) o.uLight = .7; }
-  }
-  if (st.placed) { o.uCond = .85; o.uSeam = .92; o.uTilt = tilt0 * .22; }
-  if (n >= 1) { const sc = st.answers.sound; o.uSh = SHAPE[sc]; o.uSea = sc === 'sea' ? 1 : 0; o.uRidge = .5; o.uTilt = 0; o.uCond = .8; pm = .4; }
-  if (n >= 2) { o.uLight = 1; o.uRidge = .62; pm = .5; }
-  if (n >= 3) { o.uSettle = .55; o.uRidge = .82; o.uSeam = .6; }
-  if (n >= 4) { pm = 1; o.uSettle = .72; }
-  if (n >= 5) { pal = SKY[st.answers.sky]; pm = 1; o.uSettle = 1; o.uRidge = 1; o.uSeam = .4; o.uLight = 1.05; L = [L[0] || (Math.cos(ang) > 0 ? .16 : -.16), hy + SKYH[st.answers.sky]]; }
-  if (n >= 6) o.uExp = 1.1;
-  let C = mix3(NEUT.uC, pal.uC, pm); if (night && n < 5) C = mix3(C, [.84, .9, 1], .55);
-  o.uA = mix3(NEUT.uA, pal.uA, pm); o.uB = mix3(NEUT.uB, pal.uB, pm); o.uC = C; o.uL = L;
+function apply(soft) {
+  const b = st.birth, n = st.n, o = {};
+  o.gap = !st.stage || st.stage === 'open' ? 1.25 : !st.dated ? 1 : !st.houred ? .8 : !st.placed ? .72 : n === 0 ? .64 : QGAP[n - 1];
+  o.soft = !!soft; o.glow = 1 + (1.25 - o.gap) * .75; o.seed = 1;
+  let C = NEUT, K = COLD, x = 0;
+  if (st.dated && st.reading) C = mix3(NEUT, SEAS[st.reading.season], .8);
+  if (st.houred && b.h != null) { const ch = b.h * 2, night = ch < 5 || ch > 19; x = (night ? ((ch + 12) % 24 - 12) : (ch - 12)) / 6 * .13; if (night) { C = mix3(C, [.74, .85, 1], .7); o.glow *= .8; } }
+  if (n >= 5 && SKY[st.answers.sky]) C = SKY[st.answers.sky];
+  o.C = C; o.K = K; o.sunX = x;
   gl.set(o);
 }
 
@@ -62,19 +45,19 @@ function wheel(el, items, idx, onTick) {
 }
 const range = (a, b, f) => { const r = []; for (let i = a; i <= b; i++) r.push([f(i), i]); return r; };
 const b0 = st.birth, YEAR_NOW = new Date().getFullYear();
-const tick = dir => { gl.spin(dir * .16); liveDate(); };
+const tick = () => liveDate();
 const wy = wheel($('w-y'), range(1930, YEAR_NOW, y => y + '<small>年</small>'), b0.y - 1930, tick);
 const wm = wheel($('w-m'), range(1, 12, m => m + '<small>月</small>'), b0.m - 1, tick);
 const wd = wheel($('w-d'), range(1, daysIn(b0.y, b0.m), d => d + '<small>日</small>'), b0.d - 1, tick);
-const wh = wheel($('w-h'), [['不知道', null], ...HOURS.map((h, i) => [`${h[0]}<small>${h[1]}</small>`, i])], b0.h == null ? 0 : b0.h + 1, dir => { gl.spin(dir * .12); liveHour(); });
-const wp = wheel($('w-p'), [['不说', null], ...PLACES.map(p => [p, p])], b0.place ? Math.max(0, PLACES.indexOf(b0.place) + 1) : 0, dir => gl.spin(dir * .08));
+const wh = wheel($('w-h'), [['不知道', null], ...HOURS.map((h, i) => [`${h[0]}<small>${h[1]}</small>`, i])], b0.h == null ? 0 : b0.h + 1, () => liveHour());
+const wp = wheel($('w-p'), [['不说', null], ...PLACES.map(p => [p, p])], b0.place ? Math.max(0, PLACES.indexOf(b0.place) + 1) : 0);
 const wheels = { y: wy, m: wm, d: wd, h: wh, p: wp };
 function liveDate() {
   const y = wy.value(), m = wm.value(), n = daysIn(y, m);
   if (wd.items.length !== n) wd.fill(range(1, n, d => d + '<small>日</small>'), Math.min(wd.idx, n - 1));
-  st.birth.y = y; st.birth.m = m; st.birth.d = wd.value(); if (st.stage === 'date') apply();   // the drift already leans with the day being turned to
+  st.birth.y = y; st.birth.m = m; st.birth.d = wd.value();
 }
-function liveHour() { st.birth.h = wh.value(); if (st.stage === 'hour') { st.houred = true; st.reading = read(st.birth); apply(); rec(); } }
+function liveHour() { st.birth.h = wh.value(); }
 wy.settle = wm.settle = wd.settle = liveDate; wh.settle = liveHour;
 
 // ---------- stages
@@ -90,20 +73,31 @@ function save(done) {
   try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { } return o;
 }
 const later = (ms, f) => setTimeout(f, ms);
-// one very light touch of metal when the rings stop (made here, a few partials that die away fast)
-let AC = null;
-function clink(g, wait) { try { const A = window.AudioContext || window.webkitAudioContext; if (!A || NOR) return; AC = AC || new A(); if (AC.state === 'suspended') AC.resume(); const t = AC.currentTime + wait;
-  for (const [f, a, d] of [[2489, 1, .55], [3731, .45, .34], [5870, .3, .2], [6893, .16, .14], [1244, .2, .8]]) { const o = AC.createOscillator(), v = AC.createGain(); o.frequency.value = f; v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(g * a, t + .003); v.gain.exponentialRampToValueAtTime(1e-4, t + d); o.connect(v); v.connect(AC.destination); o.start(t); o.stop(t + d + .05); } } catch (e) { } }
-$('b-open').addEventListener('click', () => { show('date'); apply(); gl.spin(.3); });
-$('b-date').addEventListener('click', () => { liveDate(); st.dated = true; st.reading = read(st.birth); show('hour'); apply(); gl.pulse(); clink(.035, .62); rec(); });
-$('b-hour').addEventListener('click', () => { st.birth.h = wh.value(); st.houred = true; st.reading = read(st.birth); show('place'); apply(); gl.pulse(); if (st.birth.h != null) clink(.018, .45); rec(); });
+// sound, all made here: a low air that is always there, and the weight each time the stone stops
+let AC = null, master = null;
+function sound() { try { const A = window.AudioContext || window.webkitAudioContext; if (!A || NOR || AC) return; AC = new A(); try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) { }
+  master = AC.createGain(); master.gain.value = 0; master.gain.linearRampToValueAtTime(.9, AC.currentTime + 3.5); master.connect(AC.destination);
+  for (const [f, g] of [[55, .09], [82.6, .05], [110.4, .028], [165.3, .012]]) { const o = AC.createOscillator(), v = AC.createGain(); o.frequency.value = f; v.gain.value = g; o.connect(v); v.connect(master); o.start(); }
+  const len = AC.sampleRate * 3, buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0); let z = 0; for (let i = 0; i < len; i++) { z = z * .985 + (Math.random() * 2 - 1) * .015; d[i] = z * 6; }
+  const src = AC.createBufferSource(), bp = AC.createBiquadFilter(), v = AC.createGain(); src.buffer = buf; src.loop = true; bp.type = 'lowpass'; bp.frequency.value = 420; v.gain.value = .05; src.connect(bp); bp.connect(v); v.connect(master); src.start(); sound.noise = buf;
+} catch (e) { } }
+function thud(str, last) { try { if (!AC) return; if (AC.state !== 'running') AC.resume(); const t = AC.currentTime, g = Math.min(1, .3 * str), long = last ? 4.5 : 1.8;
+  for (const [f0, f1, a, d] of [[92, 30, 1, long], [184, 58, .5, long * .5], [330, 120, .16, .25]]) { const o = AC.createOscillator(), v = AC.createGain(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + .6); v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(g * a, t + .012); v.gain.exponentialRampToValueAtTime(1e-4, t + d); o.connect(v); v.connect(master); o.start(t); o.stop(t + d + .1); }
+  const s = AC.createBufferSource(), lp = AC.createBiquadFilter(), v = AC.createGain(); s.buffer = sound.noise; lp.type = 'lowpass'; lp.frequency.setValueAtTime(900, t); lp.frequency.exponentialRampToValueAtTime(90, t + long); v.gain.setValueAtTime(g * 1.6, t); v.gain.exponentialRampToValueAtTime(1e-4, t + long); s.connect(lp); lp.connect(v); v.connect(master); s.start(t); s.stop(t + long + .1);
+} catch (e) { } }
+gl.onImpact = (str, last) => { thud(str, last); try { if (navigator.vibrate) navigator.vibrate(last ? [60, 40, 120] : 30); } catch (e) { } };
+document.addEventListener('visibilitychange', () => { if (AC) document.hidden ? AC.suspend() : AC.resume(); });
+document.addEventListener('touchend', () => { if (AC && AC.state !== 'running' && !document.hidden) AC.resume(); }, { passive: true });
+$('b-open').addEventListener('click', () => { sound(); show('date'); apply(true); });
+$('b-date').addEventListener('click', () => { liveDate(); st.dated = true; st.reading = read(st.birth); show('hour'); apply(); rec(); });
+$('b-hour').addEventListener('click', () => { st.birth.h = wh.value(); st.houred = true; st.reading = read(st.birth); show('place'); apply(); rec(); });
 $('b-place').addEventListener('click', () => {
-  st.birth.place = wp.value(); st.placed = true; st.reading = read(st.birth); apply(); gl.pulse(); save(false);
+  st.birth.place = wp.value(); st.placed = true; st.reading = read(st.birth); apply(); save(false);
   $('m-lines').innerHTML = st.reading.moment.map(s => `<span>${s}</span>`).join(''); show('moment'); rec();
   later(MOMENT, () => { askQ(0); show('q'); rec(); });
 });
-for (const b of document.querySelectorAll('[data-back]')) b.addEventListener('click', () => { const to = b.dataset.back; if (to === 'date') { st.dated = st.houred = false; } else st.houred = st.placed = false; if (to === 'hour') { st.houred = false; } apply(); show(to); rec(); });
-const MOMENT = 5200, GROW = 1700;
+for (const b of document.querySelectorAll('[data-back]')) b.addEventListener('click', () => { const to = b.dataset.back; if (to === 'date') { st.dated = st.houred = false; } else st.houred = st.placed = false; show(to); apply(); rec(); });
+const MOMENT = 5200, GROW = 2300, LAND = 3400;
 function askQ(i) {
   const q = st.reading.qs[i], sq = $('s-q'); st.qi = i;
   sq.classList.remove('alt', 'name'); $('q-say').textContent = q.say; $('q-quote').textContent = q.quote ? `「${q.quote}」` : '';
@@ -114,9 +108,9 @@ function askQ(i) {
 }
 function answer(v, how) {
   const q = st.reading.qs[st.qi]; if ($('s-q').classList.contains('swap')) return;
-  st.answers[q.id] = v; if (how) st.answers[q.id + 'How'] = how; st.n = st.qi + 1; apply(); gl.pulse(); save(false);
+  st.answers[q.id] = v; if (how) st.answers[q.id + 'How'] = how; st.n = st.qi + 1; apply(); save(false);
   $('nick').blur(); $('s-q').classList.add('swap');
-  if (st.n >= st.reading.qs.length) return later(900, finish);
+  if (st.n >= st.reading.qs.length) return later(1900, finish);
   later(GROW, () => { askQ(st.n); $('s-q').classList.remove('swap'); });
 }
 $('b-yes').addEventListener('click', () => answer(st.reading.qs[st.qi].guess[0], 'nod'));
@@ -127,12 +121,14 @@ $('b-nick').addEventListener('click', () => answer(nickOf() || null));
 $('b-skip').addEventListener('click', () => { $('nick').value = ''; answer(null); });
 $('nick').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); answer(nickOf() || null); } });
 function finish() {
-  st.ending = true; const out = save(true); window.__done = out;
-  $('e-lines').innerHTML = st.reading.ending(st.answers.nick).map(s => `<span>${s}</span>`).join(''); show('end'); rec();
-  later(6200, () => { $('mk').textContent = st.reading.making; show('make'); gl.collapse(5200);
-    if (CLX) return gl.hold(CLX);
-    later(4700, () => $('veil').classList.add('on'));
-    later(5900, () => { window.__gone = true; if (!STAY) location.href = '../'; }); });
+  st.ending = true; const out = save(true); window.__done = out; rec();
+  $('e-lines').innerHTML = st.reading.ending(st.answers.nick).map(s => `<span>${s}</span>`).join('');
+  gl.land(LAND);                                                             // the last of the way down, onto the water
+  later(LAND + 500, () => { show('end');
+    later(6400, () => { $('mk').textContent = st.reading.making; show('make'); gl.dawn(4600);
+      if (CLX) return gl.hold(CLX);
+      later(4300, () => $('veil').classList.add('on'));
+      later(5500, () => { window.__gone = true; if (!STAY) location.href = '../'; }); }); });
 }
 
 // ---------- phone manners
