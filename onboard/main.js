@@ -393,7 +393,7 @@ const perf = window.__perf = { tier, fps: 0, ms: 0, max: 0, js: 0, cw: 0, ch: 0,
 const MINF = Q.has('fps') ? 1000 / +Q.get('fps') : 0;   // tests under software GL: leave the browser room between frames
 let last = 0, acc = 0, moving = 0, lastDraw = 0, sync = null;
 // frame-time watch: one window is about a second of drawn frames
-let wN = 0, wSum = 0, wMax = 0, wJs = 0, wT = 0, settle = 0, good = 0, bad = 0, probe = 0, stalls = 0, rest = 0;
+let wN = 0, wSum = 0, wMax = 0, wJs = 0, wT = 0, settle = 0, good = 0, bad = 0, probe = 0, stalls = 0, rest = 0, restEnd = 0, restHold = 2500;
 const setTier = (t, why) => { if (t === tier) return; perf.log.push([Math.round(performance.now()), tier, t, why]); tier = t; needSize = true; settle = 30; good = bad = 0; wN = wSum = wMax = wJs = 0; };
 function watch(now, gap, js) {
   if (settle > 0) { settle--; wT = now; return; }   // frames just after a start, a resize or a change of rung do not count
@@ -408,11 +408,13 @@ function watch(now, gap, js) {
   if (LOCK || MINF) return;
   // under 45 fps for two windows (or far under for one): step down. At 60 for three windows: try one step up;
   // if the step up does not hold, come back and stay.
+  if (rest && now > restEnd) { rest = 0; bad = 0; good = 0; perf.log.push([Math.round(now), 0, 0, 'rest over']); return; }
   if (avg > 22.5) { bad++; good = 0; } else if (avg < 18.6) { good++; bad = 0; } else { good = 0; bad = 0; }
   if (probe > 0 && --probe >= 0 && avg > 20.5 && tier > 0) { ceil = tier - 1; probe = 0; setTier(tier - 1, 'probe failed'); return; }
   if ((bad >= 2 || avg > 40) && tier > 0) { ceil = Math.max(0, tier - 1); setTier(tier - 1, 'slow'); }
   // too slow even on the lowest rung: draw less often, so the machine has most of its time free for the page itself
-  else if (bad >= 2 && tier === 0 && avg > 45 && !rest) { rest = Math.min(125, avg * 2); perf.log.push([Math.round(now), 0, 0, 'rest ' + Math.round(rest)]); }
+  // (for a while, then full rate is tried again; each time it has to come back, it stays longer)
+  else if (bad >= 2 && tier === 0 && avg > 45 && !rest) { rest = Math.min(125, avg * 2); restHold = Math.min(60000, restHold * 2); restEnd = now + restHold; perf.log.push([Math.round(now), 0, 0, 'rest ' + Math.round(rest)]); }
   else if (good >= 3 && tier < ceil) { probe = 3; setTier(tier + 1, 'room'); }
 }
 function frame(now) {
