@@ -550,7 +550,7 @@ addEventListener('touchmove', e => { const t = e.touches[0]; poke(t.clientX, t.c
 addEventListener('mousemove', e => poke(e.clientX, e.clientY, e.buttons ? 1 : .6), { passive: true });
 // where the phone hands out its tilt without asking, the view leans with it a little
 addEventListener('deviceorientation', e => { if (e.gamma == null) return; tiltX = Math.max(-1, Math.min(1, e.gamma / 30)); tiltY = Math.max(-1, Math.min(1, (e.beta - 45) / 30)); }, { passive: true });
-let tX = 0, tY = 0, flow = +(Q.get('t') || 0) , ptN = 0;
+let ptCut = false, tX = 0, tY = 0, flow = +(Q.get('t') || 0) , ptN = 0;
 
 // ?perf=1: frame time and the current rung, for looking at a real device
 const PERF = Q.has('perf');
@@ -587,7 +587,7 @@ function watch(now, gap, js) {
   if ((bad >= 2 || avg > 40) && tier > 0) { ceil = Math.max(0, tier - 1); setTier(tier - 1, 'slow'); }
   // too slow even on the lowest rung: draw less often, so the machine has most of its time free for the page itself
   // (for a while, then full rate is tried again; each time it has to come back, it stays longer)
-  else if (bad >= 2 && tier === 0 && avg > 45 && !rest) { rest = Math.min(125, avg * 2); restHold = Math.min(60000, restHold * 2); restEnd = now + restHold; perf.log.push([Math.round(now), 0, 0, 'rest ' + Math.round(rest)]); }
+  else if (bad >= 2 && tier === 0 && avg > 45 && !rest) { rest = Math.min(125, avg * 2); restHold = Math.min(60000, restHold * 2); restEnd = now + restHold; ptCut = true; perf.log.push([Math.round(now), 0, 0, 'rest ' + Math.round(rest)]); }
   else if (good >= 3 && tier < ceil) { probe = 3; setTier(tier + 1, 'room'); }
 }
 function frame(now) {
@@ -643,7 +643,7 @@ function frame(now) {
   if (carry) { gl.deleteTexture(carry.t); carry = null; }
   // the points of light, added on top of one another into their own picture
   if (ptOn) {
-    const q = UP, n = NPT[tier];
+    const q = UP, n = NPT[tier] * (ptCut ? .5 : 1);   // a machine too slow even for the lowest rung gets half the points
     gl.useProgram(prP.pr); gl.bindFramebuffer(gl.FRAMEBUFFER, pt.f); gl.viewport(0, 0, pw, ph);
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
@@ -879,5 +879,6 @@ initGL(); size();
 bakeVolume(loadVolume);
 window.__ob = { P, T };
 resume();
+if (Q.has('nopt')) T.pt = P.pt = 0;   // ?nopt=1: the opening without its points, to compare frame times
 if (Q.has('st')) { if (+Q.get('st') >= 0) debug(+Q.get('st')); else debugOpen(); document.body.dataset.scene = 'debug'; }
 else run();

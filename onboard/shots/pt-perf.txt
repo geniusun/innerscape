@@ -1,0 +1,5 @@
+tier=0&nopt=1    {"ms":191.7,"max":233,"js":0.13,"canvas":"295x494","pts":0,"busy":450,"frames":42} evaluate round trip 21 ms 
+tier=0           {"ms":0,"max":0,"js":0,"canvas":"295x494","pts":100000,"busy":455,"frames":14} evaluate round trip 15 ms 
+tier=1           {"ms":0,"max":0,"js":0,"canvas":"393x659","pts":160000,"busy":346,"frames":8} evaluate round trip 11 ms 
+tier=3&nopt=1    {"ms":0,"max":0,"js":0,"canvas":"590x989","pts":0,"busy":458,"frames":10} evaluate round trip 44 ms 
+tier=3           {"ms":0,"max":0,"js":0,"canvas":"590x989","pts":360000,"busy":198,"frames":2} evaluate round trip 14 ms 
