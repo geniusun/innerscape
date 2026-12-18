@@ -3,7 +3,7 @@
 const VS = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
 const FS = `precision highp float;
 uniform vec2 uRes,uShake,uSun;uniform float uT,uHz,uFov,uGap,uBurst,uLand,uDawn,uSeed,uGlow,uOpen,uHaze;uniform vec3 uC,uK;
-const float EY=.10,D=3.,ZB=20.;const vec2 CS=vec2(.819,.574);
+const float EY=.10,D=3.,ZB=20.;uniform vec2 CS;
 vec3 sd;float px,refl=0.;
 float h2(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+1.),f.x),f.y);}
@@ -19,7 +19,7 @@ float slab(vec3 ro,vec3 rd,out int id){
 vec3 sky(vec3 rd){
   float el=rd.y/length(rd.xz),az=rd.x/max(rd.z,1e-3);
   float d=length(vec2(az-uSun.x,(el-uSun.y)*1.5));
-  vec3 c=uK*(.03+.07*exp(-max(el,0.)*2.5));
+  vec3 c=uK*(.008+.03*exp(-max(el,0.)*2.5));
   float nr=exp(-abs(az-uSun.x)*3.2);c+=uC*mix(vec3(1.,.62,.36),vec3(1.),nr)*uGlow*(.9*exp(-max(el,0.)*42.)*(.12+.88*nr));
   c+=uC*uGlow*(26.*exp(-d*d*1900.)+3.*exp(-d*22.)+.4*exp(-d*5.));
   return c;
@@ -72,7 +72,7 @@ void main(){
   else if(tw<1e8){
     vec3 p=ro+rd*tw;float foot=tw*px/max(-rd.y,.004),amp=clamp(1.-foot*42.,0.,1.),tt=uT*.22;
     vec2 w=p.xz*vec2(14.,3.2);float r1=vn(w+vec2(tt,tt*.6)),r2=vn(w*2.3-vec2(tt*.7,tt));
-    vec3 rr=vec3(rd.x+(r2-.5)*.012*amp,-rd.y*(1.+(r1+r2-1.)*.55*amp)+.0004,rd.z);
+    vec3 rr=vec3(rd.x+(r2-.5)*.004*amp,-rd.y*(1.+(r1+r2-1.)*.16*amp)+.0004,rd.z);
     float fr=mix(.22,.96,pow(1.-clamp(-rd.y,0.,1.),7.));
     refl=1.;col=above(p,normalize(rr))*fr+uK*.003;refl=0.;tm=tw;
   }else{col=sky(rd);tm=40.;}
@@ -92,15 +92,15 @@ void main(){
   if(uLand>0.)col+=uC*uLand*(2.6*exp(-abs(u.y-yb)/(px*1.1))+.9*max(uLand-.3,0.)*exp(-abs(u.y-yb)/.02));
   if(uDawn>0.){
     float e=abs(u.y-yb);
-    vec3 dw=mix(uC*vec3(1.5,1.3,1.1),uK*vec3(.2,.24,.3)+uC*.03,1.-exp(-e*(u.y>yb?3.2:5.5)));
+    vec3 dw=mix(uC*vec3(1.5,1.3,1.1),uK*vec3(.13,.25,.3)+uC*.02,1.-exp(-e*(u.y>yb?3.2:5.5)));
     dw+=uC*2.5*exp(-length(vec2(u.x-uSun.x,u.y-yb-uDawn*.04))*9.);
     if(u.y<yb)dw*=.55;
     col=mix(col,dw,smoothstep(0.,1.,uDawn*2.3-e*1.7));
   }
-  float le=ledge(u.x);                                     // the near rock and the one standing on it
+  float lo=uRes.x>uRes.y?.3:0.,le=ledge(u.x+lo);                                     // the near rock and the one standing on it
   if(u.y<le+px){float m=smoothstep(le+px,le-px,u.y);
     vec3 rc=uK*(.0025+.005*fbm(u*vec2(26.,60.)+3.))+uC*(uGlow+uDawn*2.)*.03*exp(-(le-u.y)*420.);col=mix(col,rc,m);}
-  const float XF=.012;float fy=ledge(XF)-.0015;vec2 f=vec2(u.x-XF,u.y-fy);
+  float fy=ledge(.012)-.0015;vec2 f=vec2(u.x-.012+lo,u.y-fy);
   float body=max(abs(f.x)-mix(.0054,.0036,clamp(f.y/.029,0.,1.)),max(-f.y,f.y-.029));
   float fig=min(body,length(f-vec2(0.,.0326))-.0033);
   col=mix(col,vec3(.0015),1.-smoothstep(-px*.4,px*.8,fig));
@@ -128,7 +128,7 @@ export function createGL(canvas, opt = {}) {
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.error(gl.getProgramInfoLog(prog)); return false; }
     gl.useProgram(prog); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     const a = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
-    for (const k of ['uRes', 'uShake', 'uSun', 'uT', 'uHz', 'uFov', 'uGap', 'uBurst', 'uLand', 'uDawn', 'uSeed', 'uGlow', 'uOpen', 'uHaze', 'uC', 'uK']) U[k] = gl.getUniformLocation(prog, k);
+    for (const k of ['uRes', 'uShake', 'uSun', 'uT', 'uHz', 'uFov', 'uGap', 'uBurst', 'uLand', 'uDawn', 'uSeed', 'uGlow', 'uOpen', 'uHaze', 'uC', 'uK', 'CS']) U[k] = gl.getUniformLocation(prog, k);
     return true;
   }
   let good = false; try { good = init(); } catch (e) { good = false; }
@@ -166,7 +166,7 @@ export function createGL(canvas, opt = {}) {
     const sa = S.shake * Math.exp(-(now - S.shakeT) / 240), land = canvas.clientWidth > canvas.clientHeight, p = cw / canvas.clientWidth;
     gl.uniform2f(U.uRes, cw, ch); gl.uniform2f(U.uShake, sa * Math.sin((now - S.shakeT) * .041) * .35 * p, sa * Math.cos((now - S.shakeT) * .057) * p);
     gl.uniform2f(U.uSun, c.sunX * (land ? 2 : 1), .004 + c.gap * .012); gl.uniform1f(U.uT, (now - S.t0) / 1000 % 3600); gl.uniform1f(U.uHz, land ? .3 : .33); gl.uniform1f(U.uFov, land ? .36 : .554);
-    gl.uniform1f(U.uGap, c.gap); gl.uniform1f(U.uBurst, S.burst); gl.uniform1f(U.uLand, S.landed ? S.flash * (1 - S.dawn) : 0); gl.uniform1f(U.uDawn, S.dawn); gl.uniform1f(U.uSeed, S.seed || 1);
+    gl.uniform2f(U.CS, land ? .669 : .819, land ? .743 : .574); gl.uniform1f(U.uGap, c.gap); gl.uniform1f(U.uBurst, S.burst); gl.uniform1f(U.uLand, S.landed ? S.flash * (1 - S.dawn) : 0); gl.uniform1f(U.uDawn, S.dawn); gl.uniform1f(U.uSeed, S.seed || 1);
     gl.uniform1f(U.uGlow, c.glow); gl.uniform1f(U.uOpen, opt.q ? 1 : Math.min(1, (now - S.t0) / 900)); gl.uniform1f(U.uHaze, .05 + S.burst * .012);
     gl.uniform3f(U.uC, c.C[0], c.C[1], c.C[2]); gl.uniform3f(U.uK, c.K[0], c.K[1], c.K[2]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
