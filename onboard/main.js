@@ -344,12 +344,12 @@ void main(){
   float blue=step(kind<.25?.9:kind>2.5?.72:.96,hh(10.));
   col=mix(col,vec3(.5,.74,1.),blue);
   float b=.1+2.6*pow(h,5.)+5.*big;
-  if(kind<.25)b*=.62;else if(kind<.75)b*=.5;else if(kind<1.5){b*=.55;col=mix(vec3(1.,.8,.5),vec3(1.,.96,.88),hc);}
+  if(kind<.25)b*=a.w<.2?.34:.52;else if(kind<.75)b*=.5;else if(kind<1.5){b*=.42;col=mix(vec3(1.,.8,.5),vec3(1.,.96,.88),hc);}
   else if(kind<2.5)b*=1.5;else b*=.55*min(1.,3.5/(q.z*q.z)+.25);
   b*=fade;
   // the pulse: a ring of light running out from the core through everything
   float pr=rr-uPulse;
-  b*=1.+(kind>.25&&kind<.75?16.:7.)*exp(-pr*pr*30.)*max(0.,1.-uPulse*.24);
+  b*=1.+(kind>.25&&kind<.75?16.:kind<.25?3.:6.)*exp(-pr*pr*30.)*max(0.,1.-uPulse*.24);
   b*=1.+4.*min(length(o),.5)+3.*uFlash;
   float e=b*uBright*uFade*min(raw,1.)*min(raw,1.)/pow(sz,1.25);
   if(uLine>.5)e*=(1.-lag)*(1.-uSeam)*(kind>2.5?0.:kind>1.5?.55*smoothstep(1.3,2.6,q.z):kind>.75?0.:.4);
