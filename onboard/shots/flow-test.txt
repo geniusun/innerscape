@@ -1,9 +1,9 @@
 
 == iphone15pro-portrait  393x659  iPhone 15 Pro  1995-3-10 nods  (norender=1)
-  ready in 163 ms
+  ready in 101 ms
   ok   gesture css: canvas/html touch-action none, overscroll none, no select, body fixed
   ok   viewport: no zoom, viewport-fit=cover; nothing to scroll  [659 659 393 393]
-  ok   pure code: no images, nothing fetched from another origin  [4 files, 38353 bytes over the wire]
+  ok   pure code: no images, nothing fetched from another origin  [4 files, 38447 bytes over the wire]
   ok   opening: one sentence and one button, inside the screen, apart, button >= 44px, type >= 15px  [text 72-116 button 573-623]
   ok   dragging the picture moves nothing
   ok   year wheel: a swipe turns it, it comes to rest on a row, the page itself stays put  [1998 -> 2000, off-row 0.0px]
@@ -26,7 +26,7 @@
   ok   no forbidden word, no fortune-telling term on screen  []
   ok   after the last answer the stone goes the whole way down
   ok   the closing lines fit, the written line has gone  [小满， 落定了。 惊蛰后第五天的正午来的人， 这是你的地方。]
-  ok   localStorage innerscape.onboard holds the day and the six answers  [{"v":1,"at":"2026-12-18T08:16:05.939Z","done":true,"birth":{"y":1995,"m":3,"d":10,"h":6,"place":"湖南"},"read":{"term":"惊蛰","dayWords":"惊蛰后第五天","hourWords":"正午","season":"春天","k":3},"answers":{"sound":"stream","soundHow":"nod","outlet":"move","outletHow":"nod","keep":"hone","keepHow":"nod","praise":"call","praiseHow":"nod","sky":"amber","skyHow":"nod","nick":"小满"}}]
+  ok   localStorage innerscape.onboard holds the day and the six answers  [{"v":1,"at":"2026-12-18T08:43:03.240Z","done":true,"birth":{"y":1995,"m":3,"d":10,"h":6,"place":"湖南"},"read":{"term":"惊蛰","dayWords":"惊蛰后第五天","hourWords":"正午","season":"春天","k":3},"answers":{"sound":"stream","soundHow":"nod","outlet":"move","outletHow":"nod","keep":"hone","keepHow":"nod","praise":"call","praiseHow":"nod","sky":"amber","skyHow":"nod","nick":"小满"}}]
   ok   light has begun to rise from the line it landed on  [天亮了]
   ok   then it goes to ../ (the world)  [/]
   ok   no page errors  []
@@ -41,10 +41,10 @@
   | END  小满， 落定了。 惊蛰后第五天的正午来的人， 这是你的地方。
 
 == iphone15pro-landscape  734x343  iPhone 15 Pro  2001-11-23 corrects  (norender=1)
-  ready in 173 ms
+  ready in 137 ms
   ok   gesture css: canvas/html touch-action none, overscroll none, no select, body fixed
   ok   viewport: no zoom, viewport-fit=cover; nothing to scroll  [343 343 734 734]
-  ok   pure code: no images, nothing fetched from another origin  [4 files, 38353 bytes over the wire]
+  ok   pure code: no images, nothing fetched from another origin  [4 files, 38447 bytes over the wire]
   ok   opening: one sentence and one button, inside the screen, apart, button >= 44px, type >= 15px  [text 40-74 button 279-329]
   ok   dragging the picture moves nothing
   ok   year wheel: a swipe turns it, it comes to rest on a row, the page itself stays put  [1998 -> 2000, off-row 0.0px]
@@ -67,7 +67,7 @@
   ok   no forbidden word, no fortune-telling term on screen  []
   ok   after the last answer the stone goes the whole way down
   ok   the closing lines fit, the written line has gone  [落定了。 小雪后第二天的深夜来的人， 这是你的地方。]
-  ok   localStorage innerscape.onboard holds the day and the six answers  [{"v":1,"at":"2026-12-18T08:17:13.135Z","done":true,"birth":{"y":2001,"m":11,"d":23,"h":11,"place":null},"read":{"term":"小雪","dayWords":"小雪后第二天","hourWords":"深夜","season":"冬天","k":3},"answers":{"sound":"forest","soundHow":"corrected","outlet":"write","outletHow":"corrected","keep":"run","keepHow":"corrected","praise":"steady","praiseHow":"corrected","sky":"dusk","skyHow":"corrected","nick":null}}]
+  ok   localStorage innerscape.onboard holds the day and the six answers  [{"v":1,"at":"2026-12-18T08:44:09.437Z","done":true,"birth":{"y":2001,"m":11,"d":23,"h":11,"place":null},"read":{"term":"小雪","dayWords":"小雪后第二天","hourWords":"深夜","season":"冬天","k":3},"answers":{"sound":"forest","soundHow":"corrected","outlet":"write","outletHow":"corrected","keep":"run","keepHow":"corrected","praise":"steady","praiseHow":"corrected","sky":"dusk","skyHow":"corrected","nick":null}}]
   ok   light has begun to rise from the line it landed on  [天亮了]
   ok   then it goes to ../ (the world)  [/]
   ok   no page errors  []
@@ -87,10 +87,10 @@
   | END  落定了。 小雪后第二天的深夜来的人， 这是你的地方。
 
 == pixel7-portrait  412x839  Pixel 7  2001-11-23 corrects  (norender=1)
-  ready in 162 ms
+  ready in 220 ms
   ok   gesture css: canvas/html touch-action none, overscroll none, no select, body fixed
   ok   viewport: no zoom, viewport-fit=cover; nothing to scroll  [839 839 412 412]
-  ok   pure code: no images, nothing fetched from another origin  [4 files, 38353 bytes over the wire]
+  ok   pure code: no images, nothing fetched from another origin  [4 files, 38447 bytes over the wire]
   ok   opening: one sentence and one button, inside the screen, apart, button >= 44px, type >= 15px  [text 92-135 button 743-793]
   ok   dragging the picture moves nothing
   ok   year wheel: a swipe turns it, it comes to rest on a row, the page itself stays put  [1998 -> 2000, off-row 0.0px]
@@ -113,7 +113,7 @@
   ok   no forbidden word, no fortune-telling term on screen  []
   ok   after the last answer the stone goes the whole way down
   ok   the closing lines fit, the written line has gone  [落定了。 小雪后第二天的深夜来的人， 这是你的地方。]
-  ok   localStorage innerscape.onboard holds the day and the six answers  [{"v":1,"at":"2026-12-18T08:18:19.592Z","done":true,"birth":{"y":2001,"m":11,"d":23,"h":11,"place":null},"read":{"term":"小雪","dayWords":"小雪后第二天","hourWords":"深夜","season":"冬天","k":3},"answers":{"sound":"forest","soundHow":"corrected","outlet":"write","outletHow":"corrected","keep":"run","keepHow":"corrected","praise":"steady","praiseHow":"corrected","sky":"dusk","skyHow":"corrected","nick":null}}]
+  ok   localStorage innerscape.onboard holds the day and the six answers  [{"v":1,"at":"2026-12-18T08:45:15.701Z","done":true,"birth":{"y":2001,"m":11,"d":23,"h":11,"place":null},"read":{"term":"小雪","dayWords":"小雪后第二天","hourWords":"深夜","season":"冬天","k":3},"answers":{"sound":"forest","soundHow":"corrected","outlet":"write","outletHow":"corrected","keep":"run","keepHow":"corrected","praise":"steady","praiseHow":"corrected","sky":"dusk","skyHow":"corrected","nick":null}}]
   ok   light has begun to rise from the line it landed on  [天亮了]
   ok   then it goes to ../ (the world)  [/]
   ok   no page errors  []
@@ -133,10 +133,10 @@
   | END  落定了。 小雪后第二天的深夜来的人， 这是你的地方。
 
 == wechat-ios-portrait-rendering  393x746  WeChat UA  1995-3-10 nods  (slow=300&q=0.5)
-  ready in 317 ms
+  ready in 333 ms
   ok   gesture css: canvas/html touch-action none, overscroll none, no select, body fixed
   ok   viewport: no zoom, viewport-fit=cover; nothing to scroll  [746 746 393 393]
-  ok   pure code: no images, nothing fetched from another origin  [4 files, 38353 bytes over the wire]
+  ok   pure code: no images, nothing fetched from another origin  [4 files, 38447 bytes over the wire]
   ok   opening: one sentence and one button, inside the screen, apart, button >= 44px, type >= 15px  [text 82-125 button 655-705]
   ok   dragging the picture moves nothing
   ok   year wheel: a swipe turns it, it comes to rest on a row, the page itself stays put  [1998 -> 2000, off-row 0.0px]
@@ -159,9 +159,9 @@
   ok   no forbidden word, no fortune-telling term on screen  []
   ok   after the last answer the stone goes the whole way down
   ok   the closing lines fit, the written line has gone  [小满， 落定了。 惊蛰后第五天的正午来的人， 这是你的地方。]
-  ok   localStorage innerscape.onboard holds the day and the six answers  [{"v":1,"at":"2026-12-18T08:19:27.014Z","done":true,"birth":{"y":1995,"m":3,"d":10,"h":6,"place":"湖南"},"read":{"term":"惊蛰","dayWords":"惊蛰后第五天","hourWords":"正午","season":"春天","k":3},"answers":{"sound":"stream","soundHow":"nod","outlet":"move","outletHow":"nod","keep":"hone","keepHow":"nod","praise":"call","praiseHow":"nod","sky":"amber","skyHow":"nod","nick":"小满"}}]
+  ok   localStorage innerscape.onboard holds the day and the six answers  [{"v":1,"at":"2026-12-18T08:46:22.352Z","done":true,"birth":{"y":1995,"m":3,"d":10,"h":6,"place":"湖南"},"read":{"term":"惊蛰","dayWords":"惊蛰后第五天","hourWords":"正午","season":"春天","k":3},"answers":{"sound":"stream","soundHow":"nod","outlet":"move","outletHow":"nod","keep":"hone","keepHow":"nod","praise":"call","praiseHow":"nod","sky":"amber","skyHow":"nod","nick":"小满"}}]
   ok   light has begun to rise from the line it landed on  [天亮了]
-  ok   the picture was really drawn all the way (WebGL frames, no context loss)  [205 frames]
+  ok   the picture was really drawn all the way (WebGL frames, no context loss)  [202 frames]
   ok   every fall ended in a stop that was drawn (day, hour, place, six answers, the landing), and it did land  [10 stops]
   ok   then it goes to ../ (the world)  [/]
   ok   no page errors  []

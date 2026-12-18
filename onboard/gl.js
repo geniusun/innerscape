@@ -20,8 +20,8 @@ vec3 sky(vec3 rd){
   float el=rd.y/length(rd.xz),az=rd.x/max(rd.z,1e-3);
   float d=length(vec2(az-uSun.x,(el-uSun.y)*1.5));
   vec3 c=uK*(.008+.03*exp(-max(el,0.)*2.5));
-  float nr=exp(-abs(az-uSun.x)*3.2);c+=uC*mix(vec3(1.,.62,.36),vec3(1.),nr)*uGlow*(.9*exp(-max(el,0.)*42.)*(.12+.88*nr));
-  c+=uC*uGlow*(26.*exp(-d*d*1900.)+3.*exp(-d*22.)+.4*exp(-d*5.));
+  float nr=exp(-abs(az-uSun.x)*3.2);c+=uC*mix(vec3(1.,.62,.36),vec3(1.),nr)*uGlow*(1.2*exp(-max(el,0.)*55.)*(.2+.8*nr));
+  c+=uC*uGlow*(26.*exp(-d*d*1900.)+3.*exp(-d*22.))+uC*vec3(1.,.55,.28)*uGlow*.26*exp(-d*4.5);
   return c;
 }
 vec3 haze(vec3 col,vec3 ro,vec3 rd,float t){
