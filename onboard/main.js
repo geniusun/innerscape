@@ -25,22 +25,25 @@ float fbm4(vec3 p){float s=.4*n3(p);p=p*2.13+vec3(1.7,9.2,3.1);s+=.27*(1.-abs(2.
 float fbm2(vec3 p){float s=.4*n3(p);p=p*2.13+vec3(1.7,9.2,3.1);s+=.27*(1.-abs(2.*n3(p)-1.));return s+.165;}
 // how far the gas is pushed off the seam plane here (up, down) and whether the tear has reached this far sideways
 vec3 gapW(vec3 pos){
+  if(uGT<=0.&&uGB<=0.)return vec3(0.);
   float z=max(pos.z,.3);
   float xs=pos.x/z*F,xn=abs(xs)/uAsp;
   float f=1.+2.2*clamp(1.-z/ZC,0.,1.);
-  float rag=.45+1.1*texture2D(uNoise,pos.xz*.006+.31).g;
+  float rag=.08+1.05*n3(vec3(pos.x*1.5,1.7,pos.z*1.7))+.85*n3(vec3(pos.x*4.6,5.2,pos.z*3.1));rag=mix(rag,.7+.3*rag,smoothstep(.05,.3,uGT));
   float a=uRip*uAsp;
-  float lat=1.-smoothstep(a*.75,a*1.3+.03,abs(xs));
-  float tap=1.-.55*xn*xn;
+  float lat=1.-smoothstep(a*1.05,a*1.7+.03,abs(xs));
+  float tap=mix(pow(max(1.-xn*xn*.95,0.),1.6),1.-.55*xn*xn,smoothstep(.02,.16,uGT));
   return vec3(max(vec2(uGT,uGB),0.)*f*rag*tap*lat*z/F,lat);
 }
 vec3 frame(vec3 q){return vec3(dot(q,vec3(.9,-.436,0.)),dot(q,vec3(.301,.622,-.723)),dot(q,vec3(.315,.651,.691)));}
+float gArm;
 float shape(vec3 d){
   float r=length(d.xz),h=d.y;
-  float ang=atan(d.z,d.x)+uSpin;
-  float arm=.5+.5*cos(2.*ang-4.6*log(r+.12));arm=arm*arm*arm;
-  float disc=exp(-h*h/(.07+.06*r*r))*exp(-r*.3)*(.05+1.5*arm)*2.8;
-  return disc+.1*exp(-dot(d,d)*.05)+1.6*exp(-dot(d,d)*2.2);
+  float ph=2.*(atan(d.z,d.x)+uSpin)-3.4*log(r*1.8+.1);
+  float arm=.5+.5*cos(ph);arm=arm*arm*arm;
+  float env=exp(-h*h/(.03+.05*r*r))*exp(-r*.5);
+  gArm=env*pow(.5+.5*cos(ph+1.1),3.);
+  return env*(.04+1.6*arm)*3.2+.1*exp(-dot(d,d)*.05)+1.6*exp(-dot(d,d)*2.6);
 }
 vec3 ncoord(vec3 d){float c=cos(uSpin),s=sin(uSpin);return vec3(c*d.x-s*d.z,d.y*1.5,s*d.x+c*d.z);}
 float push(vec3 pos,out float lip,out float lat){
@@ -54,14 +57,17 @@ float dens(vec3 pos,out float dust,out float lip,out float lat){
   dust=0.;
   if(ys<0.)return 0.;
   float gk=min(1.,(pos.y>0.?uGT:uGB)*60.);gk=max(gk,0.)*lat;
-  float edge=mix(1.,smoothstep(0.,.07,ys)*(1.+1.6*exp(-ys*5.)),gk);
+  float edge=mix(1.,smoothstep(0.,.03,ys)*(1.+mix(2.2,.8,uSep)*exp(-ys*6.)),gk);
   vec3 d=frame(vec3(pos.x,sign(pos.y)*ys,pos.z)-C);
   vec3 dn=ncoord(d);
-  float b=shape(d)*(.25+1.3*smoothstep(.3,.62,n3(dn*.6+vec3(4.1,.7,2.2))));dn+=.4*(vec3(n3(dn*.9+3.),n3(dn*.9+11.),n3(dn*.9+19.))-.5);
+  float b0=shape(d);
+  if(b0<.012)return 0.;
+  float ga=gArm;
+  float b=b0*(.28+1.25*smoothstep(.3,.62,n3(dn*.6+vec3(4.1,.7,2.2))));dn+=.5*(n3(dn*.9+3.)-.5)*vec3(1.,-.7,.8);
   float n=fbm4(dn*3.6+vec3(0.,uT*.02,0.));
   float n2=.67*n3(dn*1.3+vec3(7.3,2.1,4.4))+.33*n3(dn*3.7+vec3(1.3,8.1,2.4));
   float ridge=1.-abs(2.*n2-1.);
-  dust=(b+.15)*smoothstep(.72,.97,ridge)*1.5*edge*(1.-.8*uSep);
+  dust=(b*.5+ga*2.+.06)*smoothstep(.6,.92,ridge)*2.4*mix(1.,smoothstep(0.,.03,ys),gk)*(1.-uSep);
   return min(b,1.6)*smoothstep(.47,.6,n)*4.5*edge;
 }
 float densLo(vec3 pos){
@@ -72,7 +78,7 @@ float densLo(vec3 pos){
 }
 void main(){
   vec2 fc=gl_FragCoord.xy;
-  float bn=fract(52.9829189*fract(dot(fc,vec2(.06711056,.00583715)))+uFrame*.61803);
+  float bn=fract(sin(dot(fc+uFrame*vec2(7.13,3.71),vec2(12.9898,78.233)))*43758.5453);
   vec2 jit=vec2(fract(uFrame*.7548),fract(uFrame*.5698))-.5;
   vec2 uv=(fc+jit)/uRes;vec2 p=(uv-.5)*2.;p.x*=uAsp;
   float y=p.y-uHy;
@@ -80,10 +86,10 @@ void main(){
   // the far end of the tear: the world stands there
   float tc=(ZC-ro.z)/rd.z;vec3 pc=ro+rd*tc;vec3 gc=gapW(pc);
   float gg=pc.y>0.?gc.x:gc.y;
-  float s=(1.-smoothstep(gg*.55-.003,gg+.003,abs(pc.y)))*step(.0002,gg);
+  float s=(1.-smoothstep(gg*mix(1.,.8,smoothstep(.05,.2,gg))-.002,gg*mix(1.,1.3,smoothstep(.05,.2,gg))+.035,abs(pc.y)))*step(.0002,gg);
   float n=uSteps,T0=.3,T1=8.6,dt=(T1-T0)/n,t=T0+dt*bn;
   vec3 col=vec3(0.);float T=1.,Tc=-1.;
-  vec3 alb=mix(vec3(1.,.72,.4),mix(vec3(.72,.8,.84),cZen*1.6,.35),uSep);
+  vec3 alb=mix(vec3(1.,.78,.5),mix(vec3(.72,.8,.84),cZen*1.6,.35),uSep);
   vec3 amb=mix(vec3(.05,.032,.02),cZen*.4+.04,uSep);
   for(int i=0;i<72;i++){
     if(float(i)>=n||T<.012)break;
@@ -94,12 +100,12 @@ void main(){
     float nf=smoothstep(.5,2.4,t);g*=nf;du*=nf;
     if((g+du)*keep>.003){
       vec3 tC=C-pos;float rc=length(tC);vec3 ld=tC/rc;
-      float sh=exp(-densLo(pos+ld*.28)*.4-du*1.2);
-      vec3 Lc=vec3(1.,.8,.5)*uGlow*3.6/(pow(rc,2.)+.1)*exp(-rc*vec3(.25,.5,.9));
+      float sh=exp(-densLo(pos+ld*.28)*1.05-du*1.2);
+      vec3 Lc=vec3(1.,.85,.6)*uGlow*5.4/(pow(rc,2.)+.1)*exp(-rc*vec3(.3,.48,.8));
       float ph=1.+1.6*pow(max(dot(rd,ld),0.),6.);
       float dz=pos.z-ZC;
       vec3 Ls=cLight*uSeam*lat*exp(-lip*2.4)*(.35+1.5/(1.+dz*dz*.6))*(1.+2.*uFlash);
-      vec3 S=g*alb*(Lc*sh*ph+Ls+amb*(1.+.6*vec3(-.2,.1,.5)*smoothstep(1.5,4.,rc)));
+      vec3 S=g*alb*(Lc*sh*ph+Ls)+g*mix(amb,mix(vec3(.012,.03,.04),amb,uSep),smoothstep(1.,3.2,rc));
       float sig=g*1.1+du*7.;
       float a=exp(-sig*dt);
       col+=T*S*(1.-a)/max(sig,.001)*keep;
@@ -116,7 +122,7 @@ void main(){
 }`;
 const FRAG = `
 precision highp float;
-uniform vec2 uRes;
+uniform vec2 uRes,uNRes;
 uniform sampler2D uNeb;
 uniform float uT,uGT,uGB,uSep,uGround,uSunDef,uRiver,uHy,uPulse,uEnd,uHaze,uCloud,uWet,uSeam,uFlash,uRip;
 uniform vec4 uTerr,uRivS;
@@ -165,7 +171,7 @@ void main(){
   float y=p.y-uHy;
   float open=clamp(uGT/.6,0.,1.);
   // the volume, scaled up
-  vec4 N=texture2D(uNeb,uv);
+  vec2 tx=.6/uNRes;vec4 N=.25*(texture2D(uNeb,uv+tx)+texture2D(uNeb,uv-tx)+texture2D(uNeb,uv+vec2(tx.x,-tx.y))+texture2D(uNeb,uv+vec2(-tx.x,tx.y)));
   vec3 nb=N.rgb*N.rgb;nb=-log(1.-min(nb,vec3(.996)))/1.5;
   float vis=N.a;
   float lum=dot(nb,vec3(.3,.5,.2));
@@ -175,7 +181,7 @@ void main(){
   float st=step(.965,h)*exp(-dd*dd*2.6)*(.55+.45*sin(uT*(.6+h*2.)+h*60.))*pow(hash(gi+1.7),3.);
   nb+=vec3(1.,.9,.72)*st*smoothstep(.012,.1,lum)*(1.-smoothstep(.3,.9,lum))*(1.-uSep)*(1.-vis)*2.2;
   float a=uRip*asp;
-  float lat=1.-smoothstep(a*.75,a*1.3+.03,abs(p.x));
+  float lat=1.-smoothstep(a*1.05,a*1.7+.03,abs(p.x));
   float up=smoothstep(-.04,.04,y);
   vec2 sd=vec2(p.x-uSun.x,y-uSun.y);float sl=length(sd);
   float rays=pow(noise(vec2(atan(sd.y,sd.x)*5.,uT*.04+2.)),3.)*exp(-sl*1.3)*uSunDef*uSeam;
@@ -199,7 +205,7 @@ void main(){
     land*=1.-.45*shd;water*=1.-.2*shd;
     world=mix(water,land,dot(uTerr,vec4(.9,0.,.75,.95))*uGround);
   }
-  vec3 col=nb+world*vis;
+  vec3 col=nb+world*vis*mix(.2+.8*exp(-p.x*p.x*3./(asp*asp)),1.,smoothstep(0.,.12,uGT));
   // once the heavy part has settled, the lower lip is ground
   if(y<0.&&uGround>.001){
     float cc=smoothstep(.26,.74,fbm(vec2(p.x*.7,y)*2.4+vec2(17.,9.)));
@@ -218,8 +224,9 @@ void main(){
     col+=cLight*.16*exp(-abs(p.x-cx)/(wd*2.5+.012))*uRiver*(1.-rm);
     col=mix(col,rc,rm);
   }
-  col+=cLight*exp(-abs(y)*mix(16.,40.,open))*.55*uSeam*(1.-open)*lat;
-  col+=cLight*uFlash*exp(-abs(y)*5.)*1.1*lat;
+  float gx=exp(-p.x*p.x*1.6/(asp*asp));
+  col+=cLight*(exp(-abs(y)*mix(16.,40.,open))*.4+exp(-abs(y)*4.5)*.2*gx)*uSeam*(1.-open)*lat;
+  col+=cLight*uFlash*(exp(-abs(y)*5.)*1.1+exp(-abs(y)*1.6)*.35*gx)*lat;
   float pw=abs(y)-uPulse*1.5;
   col+=cLight*exp(-pw*pw*40.)*(1.-uPulse)*.28;
   col+=cLight*exp(-abs(y)*3.2)*.16*uEnd;
@@ -243,8 +250,8 @@ const snap = () => { for (const k in T) P[k] = Array.isArray(T[k]) ? T[k].slice(
 const cv = document.getElementById('c');
 let gl = null, U = {}, UB = {}, prC = null, prN = null, fbo = [], ntex = null, nw = 0, nh = 0, cur = 0, fresh = true, fcount = 0, tier = 0, W = 0, H = 0;
 const TIERS = [1.5, 1.15, .85, .6];
-const NSCALE = [.5, .42, .36, .3], NSTEPS = [44, 38, 32, 26];   // the volume buffer, in CSS pixels, and steps per ray
-const UN = ['uRes', 'uNeb', 'uT', 'uGT', 'uGB', 'uSep', 'uGround', 'uSunDef', 'uRiver', 'uHy', 'uPulse', 'uEnd', 'uHaze', 'uCloud', 'uWet', 'uSeam', 'uFlash', 'uRip', 'uTerr', 'uRivS', 'uSun', 'cLight', 'cHor', 'cZen', 'cGround'];
+const NSCALE = [.5, .42, .36, .3], NSTEPS = [42, 36, 30, 24];   // the volume buffer, in CSS pixels, and steps per ray
+const UN = ['uRes', 'uNRes', 'uNeb', 'uT', 'uGT', 'uGB', 'uSep', 'uGround', 'uSunDef', 'uRiver', 'uHy', 'uPulse', 'uEnd', 'uHaze', 'uCloud', 'uWet', 'uSeam', 'uFlash', 'uRip', 'uTerr', 'uRivS', 'uSun', 'cLight', 'cHor', 'cZen', 'cGround'];
 const UNB = ['uRes', 'uNoise', 'uHist', 'uT', 'uSpin', 'uGT', 'uGB', 'uSep', 'uGround', 'uHy', 'uGlow', 'uSeam', 'uRip', 'uBlend', 'uSteps', 'uFrame', 'uAsp', 'uFlash', 'uCam', 'cLight', 'cZen'];
 function initGL() {
   gl = cv.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'high-performance' });
@@ -331,7 +338,8 @@ function frame(now) {
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, src.t); gl.uniform1i(u.uHist, 1);
   gl.uniform2f(u.uRes, nw, nh); gl.uniform1f(u.uAsp, W / H);
   gl.uniform1f(u.uT, time); gl.uniform1f(u.uSpin, spin); gl.uniform1f(u.uFlash, flash); gl.uniform1f(u.uRip, ripE);
-  gl.uniform1f(u.uGT, P.gT); gl.uniform1f(u.uGB, P.gB); gl.uniform1f(u.uSep, P.sep); gl.uniform1f(u.uGround, P.ground);
+  const bump = P.ground < .01 && ripOn ? .045 * 4 * flash * (1 - flash) : 0, gT = P.gT + bump, gB = P.gB + bump * .8;
+  gl.uniform1f(u.uGT, gT); gl.uniform1f(u.uGB, gB); gl.uniform1f(u.uSep, P.sep); gl.uniform1f(u.uGround, P.ground);
   gl.uniform1f(u.uHy, P.hy); gl.uniform1f(u.uGlow, glow); gl.uniform1f(u.uSeam, P.seam);
   gl.uniform1f(u.uBlend, fresh ? 1 : moving > .002 ? .4 : .14);
   gl.uniform1f(u.uSteps, Q.has('ns') ? +Q.get('ns') : NSTEPS[tier]); gl.uniform1f(u.uFrame, fcount++ % 64);
@@ -343,9 +351,9 @@ function frame(now) {
   // pass 2: scale it up, add the world behind the seam
   gl.useProgram(prC); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dst.t); gl.uniform1i(U.uNeb, 0);
-  gl.uniform2f(U.uRes, cv.width, cv.height);
+  gl.uniform2f(U.uRes, cv.width, cv.height); gl.uniform2f(U.uNRes, nw, nh);
   gl.uniform1f(U.uT, time); gl.uniform1f(U.uPulse, pulse); gl.uniform1f(U.uFlash, flash); gl.uniform1f(U.uRip, ripE);
-  gl.uniform1f(U.uGT, P.gT); gl.uniform1f(U.uGB, P.gB); gl.uniform1f(U.uSep, P.sep); gl.uniform1f(U.uGround, P.ground);
+  gl.uniform1f(U.uGT, gT); gl.uniform1f(U.uGB, gB); gl.uniform1f(U.uSep, P.sep); gl.uniform1f(U.uGround, P.ground);
   gl.uniform1f(U.uSunDef, P.sunDef); gl.uniform1f(U.uRiver, P.river); gl.uniform1f(U.uHy, P.hy); gl.uniform1f(U.uEnd, P.end);
   gl.uniform1f(U.uHaze, P.haze); gl.uniform1f(U.uCloud, P.cloud); gl.uniform1f(U.uWet, P.wet); gl.uniform1f(U.uSeam, P.seam);
   gl.uniform4f(U.uTerr, P.terr[0], P.terr[1], P.terr[2], P.terr[3]); gl.uniform4f(U.uRivS, P.rivS[0], P.rivS[1], P.rivS[2], P.rivS[3]);
@@ -547,7 +555,7 @@ function debug(n) {
   const d = readDay(b[0], b[1], b[2], isNaN(b[3]) ? null : b[3]), a = { land: aa[0], sky: aa[1], outlet: aa[2], way: aa[3] };
   started = true;
   for (let i = 0; i <= n; i++) go(i, d, a);
-  snap(); if (Q.has('flash')) flash = +Q.get('flash'); if (Q.has('pulse')) pulse = +Q.get('pulse');
+  snap(); if (Q.has('flash')) flash = +Q.get('flash'); if (Q.has('rip')) rip = +Q.get('rip'); if (Q.has('pulse')) pulse = +Q.get('pulse');
 }
 
 initGL(); size();
