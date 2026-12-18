@@ -10,10 +10,115 @@ const KEY = 'innerscape.onboard';
 if (Q.has('fresh')) try { localStorage.removeItem(KEY); } catch (e) {}
 
 // ---------------------------------------------------------------- picture
+// Two passes. NEB marches a real volume (glowing gas, dark dust, a core that lights it from inside) into a small
+// buffer, jittered and blended over time; FRAG scales it up and puts the seam, the world behind it and the ground on top.
+const NEB = `
+precision highp float;
+uniform vec2 uRes;
+uniform sampler2D uNoise,uHist;
+uniform float uT,uSpin,uGT,uGB,uSep,uGround,uHy,uGlow,uSeam,uRip,uBlend,uSteps,uFrame,uAsp,uFlash;
+uniform vec3 uCam,cLight,cZen;
+const float F=1.7,ZC=3.2;
+const vec3 C=vec3(0.,0.,ZC);
+float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);vec2 uv=(i.xy+vec2(37.,17.)*i.z)+f.xy;vec2 rg=texture2D(uNoise,(uv+.5)/256.).yx;return mix(rg.x,rg.y,f.z);}
+float fbm4(vec3 p){float s=.4*n3(p);p=p*2.13+vec3(1.7,9.2,3.1);s+=.27*(1.-abs(2.*n3(p)-1.));p=p*2.21+vec3(5.1,2.3,7.7);s+=.19*n3(p);p=p*2.32+vec3(3.3,6.1,1.9);s+=.14*n3(p);return s;}
+float fbm2(vec3 p){float s=.4*n3(p);p=p*2.13+vec3(1.7,9.2,3.1);s+=.27*(1.-abs(2.*n3(p)-1.));return s+.165;}
+// how far the gas is pushed off the seam plane here (up, down) and whether the tear has reached this far sideways
+vec3 gapW(vec3 pos){
+  float z=max(pos.z,.3);
+  float xs=pos.x/z*F,xn=abs(xs)/uAsp;
+  float f=1.+2.2*clamp(1.-z/ZC,0.,1.);
+  float rag=.45+1.1*texture2D(uNoise,pos.xz*.006+.31).g;
+  float a=uRip*uAsp;
+  float lat=1.-smoothstep(a*.75,a*1.3+.03,abs(xs));
+  float tap=1.-.55*xn*xn;
+  return vec3(max(vec2(uGT,uGB),0.)*f*rag*tap*lat*z/F,lat);
+}
+vec3 frame(vec3 q){return vec3(dot(q,vec3(.9,-.436,0.)),dot(q,vec3(.301,.622,-.723)),dot(q,vec3(.315,.651,.691)));}
+float shape(vec3 d){
+  float r=length(d.xz),h=d.y;
+  float ang=atan(d.z,d.x)+uSpin;
+  float arm=.5+.5*cos(2.*ang-4.6*log(r+.12));arm=arm*arm*arm;
+  float disc=exp(-h*h/(.07+.06*r*r))*exp(-r*.3)*(.05+1.5*arm)*2.8;
+  return disc+.1*exp(-dot(d,d)*.05)+1.6*exp(-dot(d,d)*2.2);
+}
+vec3 ncoord(vec3 d){float c=cos(uSpin),s=sin(uSpin);return vec3(c*d.x-s*d.z,d.y*1.5,s*d.x+c*d.z);}
+float push(vec3 pos,out float lip,out float lat){
+  vec3 g=gapW(pos);lat=g.z;
+  float ys=pos.y>0.?pos.y-g.x:-pos.y-g.y;
+  lip=max(ys,0.);
+  return ys;
+}
+float dens(vec3 pos,out float dust,out float lip,out float lat){
+  float ys=push(pos,lip,lat);
+  dust=0.;
+  if(ys<0.)return 0.;
+  float gk=min(1.,(pos.y>0.?uGT:uGB)*60.);gk=max(gk,0.)*lat;
+  float edge=mix(1.,smoothstep(0.,.07,ys)*(1.+1.6*exp(-ys*5.)),gk);
+  vec3 d=frame(vec3(pos.x,sign(pos.y)*ys,pos.z)-C);
+  vec3 dn=ncoord(d);
+  float b=shape(d)*(.25+1.3*smoothstep(.3,.62,n3(dn*.6+vec3(4.1,.7,2.2))));dn+=.4*(vec3(n3(dn*.9+3.),n3(dn*.9+11.),n3(dn*.9+19.))-.5);
+  float n=fbm4(dn*3.6+vec3(0.,uT*.02,0.));
+  float n2=.67*n3(dn*1.3+vec3(7.3,2.1,4.4))+.33*n3(dn*3.7+vec3(1.3,8.1,2.4));
+  float ridge=1.-abs(2.*n2-1.);
+  dust=(b+.15)*smoothstep(.72,.97,ridge)*1.5*edge*(1.-.8*uSep);
+  return min(b,1.6)*smoothstep(.47,.6,n)*4.5*edge;
+}
+float densLo(vec3 pos){
+  float lip,lat;float ys=push(pos,lip,lat);
+  if(ys<=0.)return 0.;
+  vec3 d=frame(vec3(pos.x,sign(pos.y)*ys,pos.z)-C);
+  return min(shape(d),1.6)*smoothstep(.45,.62,fbm2(ncoord(d)*3.6+vec3(0.,uT*.02,0.)))*4.5;
+}
+void main(){
+  vec2 fc=gl_FragCoord.xy;
+  float bn=fract(52.9829189*fract(dot(fc,vec2(.06711056,.00583715)))+uFrame*.61803);
+  vec2 jit=vec2(fract(uFrame*.7548),fract(uFrame*.5698))-.5;
+  vec2 uv=(fc+jit)/uRes;vec2 p=(uv-.5)*2.;p.x*=uAsp;
+  float y=p.y-uHy;
+  vec3 ro=uCam,rd=normalize(vec3(p.x,y,F));
+  // the far end of the tear: the world stands there
+  float tc=(ZC-ro.z)/rd.z;vec3 pc=ro+rd*tc;vec3 gc=gapW(pc);
+  float gg=pc.y>0.?gc.x:gc.y;
+  float s=(1.-smoothstep(gg*.55-.003,gg+.003,abs(pc.y)))*step(.0002,gg);
+  float n=uSteps,T0=.3,T1=8.6,dt=(T1-T0)/n,t=T0+dt*bn;
+  vec3 col=vec3(0.);float T=1.,Tc=-1.;
+  vec3 alb=mix(vec3(1.,.72,.4),mix(vec3(.72,.8,.84),cZen*1.6,.35),uSep);
+  vec3 amb=mix(vec3(.05,.032,.02),cZen*.4+.04,uSep);
+  for(int i=0;i<72;i++){
+    if(float(i)>=n||T<.012)break;
+    vec3 pos=ro+rd*t;
+    if(Tc<0.&&t>=tc)Tc=T;
+    float keep=t>=tc?1.-s:1.;
+    float du,lip,lat;float g=dens(pos,du,lip,lat);
+    float nf=smoothstep(.5,2.4,t);g*=nf;du*=nf;
+    if((g+du)*keep>.003){
+      vec3 tC=C-pos;float rc=length(tC);vec3 ld=tC/rc;
+      float sh=exp(-densLo(pos+ld*.28)*.4-du*1.2);
+      vec3 Lc=vec3(1.,.8,.5)*uGlow*3.6/(pow(rc,2.)+.1)*exp(-rc*vec3(.25,.5,.9));
+      float ph=1.+1.6*pow(max(dot(rd,ld),0.),6.);
+      float dz=pos.z-ZC;
+      vec3 Ls=cLight*uSeam*lat*exp(-lip*2.4)*(.35+1.5/(1.+dz*dz*.6))*(1.+2.*uFlash);
+      vec3 S=g*alb*(Lc*sh*ph+Ls+amb*(1.+.6*vec3(-.2,.1,.5)*smoothstep(1.5,4.,rc)));
+      float sig=g*1.1+du*7.;
+      float a=exp(-sig*dt);
+      col+=T*S*(1.-a)/max(sig,.001)*keep;
+      T*=mix(1.,a,keep);
+    }
+    t+=dt;
+  }
+  if(Tc<0.)Tc=T;
+  vec3 oc=C-ro;float d2=dot(oc,oc)-pow(dot(oc,rd),2.);
+  col+=vec3(1.,.82,.55)*uGlow*.03/(d2+.012)*Tc;
+  vec3 tm=sqrt(1.-exp(-col*1.5));
+  vec4 o=vec4(tm+(bn-.5)/255.,Tc*s);
+  gl_FragColor=mix(texture2D(uHist,fc/uRes),o,uBlend);
+}`;
 const FRAG = `
 precision highp float;
 uniform vec2 uRes;
-uniform float uT,uSpin,uGT,uGB,uSwirl,uSep,uGround,uSunDef,uRiver,uHy,uPulse,uEnd,uHaze,uCloud,uWet,uGlow,uSeam,uFlash;
+uniform sampler2D uNeb;
+uniform float uT,uGT,uGB,uSep,uGround,uSunDef,uRiver,uHy,uPulse,uEnd,uHaze,uCloud,uWet,uSeam,uFlash,uRip;
 uniform vec4 uTerr,uRivS;
 uniform vec3 uSun,cLight,cHor,cZen,cGround;
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -59,48 +164,22 @@ void main(){
   vec2 p=(uv-.5)*2.;p.x*=asp;
   float y=p.y-uHy;
   float open=clamp(uGT/.6,0.,1.);
-  float strat=1.-uSwirl;
-  // chaos: warped noise, slowly turning; once split it lies down into strata
-  vec2 q=vec2(p.x,y);
-  float r=length(q*vec2(1.,.8));
-  float ang=uSwirl*1.7*exp(-r*1.1)+uSpin;
-  float ca=cos(ang),sa=sin(ang);q=mat2(ca,-sa,sa,ca)*q;
-  q.x*=mix(1.,.5,strat);
-  vec2 w=vec2(fbm(q*1.15+vec2(0.,uT*.021)),fbm(q*1.15+vec2(5.2,1.3)-vec2(uT*.017,0.)));
-  vec2 qq=q*1.45+2.6*(w-.5)+vec2(uT*.006+17.,9.);
-  float c=fbm(qq);
-  float c2=fbm(qq+vec2(0.,-.14*sign(y)));
-  float cd=mix(c,fbm(qq*3.1+7.),.34);
-  float cc=smoothstep(.26,.74,cd);
-  vec3 ch=mix(vec3(.01,.022,.03),vec3(.15,.1,.055),pow(cc,1.5));
-  float vein=pow(1.-abs(2.*fract(cd*4.)-1.),14.);
-  ch+=vec3(.95,.63,.24)*vein*.3*(1.-uSep*.8)*(.25+cc);
+  // the volume, scaled up
+  vec4 N=texture2D(uNeb,uv);
+  vec3 nb=N.rgb*N.rgb;nb=-log(1.-min(nb,vec3(.996)))/1.5;
+  float vis=N.a;
+  float lum=dot(nb,vec3(.3,.5,.2));
+  // a few grains of light caught in the dust
+  vec2 sc=gl_FragCoord.xy*(330./uRes.y)/6.;vec2 gi=floor(sc);float h=hash(gi);
+  float dd=length(fract(sc)-(.25+.5*vec2(hash(gi+3.1),hash(gi+7.7))))*6.;
+  float st=step(.965,h)*exp(-dd*dd*2.6)*(.55+.45*sin(uT*(.6+h*2.)+h*60.))*pow(hash(gi+1.7),3.);
+  nb+=vec3(1.,.9,.72)*st*smoothstep(.012,.1,lum)*(1.-smoothstep(.3,.9,lum))*(1.-uSep)*(1.-vis)*2.2;
+  float a=uRip*asp;
+  float lat=1.-smoothstep(a*.75,a*1.3+.03,abs(p.x));
   float up=smoothstep(-.04,.04,y);
-  vec3 cloudC=mix(vec3(.04,.075,.1),mix(vec3(.34,.4,.43),cZen*1.3,.4),cc);
-  vec3 earthC=cGround*(.08+.42*cc);
-  ch=mix(ch,mix(earthC,cloudC,up),uSep*.88);
-  float gl=(exp(-(y*y*16.+p.x*p.x*1.1))+.35*exp(-(y*y*3.+p.x*p.x*1.5)))*uGlow;
-  ch+=cLight*vec3(1.,.74,.42)*gl*(smoothstep(.6,.36,cd)*1.05+.04);
-  // the two lips of the seam
-  float xn=abs(p.x)/asp;
-  float tap=1.-mix(.6,.52,smoothstep(.1,.6,uGT))*xn*xn;
-  float gT=uGT*tap,gB=uGB*mix(tap,1.,uGround);
-  float ampT=min(.6,max(uGT,0.)*1.3+.003),ampB=min(.3,max(uGB,0.)*1.3+.003);
-  float eT=gT+(cd-.47)*ampT;
-  float fore=(.5*n1(p.x*2.1+4.)+.3*n1(p.x*6.3)+.08*n1(p.x*23.)-.45)*.16;
-  float eB=gB+mix((cd-.47)*ampB,fore,uGround);
-  float sT=.004+.07*max(uGT,0.),sB=mix(.004+.1*max(uGB,0.),.005,uGround);
-  float mT=smoothstep(-sT,sT,y-eT),mB=smoothstep(-sB,sB,-y-eB);
-  float mask=max(mT,mB);
-  // light from the seam on the chaos around it
-  float dist=mix(max(-y-gB,0.),max(y-gT,0.),up);
-  float fall=exp(-dist*mix(10.,2.2,open));
-  float rel=clamp((c-c2)*7.+.45,0.,1.6);
-  vec3 lit=cLight*fall*uSeam*(.12+.95*rel)*mix(1.,.72,open);
-  ch+=lit*mix(1.,mix(.5*exp(-dist*9.),1.,up),uGround);
   vec2 sd=vec2(p.x-uSun.x,y-uSun.y);float sl=length(sd);
   float rays=pow(noise(vec2(atan(sd.y,sd.x)*5.,uT*.04+2.)),3.)*exp(-sl*1.3)*uSunDef*uSeam;
-  ch+=cLight*rays*.3*mix(1.,up,uGround);
+  nb+=cLight*rays*.3*mix(1.,up,uGround)*(1.-vis);
   // what shows through
   vec3 world;float glit=0.;vec3 refl=vec3(0.);
   if(y>=0.){world=scene(p.x,y);}
@@ -120,7 +199,16 @@ void main(){
     land*=1.-.45*shd;water*=1.-.2*shd;
     world=mix(water,land,dot(uTerr,vec4(.9,0.,.75,.95))*uGround);
   }
-  vec3 col=mix(world,ch,mask);
+  vec3 col=nb+world*vis;
+  // once the heavy part has settled, the lower lip is ground
+  if(y<0.&&uGround>.001){
+    float cc=smoothstep(.26,.74,fbm(vec2(p.x*.7,y)*2.4+vec2(17.,9.)));
+    float fore=(.5*n1(p.x*2.1+4.)+.3*n1(p.x*6.3)+.08*n1(p.x*23.)-.45)*.16;
+    float mB=smoothstep(-.005,.005,-y-uGB-fore);
+    float dist=max(-y-uGB,0.);
+    vec3 earth=cGround*(.08+.42*cc)+cLight*exp(-dist*mix(10.,2.2,open))*uSeam*.3*exp(-dist*9.)*(.3+cc);
+    col=mix(col,mix(world,earth,mB),uGround);
+  }
   if(y<0.&&uRiver>.001){
     float ry=-y,z=1./(ry+.04);
     float cx=uSun.x*.6*exp(-ry*2.5)+(sin(z*uRivS.x+uRivS.y)+.35*sin(z*uRivS.x*2.3+1.))*uRivS.z*ry+uRivS.w*ry;
@@ -130,8 +218,8 @@ void main(){
     col+=cLight*.16*exp(-abs(p.x-cx)/(wd*2.5+.012))*uRiver*(1.-rm);
     col=mix(col,rc,rm);
   }
-  col+=cLight*exp(-abs(y)*mix(16.,40.,open))*.55*uSeam*(1.-open);
-  col+=cLight*uFlash*exp(-abs(y)*5.)*1.1;
+  col+=cLight*exp(-abs(y)*mix(16.,40.,open))*.55*uSeam*(1.-open)*lat;
+  col+=cLight*uFlash*exp(-abs(y)*5.)*1.1*lat;
   float pw=abs(y)-uPulse*1.5;
   col+=cLight*exp(-pw*pw*40.)*(1.-uPulse)*.28;
   col+=cLight*exp(-abs(y)*3.2)*.16*uEnd;
@@ -148,33 +236,62 @@ const P = {
   terr: [0, 0, 0, 0], rivS: [1.1, 0, .35, 0], sun: [0, .02, .05], cLight: [1, .84, .6], cHor: [.95, .78, .55], cZen: [.2, .4, .5], cGround: [.1, .13, .1],
 };
 const T = JSON.parse(JSON.stringify(P));
-let pulse = 1, flash = 0, spin = 0, time = 0, sunFrac = 0;
+let pulse = 1, flash = 0, spin = 0, time = 0, sunFrac = 0, rip = 0, ripOn = false;
 const set = o => { for (const k in o) T[k] = Array.isArray(o[k]) ? o[k].slice() : o[k]; };
-const snap = () => { for (const k in T) P[k] = Array.isArray(T[k]) ? T[k].slice() : T[k]; pulse = 1; flash = 0; };
+const snap = () => { for (const k in T) P[k] = Array.isArray(T[k]) ? T[k].slice() : T[k]; pulse = 1; flash = 0; rip = ripOn ? 1 : 0; fresh = true; };
 
 const cv = document.getElementById('c');
-let gl = null, U = {}, tier = 0, W = 0, H = 0;
+let gl = null, U = {}, UB = {}, prC = null, prN = null, fbo = [], ntex = null, nw = 0, nh = 0, cur = 0, fresh = true, fcount = 0, tier = 0, W = 0, H = 0;
 const TIERS = [1.5, 1.15, .85, .6];
-const UN = ['uRes', 'uT', 'uSpin', 'uGT', 'uGB', 'uSwirl', 'uSep', 'uGround', 'uSunDef', 'uRiver', 'uHy', 'uPulse', 'uEnd', 'uHaze', 'uCloud', 'uWet', 'uGlow', 'uSeam', 'uFlash', 'uTerr', 'uRivS', 'uSun', 'cLight', 'cHor', 'cZen', 'cGround'];
+const NSCALE = [.5, .42, .36, .3], NSTEPS = [44, 38, 32, 26];   // the volume buffer, in CSS pixels, and steps per ray
+const UN = ['uRes', 'uNeb', 'uT', 'uGT', 'uGB', 'uSep', 'uGround', 'uSunDef', 'uRiver', 'uHy', 'uPulse', 'uEnd', 'uHaze', 'uCloud', 'uWet', 'uSeam', 'uFlash', 'uRip', 'uTerr', 'uRivS', 'uSun', 'cLight', 'cHor', 'cZen', 'cGround'];
+const UNB = ['uRes', 'uNoise', 'uHist', 'uT', 'uSpin', 'uGT', 'uGB', 'uSep', 'uGround', 'uHy', 'uGlow', 'uSeam', 'uRip', 'uBlend', 'uSteps', 'uFrame', 'uAsp', 'uFlash', 'uCam', 'cLight', 'cZen'];
 function initGL() {
   gl = cv.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'high-performance' });
   if (!gl) return;
   const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(o)); return o; };
-  const pr = gl.createProgram();
-  gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'));
-  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FRAG));
-  gl.linkProgram(pr); gl.useProgram(pr);
+  const vs = sh(gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}');
+  const prog = (src, names, u) => {
+    const pr = gl.createProgram();
+    gl.attachShader(pr, vs); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, src));
+    gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr);
+    for (const n of names) u[n] = gl.getUniformLocation(pr, n);
+    return pr;
+  };
+  prN = prog(NEB, UNB, UB); prC = prog(FRAG, UN, U);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  gl.enableVertexAttribArray(0); gl.bindAttribLocation(pr, 0, 'a'); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  for (const n of UN) U[n] = gl.getUniformLocation(pr, n);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  // noise for the volume: one lookup gives two layers of a 3D lattice (green is red shifted by 37,17)
+  const n = 256, g = new Uint8Array(n * n), d = new Uint8Array(n * n * 4);
+  let s = 20261218; for (let i = 0; i < n * n; i++) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; g[i] = s >>> 24; }
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = (y * n + x) * 4; d[i + 1] = g[y * n + x]; d[i] = g[((y + 17) % n) * n + (x + 37) % n]; d[i + 3] = 255; }
+  ntex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, ntex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  fbo = []; nw = nh = 0;
+}
+function sizeNeb() {
+  const s = Q.has('nq') ? +Q.get('nq') : NSCALE[tier], k = Math.min(1, 460 / (Math.max(W, H) * s));
+  const w = Math.max(2, Math.round(W * s * k)), h = Math.max(2, Math.round(H * s * k));
+  if (!gl || (w === nw && h === nh && fbo.length)) return;
+  for (const f of fbo) { gl.deleteTexture(f.t); gl.deleteFramebuffer(f.f); }
+  nw = w; nh = h; fbo = [0, 1].map(() => {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    return { t, f };
+  });
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); fresh = true;
 }
 function size() {
   W = innerWidth; H = innerHeight;
   const land = W > H;
   const s = Q.has('q') ? +Q.get('q') : Math.min(devicePixelRatio || 1, TIERS[tier]);
   cv.width = Math.max(2, Math.round(W * s)); cv.height = Math.max(2, Math.round(H * s));
-  if (gl) gl.viewport(0, 0, cv.width, cv.height);
+  sizeNeb();
   baseHy = land ? 0 : .1;
   T.hy = baseHy + hyOff; T.sun[0] = sunFrac * W / H;
   if (!started) { P.hy = T.hy; P.sun[0] = T.sun[0]; }
@@ -195,7 +312,7 @@ function frame(now) {
   acc += raw; last = now;
   if (acc < MINF || (moving < .002 && acc < 30)) return;
   const dt = Math.min(.1, acc / 1000); acc = 0;
-  time += dt; spin += dt * .022 * P.swirl;
+  time += dt; spin += dt * .014 * P.swirl;
   const k = 1 - Math.exp(-dt * (FAST ? 12 : .95));
   moving = 0;
   for (const n in T) {
@@ -204,18 +321,39 @@ function frame(now) {
   }
   if (pulse < 1) { pulse = Math.min(1, pulse + dt * .42); moving = 1; }
   if (flash > .002) { flash *= Math.exp(-dt * 1.4); moving = 1; }
-  if (!gl || NOR) return;
+  if (ripOn && rip < 1) { rip = Math.min(1, rip + dt * (FAST ? 9 : .75)); moving = 1; }
+  if (!gl || NOR || !fbo.length) return;
+  const ripE = 1 - Math.pow(1 - rip, 3), glow = P.glow * (.9 + .1 * Math.sin(time * .55));
+  // pass 1: the volume, a few steps per ray, jittered, blended into what was there
+  const dst = fbo[1 - cur], src = fbo[cur], u = UB;
+  gl.useProgram(prN); gl.bindFramebuffer(gl.FRAMEBUFFER, dst.f); gl.viewport(0, 0, nw, nh);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, ntex); gl.uniform1i(u.uNoise, 0);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, src.t); gl.uniform1i(u.uHist, 1);
+  gl.uniform2f(u.uRes, nw, nh); gl.uniform1f(u.uAsp, W / H);
+  gl.uniform1f(u.uT, time); gl.uniform1f(u.uSpin, spin); gl.uniform1f(u.uFlash, flash); gl.uniform1f(u.uRip, ripE);
+  gl.uniform1f(u.uGT, P.gT); gl.uniform1f(u.uGB, P.gB); gl.uniform1f(u.uSep, P.sep); gl.uniform1f(u.uGround, P.ground);
+  gl.uniform1f(u.uHy, P.hy); gl.uniform1f(u.uGlow, glow); gl.uniform1f(u.uSeam, P.seam);
+  gl.uniform1f(u.uBlend, fresh ? 1 : moving > .002 ? .4 : .14);
+  gl.uniform1f(u.uSteps, Q.has('ns') ? +Q.get('ns') : NSTEPS[tier]); gl.uniform1f(u.uFrame, fcount++ % 64);
+  // the camera drifts inside the cloud, very slowly; once the seam is there it holds level with it
+  gl.uniform3f(u.uCam, .3 * Math.sin(time * .045) * (.35 + .65 * P.swirl), .14 * Math.sin(time * .033 + 1) * P.swirl, .3 * Math.sin(time * .021 + 2));
+  gl.uniform3f(u.cLight, P.cLight[0], P.cLight[1], P.cLight[2]); gl.uniform3f(u.cZen, P.cZen[0], P.cZen[1], P.cZen[2]);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  cur = 1 - cur; fresh = false;
+  // pass 2: scale it up, add the world behind the seam
+  gl.useProgram(prC); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dst.t); gl.uniform1i(U.uNeb, 0);
   gl.uniform2f(U.uRes, cv.width, cv.height);
-  gl.uniform1f(U.uT, time); gl.uniform1f(U.uSpin, spin); gl.uniform1f(U.uPulse, pulse); gl.uniform1f(U.uFlash, flash);
-  gl.uniform1f(U.uGT, P.gT); gl.uniform1f(U.uGB, P.gB); gl.uniform1f(U.uSwirl, P.swirl); gl.uniform1f(U.uSep, P.sep); gl.uniform1f(U.uGround, P.ground);
+  gl.uniform1f(U.uT, time); gl.uniform1f(U.uPulse, pulse); gl.uniform1f(U.uFlash, flash); gl.uniform1f(U.uRip, ripE);
+  gl.uniform1f(U.uGT, P.gT); gl.uniform1f(U.uGB, P.gB); gl.uniform1f(U.uSep, P.sep); gl.uniform1f(U.uGround, P.ground);
   gl.uniform1f(U.uSunDef, P.sunDef); gl.uniform1f(U.uRiver, P.river); gl.uniform1f(U.uHy, P.hy); gl.uniform1f(U.uEnd, P.end);
   gl.uniform1f(U.uHaze, P.haze); gl.uniform1f(U.uCloud, P.cloud); gl.uniform1f(U.uWet, P.wet); gl.uniform1f(U.uSeam, P.seam);
-  gl.uniform1f(U.uGlow, P.glow * (.86 + .14 * Math.sin(time * .55)));
   gl.uniform4f(U.uTerr, P.terr[0], P.terr[1], P.terr[2], P.terr[3]); gl.uniform4f(U.uRivS, P.rivS[0], P.rivS[1], P.rivS[2], P.rivS[3]);
   gl.uniform3f(U.uSun, P.sun[0], P.sun[1], P.sun[2]);
   gl.uniform3f(U.cLight, P.cLight[0], P.cLight[1], P.cLight[2]); gl.uniform3f(U.cHor, P.cHor[0], P.cHor[1], P.cHor[2]);
   gl.uniform3f(U.cZen, P.cZen[0], P.cZen[1], P.cZen[2]); gl.uniform3f(U.cGround, P.cGround[0], P.cGround[1], P.cGround[2]);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
+  window.__frames = fcount;
   // ladder: drop the render size when frames run long; a steady 33 ms is low-power mode, stop at the second step
   if (!Q.has('q')) {
     tsum += raw; nfr++;
@@ -246,7 +384,7 @@ const SKY = { clear: { haze: .08, cloud: .12, wet: .35 }, rain: { haze: .3, clou
 const RIV = { say: [.9, .5, .32, .1], write: [1.5, 2.1, .42, -.12], move: [.6, 1.2, .2, .22], make: [1.2, 3.6, .36, -.2], draw: [1.9, .2, .46, .05], sing: [1.0, 4.4, .5, .14] };
 const WAY = { high: -.1, far: -.2, deep: .16, root: 0 };
 const STEP = [
-  d => { const L = LIGHT[d.part]; sunFrac = L.sun[0]; set({ swirl: 0, seam: 1, glow: .2, sep: .12, gT: .012, gB: .010, cLight: mul(L.l, SEAS_L[d.season]), cHor: mul(L.h, SEAS_L[d.season]), cZen: L.z, cGround: GROUND[d.season], sun: [sunFrac * W / H, L.sun[1], L.sun[2]] }); flash = 1; },
+  d => { const L = LIGHT[d.part]; sunFrac = L.sun[0]; set({ swirl: 0, seam: 1, glow: .2, sep: .12, gT: .03, gB: .024, cLight: mul(L.l, SEAS_L[d.season]), cHor: mul(L.h, SEAS_L[d.season]), cZen: L.z, cGround: GROUND[d.season], sun: [sunFrac * W / H, L.sun[1], L.sun[2]] }); P.gT = Math.max(P.gT, 0); P.gB = Math.max(P.gB, 0); ripOn = true; flash = 1; },
   (d, a) => set({ gT: .17, gB: .10, ground: 1, sep: 1, glow: 0, terr: TERR[a.land] }),
   (d, a) => set({ gT: .32, gB: .16, ...SKY[a.sky] }),
   () => set({ gT: .44, gB: .21, sunDef: 1 }),
