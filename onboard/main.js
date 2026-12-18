@@ -127,7 +127,8 @@ void main(){
 const FRAG = `
 precision highp float;
 uniform vec2 uRes,uNRes;
-uniform sampler2D uNeb;
+uniform sampler2D uNeb,uPt;
+uniform float uPtOn;
 uniform float uT,uGT,uGB,uSep,uGround,uSunDef,uRiver,uHy,uPulse,uEnd,uHaze,uCloud,uWet,uSeam,uFlash,uRip,uLin;
 uniform vec4 uTerr,uRivS;
 uniform vec3 uSun,cLight,cHor,cZen,cGround;
@@ -234,6 +235,12 @@ void main(){
     col+=cLight*.16*exp(-abs(p.x-cx)/(wd*2.5+.012))*uRiver*(1.-rm);
     col=mix(col,rc,rm);
   }
+  // the points of light, and their bloom from the smaller copies of the same picture
+  if(uPtOn>.002){
+    vec3 pt=texture2D(uPt,uv).rgb;
+    vec3 bl=texture2D(uPt,uv,1.5).rgb*.5+texture2D(uPt,uv,3.).rgb*.7+texture2D(uPt,uv,4.5).rgb*.8+texture2D(uPt,uv,6.).rgb*.7;
+    col+=(pt+bl*.55)*uPtOn;
+  }
   float gx=exp(-p.x*p.x*1.6/(asp*asp));
   if(uSeam*(1.-open)>.002)col+=cLight*(exp(-abs(y)*mix(16.,40.,open))*.4+exp(-abs(y)*4.5)*.2*gx)*uSeam*(1.-open)*lat;
   if(uFlash>.002)col+=cLight*uFlash*(exp(-abs(y)*9.)*1.1+exp(-(y*y*5.+p.x*p.x*2.2))*.4)*lat;
@@ -247,9 +254,116 @@ void main(){
   gl_FragColor=vec4(col,1.);
 }`;
 
+
+// The opening: a few hundred thousand points of light in the same space as the volume (same camera, same disc, same arms).
+// Nothing is simulated: where a point is follows from four random numbers and the time, so any count costs one draw call.
+// Disc and arm points drift inward along the arms, a bulge turns round the core, streamers ride tilted orbits and a wide
+// halo gives depth; points off the focal distance swell into soft discs. A second call draws some of them again as lines
+// from where they are to where they were: the light trails.
+const PVS = `#version 300 es
+precision highp float;
+layout(location=0) in vec4 a;
+uniform float uFlow,uSpin,uAsp,uHy,uPx,uGather,uSeam,uGT,uGB,uPulse,uLine,uBright,uFlash,uT,uFade;
+uniform vec3 uCam;
+uniform vec4 uPoke[6];
+uniform vec2 uPokeV[6];
+out vec4 vC;
+const float F=1.7,ZC=3.2;
+float hh(float x){return fract(sin(x*91.345+a.w*37.71)*43758.5453);}
+vec3 unframe(vec3 d){return d.x*vec3(.9,-.436,0.)+d.y*vec3(.301,.622,-.723)+d.z*vec3(.315,.651,.691);}
+vec3 place(float lag,out float kind,out float rr,out float fade){
+  float k=a.w;vec3 d;fade=1.;
+  if(k<.66){
+    float x=fract(a.x-(uFlow-lag*5.)*.006*(.6+.8*hh(1.)));
+    float r=.1+2.9*pow(x,1.45);
+    float u=fract(a.y*2.),arm=floor(a.y*2.);
+    float g=(u+hh(2.)+hh(3.))/1.5-1.;g*=abs(g)+.25;
+    float wid=k<.47?.3:1.45;
+    float ang=1.7*log(r*1.8+.1)-uSpin+arm*3.14159+g*wid*(.55+.5/(.4+r));
+    float y=(hh(4.)+hh(5.)-1.)*(.035+.075*r);
+    d=vec3(r*cos(ang),y,r*sin(ang));
+    d+=.035*sin(vec3(a.z*40.,a.x*31.,a.y*23.)+(uT-lag*5.)*vec3(.31,.27,.36));
+    kind=k<.47?0.:.5;fade=smoothstep(0.,.05,x)*smoothstep(1.,.86,x);
+  }else if(k<.8){
+    float r=.035+.62*pow(a.x,1.9);
+    float th=a.y*6.28318+(uFlow-lag*.8)*.22/(.12+r),cz=a.z*2.-1.,sz=sqrt(1.-cz*cz);
+    d=r*vec3(sz*cos(th),cz*.62,sz*sin(th));kind=1.;
+  }else if(k<.87){
+    float r=.45+3.1*a.x;
+    float w=.5/pow(r,1.5),th=a.y*50.+uFlow*w-lag*min(.34,w*3.);
+    float inc=(a.z-.5)*1.9,nd=hh(6.)*6.28318;
+    vec3 o=r*vec3(cos(th),0.,sin(th));
+    o=vec3(o.x,-o.z*sin(inc),o.z*cos(inc));
+    d=vec3(o.x*cos(nd)-o.z*sin(nd),o.y,o.x*sin(nd)+o.z*cos(nd));kind=2.;
+  }else{
+    float r=.9+4.4*pow(a.x,.75);
+    float cz=a.z*2.-1.,sz=sqrt(1.-cz*cz),th=a.y*6.28318-(uFlow-lag*4.)*.02;
+    d=r*vec3(sz*cos(th),cz*.8,sz*sin(th));kind=3.;
+  }
+  rr=length(d);
+  return d;
+}
+void main(){
+  float kind,rr,fade;
+  float lag=uLine>.5&&gl_VertexID==1?1.:0.;
+  vec3 d=place(lag,kind,rr,fade);
+  // after the button: everything draws in toward the core
+  d*=mix(1.,kind>2.5?.86:.62,uGather*(1.-.5*uSeam));
+  vec3 pos=vec3(0.,0.,ZC)+unframe(d);
+  // the tear: the points are pressed flat against the two lips and thrown out sideways along them
+  if(uSeam>.001){
+    float g=(pos.y>0.?max(uGT,0.):max(uGB,0.))*(1.+2.2*clamp(1.-pos.z/ZC,0.,1.))*max(pos.z,.3)/F;
+    pos.y=sign(pos.y)*(abs(pos.y)*(1.-.82*uSeam)+g*1.15+.004*uSeam);
+    pos.x*=1.+1.5*uSeam;
+  }
+  vec3 q=pos-uCam;
+  if(q.z<.12){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;vC=vec4(0.);return;}
+  vec2 s=vec2(q.x,q.y)/q.z*F;s.y+=uHy;
+  // the finger: points near it are pushed off, swung round it and dragged along with it; near points move most
+  vec2 o=vec2(0.);
+  for(int i=0;i<6;i++){
+    vec4 k=uPoke[i];if(k.z<.003)continue;
+    vec2 v=s-k.xy;float dd=dot(v,v),f=k.z*exp(-dd*6.5);
+    o+=(v/sqrt(dd+.012)*.15+vec2(-v.y,v.x)*1.5+uPokeV[i]*.1)*f;
+  }
+  o*=clamp(2.8/q.z,.5,2.4);s+=o;
+  gl_Position=vec4(s.x/uAsp,s.y,0.,1.);
+  float h=hh(7.),big=pow(hh(8.),9.);
+  float zf=ZC-uCam.z;
+  float raw=uPx*((.75+2.4*big)*3./q.z+abs(1./q.z-1./zf)*(kind>2.5?13.:5.));
+  float sz=clamp(raw,1.,uPx*26.);
+  gl_PointSize=sz;
+  // colour: amber out in the disc, pale gold nearer the core, white for the brightest, a few cold blue ones
+  float hc=hh(9.);
+  vec3 col=mix(vec3(1.,.5,.2),vec3(1.,.76,.44),smoothstep(2.6,.5,rr));
+  col=mix(col,vec3(1.,.95,.86),pow(hc,3.)*.9);
+  float blue=step(kind<.25?.9:kind>2.5?.72:.96,hh(10.));
+  col=mix(col,vec3(.5,.74,1.),blue);
+  float b=.1+2.6*pow(h,5.)+5.*big;
+  if(kind<.25)b*=1.25;else if(kind<.75)b*=.5;else if(kind<1.5){b*=.42;col=mix(vec3(1.,.8,.5),vec3(1.,.96,.88),hc);}
+  else if(kind<2.5)b*=1.5;else b*=.55*min(1.,3.5/(q.z*q.z)+.25);
+  b*=fade;
+  // the pulse: a ring of light running out from the core through everything
+  float pr=rr-uPulse;
+  b*=1.+3.2*exp(-pr*pr*26.)*max(0.,1.-uPulse*.24);
+  b*=1.+5.*length(o)+3.*uFlash;
+  float e=b*uBright*uFade*min(raw,1.)*min(raw,1.)/pow(sz,1.25);
+  if(uLine>.5)e*=(1.-lag)*(kind>1.5&&kind<2.5?.5:.3);
+  vC=vec4(col*e,sz);
+}`;
+const PFS = `#version 300 es
+precision highp float;
+uniform float uLine;
+in vec4 vC;out vec4 oC;
+void main(){
+  float f=1.;
+  if(uLine<.5&&vC.a>1.5){vec2 c=gl_PointCoord-.5;float r2=dot(c,c)*4.;f=smoothstep(1.,vC.a>6.?.55:.0,r2);}
+  oC=vec4(vC.rgb*f,1.);
+}`;
+
 // current values ease toward targets; the look of every step is just a set of targets
 const P = {
-  gT: -.05, gB: -.05, swirl: 1, sep: 0, ground: 0, sunDef: 0, river: 0, hy: .1, end: 0, haze: .3, cloud: .15, wet: .35, glow: 1, seam: 0,
+  gT: -.05, gB: -.05, swirl: 1, sep: 0, ground: 0, sunDef: 0, river: 0, hy: .1, end: 0, haze: .3, cloud: .15, wet: .35, glow: 1, seam: 0, gather: 0, pt: 1,
   terr: [0, 0, 0, 0], rivS: [1.1, 0, .35, 0], sun: [0, .02, .05], cLight: [1, .84, .6], cHor: [.95, .78, .55], cZen: [.2, .4, .5], cGround: [.1, .13, .1],
 };
 const T = JSON.parse(JSON.stringify(P));
@@ -258,13 +372,15 @@ const set = o => { for (const k in o) T[k] = Array.isArray(o[k]) ? o[k].slice() 
 const snap = () => { for (const k in T) P[k] = Array.isArray(T[k]) ? T[k].slice() : T[k]; pulse = 1; flash = 0; rip = ripOn ? 1 : 0; fresh = true; };
 
 const cv = document.getElementById('c');
-let gl = null, U = {}, UB = {}, prC = null, prN = null, progOK = false, par = null, lin = false, fbo = [], carry = null, vtex = null, nw = 0, nh = 0, cur = 0, fresh = true, fcount = 0, W = 0, H = 0;
+let gl = null, U = {}, UB = {}, UP = {}, prP = null, vaoQ = null, vaoP = null, vaoL = null, pt = null, pw = 0, ph = 0, prC = null, prN = null, progOK = false, par = null, lin = false, fbo = [], carry = null, vtex = null, nw = 0, nh = 0, cur = 0, fresh = true, fcount = 0, W = 0, H = 0;
 // The ladder. c: canvas pixels per CSS pixel (never above the screen's own), mp: canvas megapixel cap,
 // n: volume buffer per CSS pixel, np: volume pixel cap, s: steps per ray. The page always starts on the lowest rung.
 const TIERS = [{ c: .75, mp: .45, n: .25, np: 30e3, s: 16 }, { c: 1, mp: .8, n: .3, np: 50e3, s: 20 }, { c: 1.25, mp: 1.2, n: .34, np: 75e3, s: 24 }, { c: 1.5, mp: 1.7, n: .4, np: 100e3, s: 24 }];
+const NPT = [100e3, 160e3, 240e3, 360e3];   // points of light on each rung
+const UNP = ['uFlow', 'uSpin', 'uAsp', 'uHy', 'uPx', 'uGather', 'uSeam', 'uGT', 'uGB', 'uPulse', 'uLine', 'uBright', 'uFlash', 'uT', 'uFade', 'uCam', 'uPoke', 'uPokeV'];
 const LOCK = Q.has('tier') || Q.has('q');
 let tier = Q.has('tier') ? Math.max(0, Math.min(TIERS.length - 1, +Q.get('tier'))) : 0, ceil = TIERS.length - 1;
-const UN = ['uRes', 'uNRes', 'uNeb', 'uT', 'uGT', 'uGB', 'uSep', 'uGround', 'uSunDef', 'uRiver', 'uHy', 'uPulse', 'uEnd', 'uHaze', 'uCloud', 'uWet', 'uSeam', 'uFlash', 'uRip', 'uLin', 'uTerr', 'uRivS', 'uSun', 'cLight', 'cHor', 'cZen', 'cGround'];
+const UN = ['uRes', 'uNRes', 'uNeb', 'uPt', 'uPtOn', 'uT', 'uGT', 'uGB', 'uSep', 'uGround', 'uSunDef', 'uRiver', 'uHy', 'uPulse', 'uEnd', 'uHaze', 'uCloud', 'uWet', 'uSeam', 'uFlash', 'uRip', 'uLin', 'uTerr', 'uRivS', 'uSun', 'cLight', 'cHor', 'cZen', 'cGround'];
 const UNB = ['uRes', 'uVol', 'uHist', 'uT', 'uSpin', 'uGT', 'uGB', 'uSep', 'uGround', 'uHy', 'uGlow', 'uSeam', 'uRip', 'uBlend', 'uSteps', 'uFrame', 'uAsp', 'uFlash', 'uLin', 'uCam', 'cLight', 'cZen'];
 
 // The noise volume, 64 cubed, tiling, made once in slices of a few milliseconds so the page never waits on it.
@@ -308,7 +424,7 @@ function loadVolume() {
   volDone = true;
 }
 function initGL() {
-  progOK = false; volDone = false; fbo = []; carry = null; nw = nh = 0; sync = null;
+  progOK = false; volDone = false; pt = null; pw = ph = 0; fbo = []; carry = null; nw = nh = 0; sync = null;
   gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
   if (!gl) return;   // no WebGL2: the page stays on its plain dark ground, the words and the flow still work
   par = gl.getExtension('KHR_parallel_shader_compile');
@@ -322,16 +438,29 @@ function initGL() {
   };
   prN = prog('#version 300 es\nin vec2 a;void main(){gl_Position=vec4(a,0.,1.);}', NEB, UNB, UB);
   prC = prog('attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}', FRAG, UN, U);
+  prP = prog(PVS, PFS, UNP, UP);
+  vaoQ = gl.createVertexArray(); gl.bindVertexArray(vaoQ);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  // four random numbers a point; the same numbers every time, so the picture is the same every time
+  const n = NPT[NPT.length - 1], seeds = new Uint16Array(n * 4);
+  let sd = 9781; for (let i = 0; i < seeds.length; i++) { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; seeds[i] = sd >>> 16; }
+  const pb = gl.createBuffer();
+  for (const inst of [0, 1]) {
+    const v = gl.createVertexArray(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, pb);
+    if (!inst) gl.bufferData(gl.ARRAY_BUFFER, seeds, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.UNSIGNED_SHORT, true, 0, 0);
+    if (inst) { gl.vertexAttribDivisor(0, 1); vaoL = v; } else vaoP = v;
+  }
+  gl.bindVertexArray(vaoQ);
   loadVolume();
 }
 // shaders compile off the main thread where the browser can; nothing is drawn until they are ready
 function progReady() {
   if (progOK) return true;
-  for (const p of [prN, prC]) if (par && !gl.getProgramParameter(p.pr, par.COMPLETION_STATUS_KHR)) return false;
-  for (const p of [prN, prC]) {
+  for (const p of [prN, prC, prP]) if (par && !gl.getProgramParameter(p.pr, par.COMPLETION_STATUS_KHR)) return false;
+  for (const p of [prN, prC, prP]) {
     if (!gl.getProgramParameter(p.pr, gl.LINK_STATUS)) { console.error(gl.getProgramInfoLog(p.pr), gl.getShaderInfoLog(p.f), gl.getShaderInfoLog(p.v)); gl = null; return false; }
     for (const n of p.names) p.u[n] = gl.getUniformLocation(p.pr, n);
   }
@@ -362,13 +491,28 @@ function sizeNeb() {
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); if (!carry) fresh = true;
 }
+// the points are drawn into their own picture, the size of the canvas; its smaller copies (mipmaps) are the bloom
+function sizePt() {
+  if (!gl) return;
+  const w = cv.width, h = cv.height;
+  if (pt && w === pw && h === ph) return;
+  if (pt) { gl.deleteTexture(pt.t); gl.deleteFramebuffer(pt.f); }
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  if (lin) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+  else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  pt = { t, f }; pw = w; ph = h;
+}
 function size() {
   W = innerWidth; H = innerHeight;
   const land = W > H, R = TIERS[tier];
   const s = Q.has('q') ? +Q.get('q') : Math.min(devicePixelRatio || 1, R.c, Math.sqrt(R.mp * 1e6 / (W * H)));
   const cw = Math.max(2, Math.round(W * s)), ch = Math.max(2, Math.round(H * s));
   if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
-  sizeNeb();
+  sizeNeb(); sizePt();
   baseHy = land ? 0 : .1;
   T.hy = baseHy + hyOff; T.sun[0] = sunFrac * W / H;
   if (!started) { P.hy = T.hy; P.sun[0] = T.sun[0]; }
@@ -380,6 +524,30 @@ addEventListener('orientationchange', () => { askSize(); setTimeout(askSize, 380
 cv.addEventListener('webglcontextlost', e => { e.preventDefault(); gl = null; });
 cv.addEventListener('webglcontextrestored', () => { initGL(); size(); });
 
+// The finger (or the mouse) in the points: slot 0 follows it, the others are left behind along its path and die away,
+// so what it stirred keeps turning for a moment after it has passed.
+const pokes = Array.from({ length: 6 }, () => ({ x: 0, y: 0, vx: 0, vy: 0, s: 0 }));
+const pkA = new Float32Array(24), pkB = new Float32Array(12);
+let pkI = 1, pkLast = null, pkT = 0, wake = null, tiltX = 0, tiltY = 0;
+function poke(cx, cy, str) {
+  const x = (cx / W - .5) * 2 * W / H, y = -(cy / H - .5) * 2, now = performance.now(), h = pokes[0];
+  let vx = 0, vy = 0;
+  if (pkLast && now - pkT < 200) { const dt = Math.max(8, now - pkT) / 1000; vx = (x - pkLast[0]) / dt; vy = (y - pkLast[1]) / dt; const m = Math.hypot(vx, vy); if (m > 3) { vx *= 3 / m; vy *= 3 / m; } }
+  else wake = null;
+  h.x = x; h.y = y; h.vx += (vx - h.vx) * .5; h.vy += (vy - h.vy) * .5; h.s = Math.max(h.s, str);
+  if (!wake || Math.hypot(x - wake[0], y - wake[1]) > .2) {
+    if (wake) { const p = pokes[pkI]; pkI = pkI % 5 + 1; p.x = x; p.y = y; p.vx = h.vx; p.vy = h.vy; p.s = h.s * .85; }
+    wake = [x, y];
+  }
+  pkLast = [x, y]; pkT = now;
+}
+addEventListener('touchstart', e => { const t = e.touches[0]; pkLast = null; poke(t.clientX, t.clientY, .7); }, { passive: true });
+addEventListener('touchmove', e => { const t = e.touches[0]; poke(t.clientX, t.clientY, 1); }, { passive: true });
+addEventListener('mousemove', e => poke(e.clientX, e.clientY, e.buttons ? 1 : .6), { passive: true });
+// where the phone hands out its tilt without asking, the view leans with it a little
+addEventListener('deviceorientation', e => { if (e.gamma == null) return; tiltX = Math.max(-1, Math.min(1, e.gamma / 30)); tiltY = Math.max(-1, Math.min(1, (e.beta - 45) / 30)); }, { passive: true });
+let tX = 0, tY = 0, flow = +(Q.get('t') || 0) , ptN = 0;
+
 // ?perf=1: frame time and the current rung, for looking at a real device
 const PERF = Q.has('perf');
 let hud = null;
@@ -390,6 +558,7 @@ if (PERF) {
 }
 const perf = window.__perf = { tier, fps: 0, ms: 0, max: 0, js: 0, cw: 0, ch: 0, nw: 0, nh: 0, steps: 0, work: 0, busy: 0, log: [] };
 
+const PULSE = Q.has('pt') ? +Q.get('pt') : -1, PB = Q.has('pb') ? +Q.get('pb') : 1, PK = Q.has('pk');
 const MINF = Q.has('fps') ? 1000 / +Q.get('fps') : 0;   // tests under software GL: leave the browser room between frames
 let last = 0, acc = 0, moving = 0, lastDraw = 0, sync = null;
 // frame-time watch: one window is about a second of drawn frames
@@ -403,7 +572,7 @@ function watch(now, gap, js) {
   if (now - wT < 1000 || wN < 4) return;
   const avg = wSum / wN;
   perf.fps = 1000 / avg; perf.ms = avg; perf.max = wMax; perf.js = wJs / wN; perf.tier = tier;
-  if (hud) hud.textContent = `${perf.fps.toFixed(0)} fps  ${avg.toFixed(1)} ms  max ${wMax.toFixed(0)}  js ${perf.js.toFixed(2)}\nrung ${tier}/${TIERS.length - 1}${LOCK ? ' locked' : ''}  top ${ceil}${rest ? '  resting' : ''}\ncanvas ${cv.width}x${cv.height}\nvolume ${nw}x${nh} x ${perf.steps} steps\n${(perf.work / 1e6).toFixed(2)} M step-px/frame  gpu busy ${perf.busy}`;
+  if (hud) hud.textContent = `${perf.fps.toFixed(0)} fps  ${avg.toFixed(1)} ms  max ${wMax.toFixed(0)}  js ${perf.js.toFixed(2)}\nrung ${tier}/${TIERS.length - 1}${LOCK ? ' locked' : ''}  top ${ceil}${rest ? '  resting' : ''}\ncanvas ${cv.width}x${cv.height}\nvolume ${nw}x${nh} x ${perf.steps} steps\npoints ${perf.pts || 0}\n${(perf.work / 1e6).toFixed(2)} M step-px/frame  gpu busy ${perf.busy}`;
   wN = wSum = wMax = wJs = 0; wT = now;
   if (LOCK || MINF) return;
   // under 45 fps for two windows (or far under for one): step down. At 60 for three windows: try one step up;
@@ -430,7 +599,10 @@ function frame(now) {
   }   // never more than 60 a second, whatever the screen does
   const j0 = performance.now();
   const dt = Math.min(.1, acc / 1000); acc = 0;
-  time += dt; spin += dt * .014 * P.swirl;
+  time += dt; spin += dt * (.014 + .026 * P.pt) * P.swirl; flow += dt * (1 + 7 * P.gather * (1 - P.seam));
+  tX += (tiltX - tX) * Math.min(1, dt * 3); tY += (tiltY - tY) * Math.min(1, dt * 3);
+  pokes[0].s *= Math.exp(-dt * 2.2); for (let i = 1; i < 6; i++) pokes[i].s *= Math.exp(-dt * .8);
+  if (PK) { pokes[0].s = 1; pokes[1].s = Math.max(pokes[1].s, .8); }
   const k = 1 - Math.exp(-dt * (FAST ? 12 : .95));
   moving = 0;
   for (const n in T) {
@@ -442,7 +614,11 @@ function frame(now) {
   if (ripOn && rip < 1) { rip = Math.min(1, rip + dt * (FAST ? 9 : .75)); moving = 1; }
   if (needSize) { needSize = false; size(); }
   if (!gl || NOR || !volDone || !fbo.length || gl.isContextLost() || !progReady()) return;
-  const ripE = 1 - Math.pow(1 - rip, 3), glow = P.glow * (.9 + .1 * Math.sin(time * .55));
+  // every eleven seconds a ring of light leaves the core; the core itself swells as it goes
+  const pT = PULSE >= 0 ? PULSE : time % 11, ptOn = pt && P.pt > .004 ? P.pt : 0;
+  const ripE = 1 - Math.pow(1 - rip, 3), glow = P.glow * (.9 + .1 * Math.sin(time * .55)) * (1 + .55 * ptOn * Math.exp(-pT * 1.3));
+  // the camera starts far out and comes in, then drifts inside the cloud, very slowly; once the seam is there it holds level with it
+  const cam = [.3 * Math.sin(time * .045) * (.35 + .65 * P.swirl) + .22 * tX * P.swirl, .14 * Math.sin(time * .033 + 1) * P.swirl + .16 * tY * P.swirl, .3 * Math.sin(time * .021 + 2) - 2.8 * Math.exp(-time / 6.5) * P.swirl + .5 * P.gather * P.swirl];
   const steps = Q.has('ns') ? +Q.get('ns') : TIERS[tier].s;
   // pass 1: the volume, a few steps per ray, jittered, blended into what was there
   const dst = fbo[1 - cur], src = carry || fbo[cur], u = UB;
@@ -456,15 +632,35 @@ function frame(now) {
   gl.uniform1f(u.uHy, P.hy); gl.uniform1f(u.uGlow, glow); gl.uniform1f(u.uSeam, P.seam);
   gl.uniform1f(u.uBlend, fresh ? 1 : moving > .002 ? .3 : .1);
   gl.uniform1f(u.uLin, lin ? 1 : 0); gl.uniform1f(u.uSteps, steps); gl.uniform1f(u.uFrame, fcount++ % 64);
-  // the camera drifts inside the cloud, very slowly; once the seam is there it holds level with it
-  gl.uniform3f(u.uCam, .3 * Math.sin(time * .045) * (.35 + .65 * P.swirl), .14 * Math.sin(time * .033 + 1) * P.swirl, .3 * Math.sin(time * .021 + 2));
+  gl.uniform3f(u.uCam, cam[0], cam[1], cam[2]);
   gl.uniform3f(u.cLight, P.cLight[0], P.cLight[1], P.cLight[2]); gl.uniform3f(u.cZen, P.cZen[0], P.cZen[1], P.cZen[2]);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   cur = 1 - cur; fresh = false;
   if (carry) { gl.deleteTexture(carry.t); carry = null; }
+  // the points of light, added on top of one another into their own picture
+  if (ptOn) {
+    const q = UP, n = NPT[tier];
+    gl.useProgram(prP.pr); gl.bindFramebuffer(gl.FRAMEBUFFER, pt.f); gl.viewport(0, 0, pw, ph);
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    gl.uniform1f(q.uFlow, flow); gl.uniform1f(q.uT, time); gl.uniform1f(q.uSpin, spin); gl.uniform1f(q.uAsp, W / H); gl.uniform1f(q.uHy, P.hy);
+    gl.uniform1f(q.uPx, ph / 330); gl.uniform1f(q.uGather, P.gather); gl.uniform1f(q.uSeam, P.seam * ripE); gl.uniform1f(q.uGT, gT); gl.uniform1f(q.uGB, gB);
+    gl.uniform1f(q.uPulse, pT * 1.15); gl.uniform1f(q.uFlash, flash); gl.uniform1f(q.uFade, ptOn);
+    gl.uniform1f(q.uBright, PB * Math.pow(NPT[0] / n, .6));
+    gl.uniform3f(q.uCam, cam[0], cam[1], cam[2]);
+    for (let i = 0; i < 6; i++) { const p = pokes[i]; pkA[i * 4] = p.x; pkA[i * 4 + 1] = p.y; pkA[i * 4 + 2] = p.s; pkB[i * 2] = p.vx; pkB[i * 2 + 1] = p.vy; }
+    gl.uniform4fv(q.uPoke, pkA); gl.uniform2fv(q.uPokeV, pkB);
+    gl.bindVertexArray(vaoP); gl.uniform1f(q.uLine, 0); gl.drawArrays(gl.POINTS, 0, n);
+    gl.bindVertexArray(vaoL); gl.uniform1f(q.uLine, 1); gl.drawArraysInstanced(gl.LINES, 0, 2, Math.round(n * .14));
+    gl.bindVertexArray(vaoQ); gl.disable(gl.BLEND);
+    gl.bindTexture(gl.TEXTURE_2D, pt.t); gl.generateMipmap(gl.TEXTURE_2D);
+    ptN = n;
+  }
   // pass 2: scale it up, add the world behind the seam
   gl.useProgram(prC.pr); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dst.t); gl.uniform1i(U.uNeb, 0);
+  if (ptOn) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pt.t); gl.activeTexture(gl.TEXTURE0); }
+  gl.uniform1i(U.uPt, 1); gl.uniform1f(U.uPtOn, ptOn);
   gl.uniform2f(U.uRes, cv.width, cv.height); gl.uniform2f(U.uNRes, nw, nh); gl.uniform1f(U.uLin, lin ? 1 : 0);
   gl.uniform1f(U.uT, time); gl.uniform1f(U.uPulse, pulse); gl.uniform1f(U.uFlash, flash); gl.uniform1f(U.uRip, ripE);
   gl.uniform1f(U.uGT, gT); gl.uniform1f(U.uGB, gB); gl.uniform1f(U.uSep, P.sep); gl.uniform1f(U.uGround, P.ground);
@@ -477,7 +673,7 @@ function frame(now) {
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
   window.__frames = fcount;
-  perf.cw = cv.width; perf.ch = cv.height; perf.nw = nw; perf.nh = nh; perf.steps = steps; perf.work = nw * nh * steps; perf.tier = tier; perf.lin = lin;
+  perf.cw = cv.width; perf.ch = cv.height; perf.nw = nw; perf.nh = nh; perf.steps = steps; perf.work = nw * nh * steps; perf.tier = tier; perf.lin = lin; perf.pts = ptOn ? ptN : 0;
   if (lastDraw) watch(now, now - lastDraw, performance.now() - j0); else { settle = 20; wT = now; }
   lastDraw = now;
 }
@@ -504,8 +700,8 @@ const SKY = { clear: { haze: .08, cloud: .12, wet: .35 }, rain: { haze: .3, clou
 const RIV = { say: [.9, .5, .32, .1], write: [1.5, 2.1, .42, -.12], move: [.6, 1.2, .2, .22], make: [1.2, 3.6, .36, -.2], draw: [1.9, .2, .46, .05], sing: [1.0, 4.4, .5, .14] };
 const WAY = { high: -.1, far: -.2, deep: .16, root: 0 };
 const STEP = [
-  d => { const L = LIGHT[d.part]; sunFrac = L.sun[0]; set({ swirl: 0, seam: 1, glow: .2, sep: .12, gT: .03, gB: .024, cLight: mul(L.l, SEAS_L[d.season]), cHor: mul(L.h, SEAS_L[d.season]), cZen: L.z, cGround: GROUND[d.season], sun: [sunFrac * W / H, L.sun[1], L.sun[2]] }); P.gT = Math.max(P.gT, 0); P.gB = Math.max(P.gB, 0); ripOn = true; flash = 1; },
-  (d, a) => set({ gT: .17, gB: .10, ground: 1, sep: 1, glow: 0, terr: TERR[a.land] }),
+  d => { const L = LIGHT[d.part]; sunFrac = L.sun[0]; set({ swirl: 0, seam: 1, glow: .2, sep: .12, gather: 1, pt: .85, gT: .03, gB: .024, cLight: mul(L.l, SEAS_L[d.season]), cHor: mul(L.h, SEAS_L[d.season]), cZen: L.z, cGround: GROUND[d.season], sun: [sunFrac * W / H, L.sun[1], L.sun[2]] }); P.gT = Math.max(P.gT, 0); P.gB = Math.max(P.gB, 0); ripOn = true; flash = 1; },
+  (d, a) => set({ gT: .17, gB: .10, ground: 1, sep: 1, glow: 0, pt: 0, terr: TERR[a.land] }),
   (d, a) => set({ gT: .32, gB: .16, ...SKY[a.sky] }),
   () => set({ gT: .44, gB: .21, sunDef: 1 }),
   (d, a) => set({ gT: .54, gB: .26, river: 1, rivS: RIV[a.outlet] }),
@@ -576,6 +772,7 @@ function readDay(y, m, d, slot) {
 async function run() {
   await show('open', ['<h1>一切还没有定。</h1>', '<p>没有天，没有地，<br>也还没有你。</p>'], '<button class="go" data-v="go">从我出生那天说起</button>');
   await pick();
+  set({ gather: 1 });   // the points draw in toward the core and turn faster while she picks her day
   await show('birth', ['<p class="q">你是哪一天来的？</p>', '<p class="s">这一件，是早就定下的。</p>'], birthForm());
   wireBirth();
   await pick();
@@ -669,10 +866,14 @@ function debug(n) {
   for (let i = 0; i <= n; i++) go(i, d, a);
   snap(); if (Q.has('flash')) flash = +Q.get('flash'); if (Q.has('rip')) rip = +Q.get('rip'); if (Q.has('g')) { T.gT = P.gT *= +Q.get('g'); T.gB = P.gB *= +Q.get('g'); } if (Q.has('pulse')) pulse = +Q.get('pulse');
 }
+function debugOpen() {
+  if (Q.has('gather')) T.gather = P.gather = +Q.get('gather');
+  if (PK) { const c = Q.get('pk').split(',').map(Number); poke(c[0] * W, c[1] * H, 1); poke(c[2] * W, c[3] * H, 1); poke(c[4] * W, c[5] * H, 1); pokes[0].vx = pokes[1].vx; pokes[0].vy = pokes[1].vy; }
+}
 
 initGL(); size();
 bakeVolume(loadVolume);
 window.__ob = { P, T };
 resume();
-if (Q.has('st')) { if (+Q.get('st') >= 0) debug(+Q.get('st')); document.body.dataset.scene = 'debug'; }
+if (Q.has('st')) { if (+Q.get('st') >= 0) debug(+Q.get('st')); else debugOpen(); document.body.dataset.scene = 'debug'; }
 else run();
