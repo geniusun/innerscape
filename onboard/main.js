@@ -11,27 +11,29 @@ if (Q.has('fresh')) try { localStorage.removeItem(KEY); } catch (e) {}
 
 // ---------------------------------------------------------------- picture
 // Two passes. NEB marches a real volume (glowing gas, dark dust, a core that lights it from inside) into a small
-// buffer, jittered and blended over time; FRAG scales it up and puts the seam, the world behind it and the ground on top.
-const NEB = `
+// buffer: few steps per ray, jittered, blended over time, noise read from a baked 3D texture. FRAG scales it up and puts
+// the seam, the world behind it and the ground on top. The work per frame is set by a ladder that follows real frame times.
+const NEB = `#version 300 es
 precision highp float;
+precision highp sampler3D;
 uniform vec2 uRes;
-uniform sampler2D uNoise,uHist;
-uniform float uT,uSpin,uGT,uGB,uSep,uGround,uHy,uGlow,uSeam,uRip,uBlend,uSteps,uFrame,uAsp,uFlash;
+uniform sampler3D uVol;
+uniform sampler2D uHist;
+uniform float uT,uSpin,uGT,uGB,uSep,uGround,uHy,uGlow,uSeam,uRip,uBlend,uSteps,uFrame,uAsp,uFlash,uLin;
 uniform vec3 uCam,cLight,cZen;
+out vec4 oC;
 const float F=1.7,ZC=3.2;
 const vec3 C=vec3(0.,0.,ZC);
-float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);vec2 uv=(i.xy+vec2(37.,17.)*i.z)+f.xy;vec2 rg=texture2D(uNoise,(uv+.5)/256.).yx;return mix(rg.x,rg.y,f.z);}
-float fbm4(vec3 p){float s=.4*n3(p);p=p*2.13+vec3(1.7,9.2,3.1);s+=.27*(1.-abs(2.*n3(p)-1.));p=p*2.21+vec3(5.1,2.3,7.7);s+=.19*n3(p);p=p*2.32+vec3(3.3,6.1,1.9);s+=.14*n3(p);return s;}
-float fbm2(vec3 p){float s=.4*n3(p);p=p*2.13+vec3(1.7,9.2,3.1);s+=.27*(1.-abs(2.*n3(p)-1.));return s+.165;}
+// uVol is baked once at start (64 cubed, tiles): r = four layers of noise, g = the first two of them, b = two mid layers, a = one slow layer
 // how far the gas is pushed off the seam plane here (up, down) and whether the tear has reached this far sideways
 vec3 gapW(vec3 pos){
   if(uGT<=0.&&uGB<=0.)return vec3(0.);
   float z=max(pos.z,.3);
   float xs=pos.x/z*F,xn=abs(xs)/uAsp;
   float f=1.+2.2*clamp(1.-z/ZC,0.,1.);
-  float rag=.08+1.05*n3(vec3(pos.x*1.5,1.7,pos.z*1.7))+.85*n3(vec3(pos.x*4.6,5.2,pos.z*3.1));rag=mix(rag,.7+.3*rag,smoothstep(.05,.3,uGT));
+  float rag=.08+1.9*textureLod(uVol,vec3(pos.x*.25,.37,pos.z*.283),0.).b;rag=mix(rag,.7+.3*rag,smoothstep(.05,.3,uGT));
   float a=uRip*uAsp;
-  float lat=1.-smoothstep(a*1.05,a*1.7+.03,abs(xs));
+  float lat=1.-smoothstep(a*.7,a*1.7+.06,abs(xs));
   float tap=mix(pow(max(1.-xn*xn*.95,0.),1.6),1.-.55*xn*xn,smoothstep(.02,.16,uGT));
   return vec3(max(vec2(uGT,uGB),0.)*f*rag*tap*lat*z/F,lat);
 }
@@ -46,39 +48,36 @@ float shape(vec3 d){
   return env*(.04+1.6*arm)*3.2+.1*exp(-dot(d,d)*.05)+1.6*exp(-dot(d,d)*2.6);
 }
 vec3 ncoord(vec3 d){float c=cos(uSpin),s=sin(uSpin);return vec3(c*d.x-s*d.z,d.y*1.5,s*d.x+c*d.z);}
-float push(vec3 pos,out float lip,out float lat){
-  vec3 g=gapW(pos);lat=g.z;
-  float ys=pos.y>0.?pos.y-g.x:-pos.y-g.y;
-  lip=max(ys,0.);
-  return ys;
-}
-float dens(vec3 pos,out float dust,out float lip,out float lat){
-  float ys=push(pos,lip,lat);
-  dust=0.;
+float dens(vec3 pos,vec3 gw,out float dust,out float lip){
+  float lat=gw.z,ys=pos.y>0.?pos.y-gw.x:-pos.y-gw.y;
+  lip=max(ys,0.);dust=0.;
   if(ys<0.)return 0.;
   float gk=min(1.,(pos.y>0.?uGT:uGB)*60.);gk=max(gk,0.)*lat;
   float edge=mix(1.,smoothstep(0.,.03,ys)*(1.+mix(2.2,.8,uSep)*exp(-ys*6.)),gk);
   vec3 d=frame(vec3(pos.x,sign(pos.y)*ys,pos.z)-C);
-  vec3 dn=ncoord(d);
   float b0=shape(d);
   if(b0<.012)return 0.;
   float ga=gArm;
-  float b=b0*(.28+1.25*smoothstep(.3,.62,n3(dn*.6+vec3(4.1,.7,2.2))));dn+=.5*(n3(dn*.9+3.)-.5)*vec3(1.,-.7,.8);
-  float n=fbm4(dn*3.6+vec3(0.,uT*.02,0.));
-  float n2=.67*n3(dn*1.3+vec3(7.3,2.1,4.4))+.33*n3(dn*3.7+vec3(1.3,8.1,2.4));
-  float ridge=1.-abs(2.*n2-1.);
-  dust=(b*.5+ga*2.+.06)*smoothstep(.6,.92,ridge)*2.4*mix(1.,smoothstep(0.,.03,ys),gk)*(1.-uSep);
-  return min(b,1.6)*smoothstep(.47,.6,n)*4.5*edge;
+  vec3 dn=ncoord(d);
+  vec4 lo=textureLod(uVol,dn*.2167+vec3(.57,.21,.13),0.);
+  float b=b0*(.28+1.25*smoothstep(.3,.62,lo.a));dn+=.5*(lo.g-.5)*vec3(1.,-.7,.8);
+  float n=textureLod(uVol,dn*.9+vec3(0.,uT*.005,0.),0.).r;
+  float ridge=1.-abs(2.*lo.b-1.);
+  // the core always keeps some gas round it and no dust lane right across it, whatever the noise does there
+  float core=exp(-dot(d,d)*2.2);
+  dust=(b*.5+ga*2.+.045)*smoothstep(.6,.92,ridge)*2.4*mix(1.,smoothstep(0.,.03,ys),gk)*(1.-uSep)*(1.-.85*core);
+  return min(max(b,b0*core*.8),1.6)*max(smoothstep(.47,.6,n),.55*core)*4.5*edge;
 }
-float densLo(vec3 pos){
-  float lip,lat;float ys=push(pos,lip,lat);
+float densLo(vec3 pos,vec3 gw){
+  float ys=pos.y>0.?pos.y-gw.x:-pos.y-gw.y;
   if(ys<=0.)return 0.;
   vec3 d=frame(vec3(pos.x,sign(pos.y)*ys,pos.z)-C);
-  return min(shape(d),1.6)*smoothstep(.45,.62,fbm2(ncoord(d)*3.6+vec3(0.,uT*.02,0.)))*4.5;
+  return min(shape(d),1.6)*smoothstep(.45,.62,textureLod(uVol,ncoord(d)*.9+vec3(0.,uT*.005,0.),0.).g)*4.5;
 }
 void main(){
   vec2 fc=gl_FragCoord.xy;
-  float bn=fract(sin(dot(fc+uFrame*vec2(7.13,3.71),vec2(12.9898,78.233)))*43758.5453);
+  // interleaved gradient noise, moved along a golden-ratio sequence each frame: the grain averages out over a few frames
+  float bn=fract(fract(52.9829189*fract(dot(fc,vec2(.06711056,.00583715))))+uFrame*.61803399);
   vec2 jit=vec2(fract(uFrame*.7548),fract(uFrame*.5698))-.5;
   vec2 uv=(fc+jit)/uRes;vec2 p=(uv-.5)*2.;p.x*=uAsp;
   float y=p.y-uHy;
@@ -87,44 +86,49 @@ void main(){
   float tc=(ZC-ro.z)/rd.z;vec3 pc=ro+rd*tc;vec3 gc=gapW(pc);
   float gg=pc.y>0.?gc.x:gc.y;
   float s=(1.-smoothstep(gg*mix(1.,.8,smoothstep(.05,.2,gg))-.002,gg*mix(1.,1.3,smoothstep(.05,.2,gg))+.035,abs(pc.y)))*step(.0002,gg);
-  float n=uSteps,T0=.3,T1=8.6,dt=(T1-T0)/n,t=T0+dt*bn;
+  // steps are short where the ray passes the core, where nearly all the light is, and lengthen away from it
+  // (an exact change of variable, so the sum stays right at any step count)
+  float n=uSteps,T0=.3,T1=8.6,tm=dot(C-ro,rd),wa=.2+.35*length(ro+rd*tm-C),wb=.3;
+  float s0=-log(1.+wb*(tm-T0)/wa)/wb,ds=(log(1.+wb*(T1-tm)/wa)/wb-s0)/n,dt,t;
   vec3 col=vec3(0.);float T=1.,Tc=-1.;
   vec3 alb=mix(vec3(1.,.78,.5),mix(vec3(.72,.8,.84),cZen*1.6,.35),uSep);
   vec3 amb=mix(vec3(.05,.032,.02),cZen*.4+.04,uSep);
-  for(int i=0;i<72;i++){
+  for(int i=0;i<32;i++){
     if(float(i)>=n||T<.012)break;
+    float sw=s0+(float(i)+bn)*ds,ew=exp(wb*abs(sw));
+    t=tm+sign(sw)*wa/wb*(ew-1.);dt=wa*ew*ds;
     vec3 pos=ro+rd*t;
     if(Tc<0.&&t>=tc)Tc=T;
     float keep=t>=tc?1.-s:1.;
-    float du,lip,lat;float g=dens(pos,du,lip,lat);
-    float nf=smoothstep(.5,2.4,t);g*=nf;du*=nf;
+    vec3 gw=gapW(pos);
+    float du,lip;float g=dens(pos,gw,du,lip);
+    g*=smoothstep(.5,2.4,t);du*=smoothstep(.4,1.8,t);
     if((g+du)*keep>.003){
       vec3 tC=C-pos;float rc=length(tC);vec3 ld=tC/rc;
-      float sh=exp(-densLo(pos+ld*.28)*1.05-du*1.2);
+      float sh=exp(-densLo(pos+ld*.28,gw)*1.05-du*1.2);
       vec3 Lc=vec3(1.,.85,.6)*uGlow*5.4/(pow(rc,2.)+.1)*exp(-rc*vec3(.3,.48,.8));
       float ph=1.+1.6*pow(max(dot(rd,ld),0.),6.);
       float dz=pos.z-ZC;
-      vec3 Ls=cLight*uSeam*lat*exp(-lip*2.4)*(.35+1.5/(1.+dz*dz*.6))*(1.+2.*uFlash);
-      vec3 S=g*alb*(Lc*sh*ph+Ls)+g*mix(amb,mix(vec3(.012,.03,.04),amb,uSep),smoothstep(1.,3.2,rc));
+      vec3 Ls=cLight*uSeam*gw.z*exp(-lip*2.4)*(.35+1.5/(1.+dz*dz*.6))*(1.+2.*uFlash)*mix(exp(-dz*dz*.55),1.,smoothstep(.0,.1,max(uGT,uGB)));
+      vec3 S=g*alb*(Lc*sh*ph+Ls)+g*mix(amb,mix(vec3(.02,.05,.062),amb,uSep),smoothstep(1.,3.2,rc));
       float sig=g*1.1+du*7.;
       float a=exp(-sig*dt);
       col+=T*S*(1.-a)/max(sig,.001)*keep;
       T*=mix(1.,a,keep);
     }
-    t+=dt;
   }
   if(Tc<0.)Tc=T;
   vec3 oc=C-ro;float d2=dot(oc,oc)-pow(dot(oc,rd),2.);
   col+=vec3(1.,.82,.55)*uGlow*.03/(d2+.012)*Tc;
-  vec3 tm=sqrt(1.-exp(-col*1.5));
-  vec4 o=vec4(tm+(bn-.5)/255.,Tc*s);
-  gl_FragColor=mix(texture2D(uHist,fc/uRes),o,uBlend);
+  // the buffer holds light itself (half floats) so that frames average as light; only without float targets is it packed into 8 bits
+  vec4 o=uLin>.5?vec4(min(col,vec3(6.)),Tc*s):vec4(sqrt(1.-exp(-col*1.5))+(bn-.5)/255.,Tc*s);
+  oC=mix(texture(uHist,fc/uRes),o,uBlend);
 }`;
 const FRAG = `
 precision highp float;
 uniform vec2 uRes,uNRes;
 uniform sampler2D uNeb;
-uniform float uT,uGT,uGB,uSep,uGround,uSunDef,uRiver,uHy,uPulse,uEnd,uHaze,uCloud,uWet,uSeam,uFlash,uRip;
+uniform float uT,uGT,uGB,uSep,uGround,uSunDef,uRiver,uHy,uPulse,uEnd,uHaze,uCloud,uWet,uSeam,uFlash,uRip,uLin;
 uniform vec4 uTerr,uRivS;
 uniform vec3 uSun,cLight,cHor,cZen,cGround;
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -172,23 +176,28 @@ void main(){
   float open=clamp(uGT/.6,0.,1.);
   // the volume, scaled up
   vec2 tx=.6/uNRes;vec4 N=.25*(texture2D(uNeb,uv+tx)+texture2D(uNeb,uv-tx)+texture2D(uNeb,uv+vec2(tx.x,-tx.y))+texture2D(uNeb,uv+vec2(-tx.x,tx.y)));
-  vec3 nb=N.rgb*N.rgb;nb=-log(1.-min(nb,vec3(.996)))/1.5;
+  vec3 nb=N.rgb;if(uLin<.5){nb*=nb;nb=-log(1.-min(nb,vec3(.996)))/1.5;}
   float vis=N.a;
   float lum=dot(nb,vec3(.3,.5,.2));
   // a few grains of light caught in the dust
   vec2 sc=gl_FragCoord.xy*(330./uRes.y)/6.;vec2 gi=floor(sc);float h=hash(gi);
   float dd=length(fract(sc)-(.25+.5*vec2(hash(gi+3.1),hash(gi+7.7))))*6.;
-  float st=step(.965,h)*exp(-dd*dd*2.6)*(.55+.45*sin(uT*(.6+h*2.)+h*60.))*pow(hash(gi+1.7),3.);
-  nb+=vec3(1.,.9,.72)*st*smoothstep(.012,.1,lum)*(1.-smoothstep(.3,.9,lum))*(1.-uSep)*(1.-vis)*2.2;
+  if(h>.965&&uSep<.999){
+    float st=exp(-dd*dd*2.6)*(.55+.45*sin(uT*(.6+h*2.)+h*60.))*pow(hash(gi+1.7),3.);
+    nb+=vec3(1.,.9,.72)*st*smoothstep(.012,.1,lum)*(1.-smoothstep(.3,.9,lum))*(1.-uSep)*(1.-vis)*2.2;
+  }
   float a=uRip*asp;
-  float lat=1.-smoothstep(a*1.05,a*1.7+.03,abs(p.x));
+  float lat=1.-smoothstep(a*.7,a*1.7+.06,abs(p.x));
   float up=smoothstep(-.04,.04,y);
   vec2 sd=vec2(p.x-uSun.x,y-uSun.y);float sl=length(sd);
-  float rays=pow(noise(vec2(atan(sd.y,sd.x)*5.,uT*.04+2.)),3.)*exp(-sl*1.3)*uSunDef*uSeam;
-  nb+=cLight*rays*.3*mix(1.,up,uGround)*(1.-vis);
+  if(uSunDef*uSeam>.002){
+    float rays=pow(noise(vec2(atan(sd.y,sd.x)*5.,uT*.04+2.)),3.)*exp(-sl*1.3)*uSunDef*uSeam;
+    nb+=cLight*rays*.3*mix(1.,up,uGround)*(1.-vis);
+  }
   // what shows through
   vec3 world;float glit=0.;vec3 refl=vec3(0.);
-  if(y>=0.){world=scene(p.x,y);}
+  if(y>=0.){world=vis>.002?scene(p.x,y):vec3(0.);}
+  else if(vis<=.002&&uGround<=.001){world=vec3(0.);}
   else{
     float ry=-y,z=1./(ry+.04);
     float rip=(noise(vec2(p.x*z*3.,z*8.+uT*.6))-.5)*.05*ry/(ry+.12);
@@ -205,7 +214,8 @@ void main(){
     land*=1.-.45*shd;water*=1.-.2*shd;
     world=mix(water,land,dot(uTerr,vec4(.9,0.,.75,.95))*uGround);
   }
-  vec3 col=nb+world*vis*mix(.2+.8*exp(-p.x*p.x*3./(asp*asp)),1.,smoothstep(0.,.12,uGT));
+  float early=1.-smoothstep(0.,.12,uGT),gxw=exp(-p.x*p.x*3./(asp*asp));
+  vec3 col=nb+(world*mix(1.,.2+.8*gxw,early)+cLight*early*(.25+1.6*gxw))*vis;
   // once the heavy part has settled, the lower lip is ground
   if(y<0.&&uGround>.001){
     float cc=smoothstep(.26,.74,fbm(vec2(p.x*.7,y)*2.4+vec2(17.,9.)));
@@ -225,11 +235,11 @@ void main(){
     col=mix(col,rc,rm);
   }
   float gx=exp(-p.x*p.x*1.6/(asp*asp));
-  col+=cLight*(exp(-abs(y)*mix(16.,40.,open))*.4+exp(-abs(y)*4.5)*.2*gx)*uSeam*(1.-open)*lat;
-  col+=cLight*uFlash*(exp(-abs(y)*5.)*1.1+exp(-abs(y)*1.6)*.35*gx)*lat;
+  if(uSeam*(1.-open)>.002)col+=cLight*(exp(-abs(y)*mix(16.,40.,open))*.4+exp(-abs(y)*4.5)*.2*gx)*uSeam*(1.-open)*lat;
+  if(uFlash>.002)col+=cLight*uFlash*(exp(-abs(y)*9.)*1.1+exp(-(y*y*5.+p.x*p.x*2.2))*.4)*lat;
   float pw=abs(y)-uPulse*1.5;
-  col+=cLight*exp(-pw*pw*40.)*(1.-uPulse)*.28;
-  col+=cLight*exp(-abs(y)*3.2)*.16*uEnd;
+  if(uPulse<.999)col+=cLight*exp(-pw*pw*40.)*(1.-uPulse)*.28;
+  if(uEnd>.002)col+=cLight*exp(-abs(y)*3.2)*.16*uEnd;
   col*=1.-.42*smoothstep(.56,1.,uv.y)*uSeam*(1.-.4*uEnd);
   col*=1.-.38*pow(length(uv-.5)*1.25,2.5);
   col=1.-exp(-col*1.5);
@@ -243,81 +253,180 @@ const P = {
   terr: [0, 0, 0, 0], rivS: [1.1, 0, .35, 0], sun: [0, .02, .05], cLight: [1, .84, .6], cHor: [.95, .78, .55], cZen: [.2, .4, .5], cGround: [.1, .13, .1],
 };
 const T = JSON.parse(JSON.stringify(P));
-let pulse = 1, flash = 0, spin = 0, time = 0, sunFrac = 0, rip = 0, ripOn = false;
+let pulse = 1, flash = 0, spin = 0, time = +(Q.get('t') || 0), sunFrac = 0, rip = 0, ripOn = false;
 const set = o => { for (const k in o) T[k] = Array.isArray(o[k]) ? o[k].slice() : o[k]; };
 const snap = () => { for (const k in T) P[k] = Array.isArray(T[k]) ? T[k].slice() : T[k]; pulse = 1; flash = 0; rip = ripOn ? 1 : 0; fresh = true; };
 
 const cv = document.getElementById('c');
-let gl = null, U = {}, UB = {}, prC = null, prN = null, fbo = [], ntex = null, nw = 0, nh = 0, cur = 0, fresh = true, fcount = 0, tier = 0, W = 0, H = 0;
-const TIERS = [1.5, 1.15, .85, .6];
-const NSCALE = [.5, .42, .36, .3], NSTEPS = [42, 36, 30, 24];   // the volume buffer, in CSS pixels, and steps per ray
-const UN = ['uRes', 'uNRes', 'uNeb', 'uT', 'uGT', 'uGB', 'uSep', 'uGround', 'uSunDef', 'uRiver', 'uHy', 'uPulse', 'uEnd', 'uHaze', 'uCloud', 'uWet', 'uSeam', 'uFlash', 'uRip', 'uTerr', 'uRivS', 'uSun', 'cLight', 'cHor', 'cZen', 'cGround'];
-const UNB = ['uRes', 'uNoise', 'uHist', 'uT', 'uSpin', 'uGT', 'uGB', 'uSep', 'uGround', 'uHy', 'uGlow', 'uSeam', 'uRip', 'uBlend', 'uSteps', 'uFrame', 'uAsp', 'uFlash', 'uCam', 'cLight', 'cZen'];
-function initGL() {
-  gl = cv.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'high-performance' });
-  if (!gl) return;
-  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(o)); return o; };
-  const vs = sh(gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}');
-  const prog = (src, names, u) => {
-    const pr = gl.createProgram();
-    gl.attachShader(pr, vs); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, src));
-    gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr);
-    for (const n of names) u[n] = gl.getUniformLocation(pr, n);
-    return pr;
+let gl = null, U = {}, UB = {}, prC = null, prN = null, progOK = false, par = null, lin = false, fbo = [], carry = null, vtex = null, nw = 0, nh = 0, cur = 0, fresh = true, fcount = 0, W = 0, H = 0;
+// The ladder. c: canvas pixels per CSS pixel (never above the screen's own), mp: canvas megapixel cap,
+// n: volume buffer per CSS pixel, np: volume pixel cap, s: steps per ray. The page always starts on the lowest rung.
+const TIERS = [{ c: .75, mp: .45, n: .25, np: 30e3, s: 16 }, { c: 1, mp: .8, n: .3, np: 50e3, s: 20 }, { c: 1.25, mp: 1.2, n: .34, np: 75e3, s: 24 }, { c: 1.5, mp: 1.7, n: .4, np: 100e3, s: 24 }];
+const LOCK = Q.has('tier') || Q.has('q');
+let tier = Q.has('tier') ? Math.max(0, Math.min(TIERS.length - 1, +Q.get('tier'))) : 0, ceil = TIERS.length - 1;
+const UN = ['uRes', 'uNRes', 'uNeb', 'uT', 'uGT', 'uGB', 'uSep', 'uGround', 'uSunDef', 'uRiver', 'uHy', 'uPulse', 'uEnd', 'uHaze', 'uCloud', 'uWet', 'uSeam', 'uFlash', 'uRip', 'uLin', 'uTerr', 'uRivS', 'uSun', 'cLight', 'cHor', 'cZen', 'cGround'];
+const UNB = ['uRes', 'uVol', 'uHist', 'uT', 'uSpin', 'uGT', 'uGB', 'uSep', 'uGround', 'uHy', 'uGlow', 'uSeam', 'uRip', 'uBlend', 'uSteps', 'uFrame', 'uAsp', 'uFlash', 'uLin', 'uCam', 'cLight', 'cZen'];
+
+// The noise volume, 64 cubed, tiling, made once in slices of a few milliseconds so the page never waits on it.
+// r: four layers (4, 8 ridged, 16, 32 cells), g: the first two, b: two mid layers (6 and 17 cells), a: one slow layer (3 cells).
+const VN = 64;
+let vol = null, volDone = false;
+function bakeVolume(done) {
+  const N = VN, out = new Uint8Array(N * N * N * 4);
+  let seed = 20261218; const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const L = [4, 8, 16, 32, 6, 17, 3].map(c => {
+    const g = new Float32Array(c * c * c); for (let i = 0; i < g.length; i++) g[i] = rnd();
+    const i0 = new Int32Array(N), i1 = new Int32Array(N), w = new Float32Array(N);
+    for (let x = 0; x < N; x++) { const p = (x + .5) / N * c, i = Math.floor(p), f = p - i; i0[x] = i % c; i1[x] = (i + 1) % c; w[x] = f * f * (3 - 2 * f); }
+    return { c, g, i0, i1, w };
+  });
+  const v = new Float32Array(7);
+  let z = 0;
+  const slice = () => {
+    const t0 = performance.now();
+    for (; z < N && performance.now() - t0 < 5; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      for (let k = 0; k < 7; k++) {
+        const l = L[k], c = l.c, g = l.g, x0 = l.i0[x], x1 = l.i1[x], wx = l.w[x], wy = l.w[y], wz = l.w[z];
+        const a0 = (l.i0[z] * c + l.i0[y]) * c, a1 = (l.i0[z] * c + l.i1[y]) * c, b0 = (l.i1[z] * c + l.i0[y]) * c, b1 = (l.i1[z] * c + l.i1[y]) * c;
+        const p0 = g[a0 + x0] + (g[a0 + x1] - g[a0 + x0]) * wx, p1 = g[a1 + x0] + (g[a1 + x1] - g[a1 + x0]) * wx;
+        const q0 = g[b0 + x0] + (g[b0 + x1] - g[b0 + x0]) * wx, q1 = g[b1 + x0] + (g[b1 + x1] - g[b1 + x0]) * wx;
+        const p = p0 + (p1 - p0) * wy, q = q0 + (q1 - q0) * wy;
+        v[k] = p + (q - p) * wz;
+      }
+      const lo = .4 * v[0] + .27 * (1 - Math.abs(2 * v[1] - 1)), i = ((z * N + y) * N + x) * 4;
+      out[i] = 255 * (lo + .19 * v[2] + .14 * v[3]); out[i + 1] = 255 * (lo + .165); out[i + 2] = 255 * (.67 * v[4] + .33 * v[5]); out[i + 3] = 255 * v[6];
+    }
+    if (z < N) setTimeout(slice, 0); else { vol = out; done(); }
   };
-  prN = prog(NEB, UNB, UB); prC = prog(FRAG, UN, U);
+  slice();
+}
+function loadVolume() {
+  if (!gl || !vol) return;
+  vtex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, vtex);
+  gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA, VN, VN, VN, 0, gl.RGBA, gl.UNSIGNED_BYTE, vol);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_WRAP_R, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_3D, k, v);
+  volDone = true;
+}
+function initGL() {
+  progOK = false; volDone = false; fbo = []; carry = null; nw = nh = 0; sync = null;
+  gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+  if (!gl) return;   // no WebGL2: the page stays on its plain dark ground, the words and the flow still work
+  par = gl.getExtension('KHR_parallel_shader_compile');
+  lin = !Q.has('nofloat') && !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
+  const prog = (vsrc, fsrc, names, u) => {
+    const pr = gl.createProgram(), v = sh(gl.VERTEX_SHADER, vsrc), f = sh(gl.FRAGMENT_SHADER, fsrc);
+    gl.attachShader(pr, v); gl.attachShader(pr, f);
+    gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr);
+    return { pr, v, f, names, u };
+  };
+  prN = prog('#version 300 es\nin vec2 a;void main(){gl_Position=vec4(a,0.,1.);}', NEB, UNB, UB);
+  prC = prog('attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}', FRAG, UN, U);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  // noise for the volume: one lookup gives two layers of a 3D lattice (green is red shifted by 37,17)
-  const n = 256, g = new Uint8Array(n * n), d = new Uint8Array(n * n * 4);
-  let s = 20261218; for (let i = 0; i < n * n; i++) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; g[i] = s >>> 24; }
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = (y * n + x) * 4; d[i + 1] = g[y * n + x]; d[i] = g[((y + 17) % n) * n + (x + 37) % n]; d[i + 3] = 255; }
-  ntex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, ntex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  fbo = []; nw = nh = 0;
+  loadVolume();
+}
+// shaders compile off the main thread where the browser can; nothing is drawn until they are ready
+function progReady() {
+  if (progOK) return true;
+  for (const p of [prN, prC]) if (par && !gl.getProgramParameter(p.pr, par.COMPLETION_STATUS_KHR)) return false;
+  for (const p of [prN, prC]) {
+    if (!gl.getProgramParameter(p.pr, gl.LINK_STATUS)) { console.error(gl.getProgramInfoLog(p.pr), gl.getShaderInfoLog(p.f), gl.getShaderInfoLog(p.v)); gl = null; return false; }
+    for (const n of p.names) p.u[n] = gl.getUniformLocation(p.pr, n);
+  }
+  return progOK = true;
 }
 function sizeNeb() {
-  const s = Q.has('nq') ? +Q.get('nq') : NSCALE[tier], k = Math.min(1, 460 / (Math.max(W, H) * s));
+  const s = Q.has('nq') ? +Q.get('nq') : TIERS[tier].n, k = Math.min(1, Math.sqrt(TIERS[tier].np / (W * H * s * s)));
   const w = Math.max(2, Math.round(W * s * k)), h = Math.max(2, Math.round(H * s * k));
   if (!gl || (w === nw && h === nh && fbo.length)) return;
-  for (const f of fbo) { gl.deleteTexture(f.t); gl.deleteFramebuffer(f.f); }
-  nw = w; nh = h; fbo = [0, 1].map(() => {
+  // the last picture is kept as the history for the first frame at the new size, so a change of rung does not flicker
+  const keep = !carry && fbo.length ? fbo[cur] : null;
+  for (const f of fbo) { if (f !== keep) gl.deleteTexture(f.t); gl.deleteFramebuffer(f.f); }
+  if (keep) carry = keep;
+  const mk = () => {
     const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    if (lin) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-    return { t, f };
-  });
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null); fresh = true;
+    return { t, f, ok: gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE };
+  };
+  nw = w; nh = h; cur = 0; fbo = [mk(), mk()];
+  if (lin && !fbo[0].ok) {   // the float target was promised but does not work here: 8 bits, and start the picture over
+    lin = false; for (const f of fbo) { gl.deleteTexture(f.t); gl.deleteFramebuffer(f.f); }
+    if (carry) { gl.deleteTexture(carry.t); carry = null; }
+    fbo = [mk(), mk()];
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); if (!carry) fresh = true;
 }
 function size() {
   W = innerWidth; H = innerHeight;
-  const land = W > H;
-  const s = Q.has('q') ? +Q.get('q') : Math.min(devicePixelRatio || 1, TIERS[tier]);
-  cv.width = Math.max(2, Math.round(W * s)); cv.height = Math.max(2, Math.round(H * s));
+  const land = W > H, R = TIERS[tier];
+  const s = Q.has('q') ? +Q.get('q') : Math.min(devicePixelRatio || 1, R.c, Math.sqrt(R.mp * 1e6 / (W * H)));
+  const cw = Math.max(2, Math.round(W * s)), ch = Math.max(2, Math.round(H * s));
+  if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
   sizeNeb();
   baseHy = land ? 0 : .1;
   T.hy = baseHy + hyOff; T.sun[0] = sunFrac * W / H;
   if (!started) { P.hy = T.hy; P.sun[0] = T.sun[0]; }
 }
-let baseHy = .1, hyOff = 0, started = false, sizeQ = 0;
-const askSize = () => { if (!sizeQ) sizeQ = requestAnimationFrame(() => { sizeQ = 0; size(); }); };
+let baseHy = .1, hyOff = 0, started = false, needSize = false;
+const askSize = () => { needSize = true; };
 addEventListener('resize', askSize);
 addEventListener('orientationchange', () => { askSize(); setTimeout(askSize, 380); });
-cv.addEventListener('webglcontextlost', e => e.preventDefault());
+cv.addEventListener('webglcontextlost', e => { e.preventDefault(); gl = null; });
 cv.addEventListener('webglcontextrestored', () => { initGL(); size(); });
 
+// ?perf=1: frame time and the current rung, for looking at a real device
+const PERF = Q.has('perf');
+let hud = null;
+if (PERF) {
+  hud = document.createElement('pre');
+  hud.style.cssText = 'position:fixed;left:calc(env(safe-area-inset-left) + 6px);top:calc(env(safe-area-inset-top) + 6px);z-index:9;margin:0;padding:5px 7px;font:11px/1.35 ui-monospace,Menlo,monospace;letter-spacing:0;color:#dfe;background:rgba(0,0,0,.6);pointer-events:none;white-space:pre';
+  document.body.appendChild(hud);
+}
+const perf = window.__perf = { tier, fps: 0, ms: 0, max: 0, js: 0, cw: 0, ch: 0, nw: 0, nh: 0, steps: 0, work: 0, busy: 0, log: [] };
+
 const MINF = Q.has('fps') ? 1000 / +Q.get('fps') : 0;   // tests under software GL: leave the browser room between frames
-let last = 0, acc = 0, nfr = 0, tsum = 0, tchk = 0, noUp = false, moving = 0;
+let last = 0, acc = 0, moving = 0, lastDraw = 0, sync = null;
+// frame-time watch: one window is about a second of drawn frames
+let wN = 0, wSum = 0, wMax = 0, wJs = 0, wT = 0, settle = 0, good = 0, bad = 0, probe = 0, stalls = 0, rest = 0;
+const setTier = (t, why) => { if (t === tier) return; perf.log.push([Math.round(performance.now()), tier, t, why]); tier = t; needSize = true; settle = 30; good = bad = 0; wN = wSum = wMax = wJs = 0; };
+function watch(now, gap, js) {
+  if (settle > 0) { settle--; wT = now; return; }   // frames just after a start, a resize or a change of rung do not count
+  // one frame far too long: go straight to the bottom; the second time, never climb back to where it happened
+  if (!LOCK && !MINF && gap > 220 && tier > 0) { if (++stalls > 1) ceil = Math.max(0, tier - 1); setTier(0, 'stall'); return; }
+  wN++; wSum += gap; wJs += js; if (gap > wMax) wMax = gap;
+  if (now - wT < 1000 || wN < 4) return;
+  const avg = wSum / wN;
+  perf.fps = 1000 / avg; perf.ms = avg; perf.max = wMax; perf.js = wJs / wN; perf.tier = tier;
+  if (hud) hud.textContent = `${perf.fps.toFixed(0)} fps  ${avg.toFixed(1)} ms  max ${wMax.toFixed(0)}  js ${perf.js.toFixed(2)}\nrung ${tier}/${TIERS.length - 1}${LOCK ? ' locked' : ''}  top ${ceil}${rest ? '  resting' : ''}\ncanvas ${cv.width}x${cv.height}\nvolume ${nw}x${nh} x ${perf.steps} steps\n${(perf.work / 1e6).toFixed(2)} M step-px/frame  gpu busy ${perf.busy}`;
+  wN = wSum = wMax = wJs = 0; wT = now;
+  if (LOCK || MINF) return;
+  // under 45 fps for two windows (or far under for one): step down. At 60 for three windows: try one step up;
+  // if the step up does not hold, come back and stay.
+  if (avg > 22.5) { bad++; good = 0; } else if (avg < 18.6) { good++; bad = 0; } else { good = 0; bad = 0; }
+  if (probe > 0 && --probe >= 0 && avg > 20.5 && tier > 0) { ceil = tier - 1; probe = 0; setTier(tier - 1, 'probe failed'); return; }
+  if ((bad >= 2 || avg > 40) && tier > 0) { ceil = Math.max(0, tier - 1); setTier(tier - 1, 'slow'); }
+  // too slow even on the lowest rung: draw less often, so the machine has most of its time free for the page itself
+  else if (bad >= 2 && tier === 0 && avg > 45 && !rest) { rest = Math.min(125, avg * 2); perf.log.push([Math.round(now), 0, 0, 'rest ' + Math.round(rest)]); }
+  else if (good >= 3 && tier < ceil) { probe = 3; setTier(tier + 1, 'room'); }
+}
 function frame(now) {
   raf = requestAnimationFrame(frame);
   const raw = Math.min(100, now - last || 16);
-  // 30 fps while nothing is changing, full rate while the seam moves
   acc += raw; last = now;
-  if (acc < MINF || (moving < .002 && acc < 30)) return;
+  if (acc < MINF || acc < 12 || acc < rest) return;
+  // never hand the GPU a frame while it is still busy with the last one: a slow GPU then just shows fewer frames,
+  // it cannot pile up a queue that freezes the page
+  if (sync && gl && !gl.isContextLost()) {
+    if (gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) { perf.busy++; return; }
+    gl.deleteSync(sync); sync = null;
+  }   // never more than 60 a second, whatever the screen does
+  const j0 = performance.now();
   const dt = Math.min(.1, acc / 1000); acc = 0;
   time += dt; spin += dt * .014 * P.swirl;
   const k = 1 - Math.exp(-dt * (FAST ? 12 : .95));
@@ -329,29 +438,32 @@ function frame(now) {
   if (pulse < 1) { pulse = Math.min(1, pulse + dt * .42); moving = 1; }
   if (flash > .002) { flash *= Math.exp(-dt * 1.4); moving = 1; }
   if (ripOn && rip < 1) { rip = Math.min(1, rip + dt * (FAST ? 9 : .75)); moving = 1; }
-  if (!gl || NOR || !fbo.length) return;
+  if (needSize) { needSize = false; size(); }
+  if (!gl || NOR || !volDone || !fbo.length || gl.isContextLost() || !progReady()) return;
   const ripE = 1 - Math.pow(1 - rip, 3), glow = P.glow * (.9 + .1 * Math.sin(time * .55));
+  const steps = Q.has('ns') ? +Q.get('ns') : TIERS[tier].s;
   // pass 1: the volume, a few steps per ray, jittered, blended into what was there
-  const dst = fbo[1 - cur], src = fbo[cur], u = UB;
-  gl.useProgram(prN); gl.bindFramebuffer(gl.FRAMEBUFFER, dst.f); gl.viewport(0, 0, nw, nh);
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, ntex); gl.uniform1i(u.uNoise, 0);
+  const dst = fbo[1 - cur], src = carry || fbo[cur], u = UB;
+  gl.useProgram(prN.pr); gl.bindFramebuffer(gl.FRAMEBUFFER, dst.f); gl.viewport(0, 0, nw, nh);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_3D, vtex); gl.uniform1i(u.uVol, 0);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, src.t); gl.uniform1i(u.uHist, 1);
   gl.uniform2f(u.uRes, nw, nh); gl.uniform1f(u.uAsp, W / H);
   gl.uniform1f(u.uT, time); gl.uniform1f(u.uSpin, spin); gl.uniform1f(u.uFlash, flash); gl.uniform1f(u.uRip, ripE);
   const bump = P.ground < .01 && ripOn ? .045 * 4 * flash * (1 - flash) : 0, gT = P.gT + bump, gB = P.gB + bump * .8;
   gl.uniform1f(u.uGT, gT); gl.uniform1f(u.uGB, gB); gl.uniform1f(u.uSep, P.sep); gl.uniform1f(u.uGround, P.ground);
   gl.uniform1f(u.uHy, P.hy); gl.uniform1f(u.uGlow, glow); gl.uniform1f(u.uSeam, P.seam);
-  gl.uniform1f(u.uBlend, fresh ? 1 : moving > .002 ? .4 : .14);
-  gl.uniform1f(u.uSteps, Q.has('ns') ? +Q.get('ns') : NSTEPS[tier]); gl.uniform1f(u.uFrame, fcount++ % 64);
+  gl.uniform1f(u.uBlend, fresh ? 1 : moving > .002 ? .3 : .1);
+  gl.uniform1f(u.uLin, lin ? 1 : 0); gl.uniform1f(u.uSteps, steps); gl.uniform1f(u.uFrame, fcount++ % 64);
   // the camera drifts inside the cloud, very slowly; once the seam is there it holds level with it
   gl.uniform3f(u.uCam, .3 * Math.sin(time * .045) * (.35 + .65 * P.swirl), .14 * Math.sin(time * .033 + 1) * P.swirl, .3 * Math.sin(time * .021 + 2));
   gl.uniform3f(u.cLight, P.cLight[0], P.cLight[1], P.cLight[2]); gl.uniform3f(u.cZen, P.cZen[0], P.cZen[1], P.cZen[2]);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   cur = 1 - cur; fresh = false;
+  if (carry) { gl.deleteTexture(carry.t); carry = null; }
   // pass 2: scale it up, add the world behind the seam
-  gl.useProgram(prC); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
+  gl.useProgram(prC.pr); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dst.t); gl.uniform1i(U.uNeb, 0);
-  gl.uniform2f(U.uRes, cv.width, cv.height); gl.uniform2f(U.uNRes, nw, nh);
+  gl.uniform2f(U.uRes, cv.width, cv.height); gl.uniform2f(U.uNRes, nw, nh); gl.uniform1f(U.uLin, lin ? 1 : 0);
   gl.uniform1f(U.uT, time); gl.uniform1f(U.uPulse, pulse); gl.uniform1f(U.uFlash, flash); gl.uniform1f(U.uRip, ripE);
   gl.uniform1f(U.uGT, gT); gl.uniform1f(U.uGB, gB); gl.uniform1f(U.uSep, P.sep); gl.uniform1f(U.uGround, P.ground);
   gl.uniform1f(U.uSunDef, P.sunDef); gl.uniform1f(U.uRiver, P.river); gl.uniform1f(U.uHy, P.hy); gl.uniform1f(U.uEnd, P.end);
@@ -361,20 +473,18 @@ function frame(now) {
   gl.uniform3f(U.cLight, P.cLight[0], P.cLight[1], P.cLight[2]); gl.uniform3f(U.cHor, P.cHor[0], P.cHor[1], P.cHor[2]);
   gl.uniform3f(U.cZen, P.cZen[0], P.cZen[1], P.cZen[2]); gl.uniform3f(U.cGround, P.cGround[0], P.cGround[1], P.cGround[2]);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
+  sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
   window.__frames = fcount;
-  // ladder: drop the render size when frames run long; a steady 33 ms is low-power mode, stop at the second step
-  if (!Q.has('q')) {
-    tsum += raw; nfr++;
-    if (now - tchk > 1500) {
-      const avg = tsum / nfr; tsum = 0; nfr = 0; tchk = now;
-      const steady30 = avg > 30 && avg < 37;
-      if (avg > 24 && tier < TIERS.length - 1 && !(steady30 && tier >= 1)) { tier++; noUp = true; size(); }
-      else if (avg < 14 && tier > 0 && !noUp) { tier--; size(); }
-    }
-  }
+  perf.cw = cv.width; perf.ch = cv.height; perf.nw = nw; perf.nh = nh; perf.steps = steps; perf.work = nw * nh * steps; perf.tier = tier; perf.lin = lin;
+  if (lastDraw) watch(now, now - lastDraw, performance.now() - j0); else { settle = 20; wT = now; }
+  lastDraw = now;
 }
 let raf = 0;
-document.addEventListener('visibilitychange', () => { cancelAnimationFrame(raf); if (!document.hidden) { last = 0; tchk = performance.now(); tsum = 0; nfr = 0; raf = requestAnimationFrame(frame); } });
+// nothing is drawn while the page is in the background; coming back starts on a fresh count
+const pause = () => { cancelAnimationFrame(raf); raf = 0; };
+const resume = () => { if (raf || document.hidden) return; last = 0; acc = 0; lastDraw = 0; raf = requestAnimationFrame(frame); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); else resume(); });
+addEventListener('pagehide', pause); addEventListener('pageshow', resume);
 
 // ---------------------------------------------------------------- the look of each step
 const LIGHT = [ // dawn, midday, dusk, night, hour not given
@@ -555,11 +665,12 @@ function debug(n) {
   const d = readDay(b[0], b[1], b[2], isNaN(b[3]) ? null : b[3]), a = { land: aa[0], sky: aa[1], outlet: aa[2], way: aa[3] };
   started = true;
   for (let i = 0; i <= n; i++) go(i, d, a);
-  snap(); if (Q.has('flash')) flash = +Q.get('flash'); if (Q.has('rip')) rip = +Q.get('rip'); if (Q.has('pulse')) pulse = +Q.get('pulse');
+  snap(); if (Q.has('flash')) flash = +Q.get('flash'); if (Q.has('rip')) rip = +Q.get('rip'); if (Q.has('g')) { T.gT = P.gT *= +Q.get('g'); T.gB = P.gB *= +Q.get('g'); } if (Q.has('pulse')) pulse = +Q.get('pulse');
 }
 
 initGL(); size();
+bakeVolume(loadVolume);
 window.__ob = { P, T };
-raf = requestAnimationFrame(frame);
+resume();
 if (Q.has('st')) { if (+Q.get('st') >= 0) debug(+Q.get('st')); document.body.dataset.scene = 'debug'; }
 else run();
