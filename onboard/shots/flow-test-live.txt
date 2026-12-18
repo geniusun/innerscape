@@ -1,35 +1,36 @@
 
 == iphone15pro-portrait  393x659  iPhone 15 Pro  1995-3-10 nods  (norender=1)
-  ready in 348 ms
+  ready in 408 ms
   ok   gesture css: canvas/html touch-action none, overscroll none, no select, body fixed
   ok   viewport: no zoom, viewport-fit=cover; nothing to scroll  [659 659 393 393]
-  ok   pure code: no images, nothing fetched from another origin  [4 files, 22906 bytes over the wire]
-  ok   opening: one sentence and one button, inside the screen, apart, button >= 44px, type >= 15px  [text 152-239 button 525-573]
+  ok   pure code: no images, nothing fetched from another origin  [4 files, 17220 bytes over the wire]
+  ok   opening: one sentence and one button, inside the screen, apart, button >= 44px, type >= 15px  [text 72-116 button 573-623]
   ok   dragging the picture moves nothing
   ok   year wheel: a swipe turns it, it comes to rest on a row, the page itself stays put  [1998 -> 2000, off-row 0.0px]
-  ok   rows are 42px or more, selected figures >= 15px  [44px x 5 rows]
+  ok   rows are 42px or more, selected figures >= 15px  [44px x 3 rows]
   ok   taps on the rows reach the year, month and day  [1995-3-10; February showed 28 days]
   ok   the day button inside the screen, clear of the wheels
-  ok   the moment the day is given: the fog starts to gather, the first line is drawn, the day is written at the top in plain words  [惊蛰后第五天]
+  ok   opening the wheels lets the stone down slowly; the moment the day is given it falls a long way and stops hard, and the day is cut at the top in plain words  [gap 1.25 -> 1 -> 0.8  惊蛰后第五天]
   ok   hour wheel opens on 不知道
-  ok   hour taken; the light has a side now  [light at 0,0.023999999999999994]
+  ok   hour taken; the light comes from the side that hour gives it, the stone is lower again  [light at 0]
   ok   place wheel opens on 不说
   ok   the written line fits the screen  [0..393 of 393]
   ok   the moment: day / hour / place in plain words, inside the screen  [惊蛰后第五天 / 正午 / 湖南]
-  ok   question 1: fits, text clear of the buttons, 44px targets  [text to 257, buttons from 577]
-  ok   question 2: fits, text clear of the buttons, 44px targets  [text to 219, buttons from 577]
-  ok   question 3: fits, text clear of the buttons, 44px targets  [text to 219, buttons from 577]
-  ok   question 4: fits, text clear of the buttons, 44px targets  [text to 203, buttons from 577]
-  ok   question 5: fits, text clear of the buttons, 44px targets  [text to 219, buttons from 577]
-  ok   question 6: fits, text clear of the buttons, 44px targets  [text to 143, buttons from 511]
-  ok   each answer moved the picture on  [6 / 6]
+  ok   question 1: fits, text clear of the buttons, 44px targets  [text to 240, buttons from 583]
+  ok   question 2: fits, text clear of the buttons, 44px targets  [text to 202, buttons from 583]
+  ok   question 3: fits, text clear of the buttons, 44px targets  [text to 202, buttons from 583]
+  ok   question 4: fits, text clear of the buttons, 44px targets  [text to 186, buttons from 583]
+  ok   question 5: fits, text clear of the buttons, 44px targets  [text to 202, buttons from 583]
+  ok   question 6: fits, text clear of the buttons, 44px targets  [text to 126, buttons from 517]
+  ok   each answer let the stone further down  [6 / 6, gap now 0.17]
   ok   no forbidden word, no fortune-telling term on screen  []
-  ok   the closing lines fit, the written line has gone  [小满， 这个地方不是刚有的。 惊蛰后第五天的正午， 它跟你一起来的。]
-  ok   localStorage innerscape.onboard holds the day and the six answers  [{"v":1,"at":"2026-12-17T21:09:29.323Z","done":true,"birth":{"y":1995,"m":3,"d":10,"h":6,"place":"湖南"},"read":{"term":"惊蛰","dayWords":"惊蛰后第五天","hourWords":"正午","season":"春天","k":3},"answers":{"sound":"stream","soundHow":"nod","outlet":"move","outletHow":"nod","keep":"hone","keepHow":"nod","praise":"call","praiseHow":"nod","sky":"amber","skyHow":"nod","nick":"小满"}}]
-  ok   the close into a line has begun  [正在把它带到你面前]
+  ok   after the last answer the stone goes the whole way down
+  ok   the closing lines fit, the written line has gone  [小满， 落定了。 惊蛰后第五天的正午来的人， 这是你的地方。]
+  ok   localStorage innerscape.onboard holds the day and the six answers  [{"v":1,"at":"2026-12-18T08:49:12.875Z","done":true,"birth":{"y":1995,"m":3,"d":10,"h":6,"place":"湖南"},"read":{"term":"惊蛰","dayWords":"惊蛰后第五天","hourWords":"正午","season":"春天","k":3},"answers":{"sound":"stream","soundHow":"nod","outlet":"move","outletHow":"nod","keep":"hone","keepHow":"nod","praise":"call","praiseHow":"nod","sky":"amber","skyHow":"nod","nick":"小满"}}]
+  ok   light has begun to rise from the line it landed on  [天亮了]
   ok   then it goes to ../ (the world)  [/innerscape/]
   ok   no page errors  []
-  whole walk 51 s
+  whole walk 66 s
   --- what was on screen
   | 你来的时候是惊蛰后第五天，正午。第一声雷刚把地底下的东西叫醒，影子最短。这样来的人，推开门，最先听见的多半是山里的溪。 
   | 春天来的人，身上有股闲不住的劲儿；又赶上正午，这股劲儿藏不住。它最常走的那条路，多半是动起来。 
@@ -37,39 +38,40 @@
   | 惊蛰前后来的人，朋友提起来常说： 「你拍了板的事，没人再改。」
   | 如果把你换成一种天色，多半是秋天傍晚的晴天。惊蛰前后来的人里，这样的不多。 
   | 最后一件。朋友们平时怎么叫你？ 
-  | END  小满， 这个地方不是刚有的。 惊蛰后第五天的正午， 它跟你一起来的。
+  | END  小满， 落定了。 惊蛰后第五天的正午来的人， 这是你的地方。
 
 == pixel7-portrait  412x839  Pixel 7  2001-11-23 corrects  (norender=1)
-  ready in 727 ms
+  ready in 381 ms
   ok   gesture css: canvas/html touch-action none, overscroll none, no select, body fixed
   ok   viewport: no zoom, viewport-fit=cover; nothing to scroll  [839 839 412 412]
-  ok   pure code: no images, nothing fetched from another origin  [4 files, 22906 bytes over the wire]
-  ok   opening: one sentence and one button, inside the screen, apart, button >= 44px, type >= 15px  [text 193-280 button 682-730]
+  ok   pure code: no images, nothing fetched from another origin  [4 files, 17220 bytes over the wire]
+  ok   opening: one sentence and one button, inside the screen, apart, button >= 44px, type >= 15px  [text 92-135 button 743-793]
   ok   dragging the picture moves nothing
   ok   year wheel: a swipe turns it, it comes to rest on a row, the page itself stays put  [1998 -> 2000, off-row 0.0px]
-  ok   rows are 42px or more, selected figures >= 15px  [44px x 5 rows]
+  ok   rows are 42px or more, selected figures >= 15px  [44px x 3 rows]
   ok   taps on the rows reach the year, month and day  [2001-11-23; February showed 28 days]
   ok   the day button inside the screen, clear of the wheels
-  ok   the moment the day is given: the fog starts to gather, the first line is drawn, the day is written at the top in plain words  [小雪后第二天]
+  ok   opening the wheels lets the stone down slowly; the moment the day is given it falls a long way and stops hard, and the day is cut at the top in plain words  [gap 1.25 -> 1 -> 0.8  小雪后第二天]
   ok   hour wheel opens on 不知道
-  ok   hour taken; the light has a side now  [light at -0.09999999999999999,0.0012820323027551012]
+  ok   hour taken; the light comes from the side that hour gives it, the stone is lower again  [light at -0.043333333333333335]
   ok   place wheel opens on 不说
   ok   the written line fits the screen  [0..412 of 412]
   ok   the moment: day / hour / place in plain words, inside the screen  [小雪后第二天 / 深夜]
-  ok   question 1: fits, text clear of the buttons, 44px targets  [text to 280, buttons from 757; 4 other sayings from 621 to 805]
-  ok   question 2: fits, text clear of the buttons, 44px targets  [text to 280, buttons from 757; 5 other sayings from 575 to 805]
-  ok   question 3: fits, text clear of the buttons, 44px targets  [text to 242, buttons from 757; 3 other sayings from 667 to 805]
-  ok   question 4: fits, text clear of the buttons, 44px targets  [text to 226, buttons from 757; 3 other sayings from 667 to 805]
-  ok   question 5: fits, text clear of the buttons, 44px targets  [text to 242, buttons from 757; 5 other sayings from 575 to 805]
-  ok   question 6: fits, text clear of the buttons, 44px targets  [text to 166, buttons from 691]
-  ok   each answer moved the picture on  [6 / 6]
+  ok   question 1: fits, text clear of the buttons, 44px targets  [text to 259, buttons from 763; 4 other sayings from 629 to 813]
+  ok   question 2: fits, text clear of the buttons, 44px targets  [text to 259, buttons from 763; 5 other sayings from 583 to 813]
+  ok   question 3: fits, text clear of the buttons, 44px targets  [text to 221, buttons from 763; 3 other sayings from 675 to 813]
+  ok   question 4: fits, text clear of the buttons, 44px targets  [text to 205, buttons from 763; 3 other sayings from 675 to 813]
+  ok   question 5: fits, text clear of the buttons, 44px targets  [text to 221, buttons from 763; 5 other sayings from 583 to 813]
+  ok   question 6: fits, text clear of the buttons, 44px targets  [text to 145, buttons from 697]
+  ok   each answer let the stone further down  [6 / 6, gap now 0.17]
   ok   no forbidden word, no fortune-telling term on screen  []
-  ok   the closing lines fit, the written line has gone  [这个地方不是刚有的。 小雪后第二天的深夜， 它跟你一起来的。]
-  ok   localStorage innerscape.onboard holds the day and the six answers  [{"v":1,"at":"2026-12-17T21:10:21.909Z","done":true,"birth":{"y":2001,"m":11,"d":23,"h":11,"place":null},"read":{"term":"小雪","dayWords":"小雪后第二天","hourWords":"深夜","season":"冬天","k":3},"answers":{"sound":"forest","soundHow":"corrected","outlet":"write","outletHow":"corrected","keep":"run","keepHow":"corrected","praise":"steady","praiseHow":"corrected","sky":"dusk","skyHow":"corrected","nick":null}}]
-  ok   the close into a line has begun  [正在把它带到你面前]
+  ok   after the last answer the stone goes the whole way down
+  ok   the closing lines fit, the written line has gone  [落定了。 小雪后第二天的深夜来的人， 这是你的地方。]
+  ok   localStorage innerscape.onboard holds the day and the six answers  [{"v":1,"at":"2026-12-18T08:50:18.974Z","done":true,"birth":{"y":2001,"m":11,"d":23,"h":11,"place":null},"read":{"term":"小雪","dayWords":"小雪后第二天","hourWords":"深夜","season":"冬天","k":3},"answers":{"sound":"forest","soundHow":"corrected","outlet":"write","outletHow":"corrected","keep":"run","keepHow":"corrected","praise":"steady","praiseHow":"corrected","sky":"dusk","skyHow":"corrected","nick":null}}]
+  ok   light has begun to rise from the line it landed on  [天亮了]
   ok   then it goes to ../ (the world)  [/innerscape/]
   ok   no page errors  []
-  whole walk 52 s
+  whole walk 65 s
   --- what was on screen
   | 你来的时候是小雪后第二天，深夜。天阴着，雪还没落下来，四下都静了。这样来的人，推开门，最先听见的多半是山里的溪。 
   |    → 那推开门，你最想先听见的是—— 风过树林 / 远处的浪 / 醒着的城市 / 开阔地上的风
@@ -82,40 +84,42 @@
   | 如果把你换成一种天色，多半是落过雪的晴夜。小雪前后来的人里，这样的不多。 
   |    → 那你更像—— 秋天傍晚的晴天 / 雨后刚放晴的早晨 / 起雾的清晨 / 盛夏正午的大太阳 / 晒了一整天的黄昏
   | 最后一件。朋友们平时怎么叫你？ 
-  | END  这个地方不是刚有的。 小雪后第二天的深夜， 它跟你一起来的。
+  | END  落定了。 小雪后第二天的深夜来的人， 这是你的地方。
 
 == wechat-ios-portrait-rendering  393x746  WeChat UA  1995-3-10 nods  (slow=300&q=0.5)
-  ready in 337 ms
+  ready in 326 ms
   ok   gesture css: canvas/html touch-action none, overscroll none, no select, body fixed
   ok   viewport: no zoom, viewport-fit=cover; nothing to scroll  [746 746 393 393]
-  ok   pure code: no images, nothing fetched from another origin  [4 files, 22906 bytes over the wire]
-  ok   opening: one sentence and one button, inside the screen, apart, button >= 44px, type >= 15px  [text 172-259 button 601-649]
+  ok   pure code: no images, nothing fetched from another origin  [4 files, 17220 bytes over the wire]
+  ok   opening: one sentence and one button, inside the screen, apart, button >= 44px, type >= 15px  [text 82-125 button 655-705]
   ok   dragging the picture moves nothing
   ok   year wheel: a swipe turns it, it comes to rest on a row, the page itself stays put  [1998 -> 2000, off-row 0.0px]
-  ok   rows are 42px or more, selected figures >= 15px  [44px x 5 rows]
+  ok   rows are 42px or more, selected figures >= 15px  [44px x 3 rows]
   ok   taps on the rows reach the year, month and day  [1995-3-10; February showed 28 days]
   ok   the day button inside the screen, clear of the wheels
-  ok   the moment the day is given: the fog starts to gather, the first line is drawn, the day is written at the top in plain words  [惊蛰后第五天]
+  ok   opening the wheels lets the stone down slowly; the moment the day is given it falls a long way and stops hard, and the day is cut at the top in plain words  [gap 1.25 -> 1 -> 0.8  惊蛰后第五天]
   ok   hour wheel opens on 不知道
-  ok   hour taken; the light has a side now  [light at 0,0.023999999999999994]
+  ok   hour taken; the light comes from the side that hour gives it, the stone is lower again  [light at 0]
   ok   place wheel opens on 不说
   ok   the written line fits the screen  [0..393 of 393]
   ok   the moment: day / hour / place in plain words, inside the screen  [惊蛰后第五天 / 正午 / 湖南]
-  ok   question 1: fits, text clear of the buttons, 44px targets  [text to 268, buttons from 664]
-  ok   question 2: fits, text clear of the buttons, 44px targets  [text to 230, buttons from 664]
-  ok   question 3: fits, text clear of the buttons, 44px targets  [text to 230, buttons from 664]
-  ok   question 4: fits, text clear of the buttons, 44px targets  [text to 214, buttons from 664]
-  ok   question 5: fits, text clear of the buttons, 44px targets  [text to 230, buttons from 664]
-  ok   question 6: fits, text clear of the buttons, 44px targets  [text to 154, buttons from 598]
-  ok   each answer moved the picture on  [6 / 6]
+  ok   question 1: fits, text clear of the buttons, 44px targets  [text to 249, buttons from 670]
+  ok   question 2: fits, text clear of the buttons, 44px targets  [text to 211, buttons from 670]
+  ok   question 3: fits, text clear of the buttons, 44px targets  [text to 211, buttons from 670]
+  ok   question 4: fits, text clear of the buttons, 44px targets  [text to 195, buttons from 670]
+  ok   question 5: fits, text clear of the buttons, 44px targets  [text to 211, buttons from 670]
+  ok   question 6: fits, text clear of the buttons, 44px targets  [text to 135, buttons from 604]
+  ok   each answer let the stone further down  [6 / 6, gap now 0.17]
   ok   no forbidden word, no fortune-telling term on screen  []
-  ok   the closing lines fit, the written line has gone  [小满， 这个地方不是刚有的。 惊蛰后第五天的正午， 它跟你一起来的。]
-  ok   localStorage innerscape.onboard holds the day and the six answers  [{"v":1,"at":"2026-12-17T21:11:32.744Z","done":true,"birth":{"y":1995,"m":3,"d":10,"h":6,"place":"湖南"},"read":{"term":"惊蛰","dayWords":"惊蛰后第五天","hourWords":"正午","season":"春天","k":3},"answers":{"sound":"stream","soundHow":"nod","outlet":"move","outletHow":"nod","keep":"hone","keepHow":"nod","praise":"call","praiseHow":"nod","sky":"amber","skyHow":"nod","nick":"小满"}}]
-  ok   the close into a line has begun  [正在把它带到你面前]
-  ok   the picture was really drawn all the way (WebGL frames, no context loss)  [132 frames]
+  ok   after the last answer the stone goes the whole way down
+  ok   the closing lines fit, the written line has gone  [小满， 落定了。 惊蛰后第五天的正午来的人， 这是你的地方。]
+  ok   localStorage innerscape.onboard holds the day and the six answers  [{"v":1,"at":"2026-12-18T08:51:25.708Z","done":true,"birth":{"y":1995,"m":3,"d":10,"h":6,"place":"湖南"},"read":{"term":"惊蛰","dayWords":"惊蛰后第五天","hourWords":"正午","season":"春天","k":3},"answers":{"sound":"stream","soundHow":"nod","outlet":"move","outletHow":"nod","keep":"hone","keepHow":"nod","praise":"call","praiseHow":"nod","sky":"amber","skyHow":"nod","nick":"小满"}}]
+  ok   light has begun to rise from the line it landed on  [天亮了]
+  ok   the picture was really drawn all the way (WebGL frames, no context loss)  [202 frames]
+  ok   every fall ended in a stop that was drawn (day, hour, place, six answers, the landing), and it did land  [10 stops]
   ok   then it goes to ../ (the world)  [/innerscape/]
   ok   no page errors  []
-  whole walk 81 s
+  whole walk 66 s
   --- what was on screen
   | 你来的时候是惊蛰后第五天，正午。第一声雷刚把地底下的东西叫醒，影子最短。这样来的人，推开门，最先听见的多半是山里的溪。 
   | 春天来的人，身上有股闲不住的劲儿；又赶上正午，这股劲儿藏不住。它最常走的那条路，多半是动起来。 
@@ -123,8 +127,8 @@
   | 惊蛰前后来的人，朋友提起来常说： 「你拍了板的事，没人再改。」
   | 如果把你换成一种天色，多半是秋天傍晚的晴天。惊蛰前后来的人里，这样的不多。 
   | 最后一件。朋友们平时怎么叫你？ 
-  | END  小满， 这个地方不是刚有的。 惊蛰后第五天的正午， 它跟你一起来的。
+  | END  小满， 落定了。 惊蛰后第五天的正午来的人， 这是你的地方。
 
   ok   two birthdays get different words
 
-86 / 86 passed
+90 / 90 passed
