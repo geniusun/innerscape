@@ -41,9 +41,10 @@ vec3 frame(vec3 q){return vec3(dot(q,vec3(.9,-.436,0.)),dot(q,vec3(.301,.622,-.7
 float gArm;
 float shape(vec3 d){
   float r=length(d.xz),h=d.y;
-  float ph=2.*(atan(d.z,d.x)+uSpin)-3.4*log(r*1.8+.1);
-  float arm=.5+.5*cos(ph);arm=arm*arm*arm;
-  float env=exp(-h*h/(.03+.05*r*r))*exp(-r*.5);
+  float th=atan(d.z,d.x)+uSpin,lr=log(r*1.8+.1);
+  float ph=3.*th-5.1*lr+1.3*sin(th-1.4*lr+.6);
+  float arm=.5+.5*cos(ph);arm=arm*arm*arm*(.55+.45*cos(th-2.1*lr+2.));
+  float env=exp(-h*h/(.03+.05*r*r))*exp(-r*.5)*(1.+.3*cos(th-1.));
   gArm=env*pow(.5+.5*cos(ph+1.1),3.);
   return env*(.04+1.6*arm)*3.2+.1*exp(-dot(d,d)*.05)+1.6*exp(-dot(d,d)*2.6);
 }
@@ -238,8 +239,8 @@ void main(){
   // the points of light, and their bloom from the smaller copies of the same picture
   if(uPtOn>.002){
     vec3 pt=texture2D(uPt,uv).rgb;
-    vec3 bl=texture2D(uPt,uv,1.5).rgb*.5+texture2D(uPt,uv,3.).rgb*.7+texture2D(uPt,uv,4.5).rgb*.8+texture2D(uPt,uv,6.).rgb*.7;
-    col+=(pt+bl*.7)*uPtOn;
+    vec3 bl=texture2D(uPt,uv,1.5).rgb*.4+texture2D(uPt,uv,3.).rgb*.35+texture2D(uPt,uv,4.5).rgb*.3+texture2D(uPt,uv,6.).rgb*.3;
+    col+=(pt+bl*.5)*uPtOn;
   }
   float gx=exp(-p.x*p.x*1.6/(asp*asp));
   if(uSeam*(1.-open)>.002)col+=cLight*(exp(-abs(y)*mix(16.,40.,open))*.4+exp(-abs(y)*4.5)*.2*gx)*uSeam*(1.-open)*lat;
@@ -273,24 +274,59 @@ float hh(float x){return fract(sin(x*91.345+a.w*37.71)*43758.5453);}
 vec3 unframe(vec3 d){return d.x*vec3(.9,-.436,0.)+d.y*vec3(.301,.622,-.723)+d.z*vec3(.315,.651,.691);}
 vec3 place(float lag,out float kind,out float rr,out float fade){
   float k=a.w;vec3 d;fade=1.;
-  if(k<.66){
+  if(k<.56){
     float x=fract(a.x-(uFlow-lag*13.)*.006*(.6+.8*hh(1.)));
-    float r=.1+2.9*pow(x,1.45);
-    float u=fract(a.y*2.),arm=floor(a.y*2.);
+    // five arms, none like another: where it starts round the core, how tightly it winds, where it begins and ends, how wide
+    float s=a.y,arm,u,wd;vec4 A;
+    if(s<.31){arm=0.;u=s/.31;A=vec4(0.,1.75,.2,3.1);wd=1.;}
+    else if(s<.52){arm=1.;u=(s-.31)/.21;A=vec4(2.45,1.3,.34,2.2);wd=.7;}
+    else if(s<.71){arm=2.;u=(s-.52)/.19;A=vec4(3.75,2.25,.26,2.7);wd=1.3;}
+    else if(s<.87){arm=3.;u=(s-.71)/.16;A=vec4(5.2,1.5,.8,3.2);wd=.55;}
+    else{arm=4.;u=(s-.87)/.13;A=vec4(1.2,2.7,1.05,2.6);wd=.85;}
+    float r=A.z+(A.w-A.z)*pow(x,1.3);
     float g=(u+hh(2.)+hh(3.))/1.5-1.;g*=abs(g)+.3;
-    // the arms are not smooth ropes: clumps and gaps along them
-    float cl=.5+.5*sin(a.x*38.+arm*2.)*sin(a.x*13.7+1.);
-    float wid=k<.2?.22:k<.47?.62:1.5;
-    float ang=1.7*log(r*1.8+.1)-uSpin+arm*3.14159+g*wid*(.55+.5/(.4+r));
+    // an arm is broken along its length: knots, and stretches where it thins out and its stars scatter
+    float cl=smoothstep(-.55,.35,sin(r*4.7+arm*2.1)+.7*sin(r*11.3+arm*5.)+.4*sin(r*1.9+arm*3.3));
+    float wid=(k<.17?.2:k<.4?.6:1.6)*wd*mix(2.6,1.,cl);
+    float ang=A.y*log(r*1.8+.1)-uSpin+A.x+.22*sin(r*2.3+arm*1.7)+g*wid*(.55+.5/(.4+r));
+    // some of each arm peels off part way out as a spur with a different winding
+    float rb=mix(A.z,A.w,.32+.3*fract(arm*.37+.2));
+    if(hh(11.)<.34&&r>rb)ang-=(arm==1.||arm==3.?-1.1:.95)*log(r/rb)*(1.+.5*g);
+    r*=1.+.2*cos(ang+uSpin-1.);
     float y=(hh(4.)+hh(5.)-1.)*(.035+.075*r);
     d=vec3(r*cos(ang),y,r*sin(ang));
     d+=.035*sin(vec3(a.z*40.,a.x*31.,a.y*23.)+(uT-lag*13.)*vec3(.31,.27,.36));
-    kind=k<.47?0.:.5;fade=smoothstep(0.,.05,x)*smoothstep(1.,.86,x)*(k<.47?.45+.9*cl:1.);
+    kind=k<.4?0.:.5;fade=smoothstep(0.,.05,x)*smoothstep(1.,.86,x)*(k<.4?.3+.9*cl:1.);
+  }else if(k<.66){
+    // clusters between the arms: a few dozen knots of stars, each its own size, turning with the disc
+    float ci=floor(a.y*28.),h1=fract(sin(ci*12.9898+1.)*43758.5),h2=fract(sin(ci*78.233+2.)*24634.6),h3=fract(sin(ci*39.34+3.)*9631.7);
+    float rc=.45+2.5*h1,th=h2*6.28318-uSpin*(.8+.4*h3);
+    float cz=a.z*2.-1.,sz=sqrt(1.-cz*cz),t2=fract(a.y*28.)*6.28318;
+    float sr=(.03+.17*h3*h3)*pow(a.x,1.5);
+    d=vec3(rc*cos(th),(h3-.5)*.14*rc,rc*sin(th))+sr*vec3(sz*cos(t2),cz*.7,sz*sin(t2));
+    d+=.02*sin(vec3(a.z*40.,a.x*31.,a.y*23.)+(uT-lag*13.)*vec3(.31,.27,.36));
+    kind=.5;fade=.55+.9*h2;
   }else if(k<.8){
-    float r=.035+.62*pow(a.x,1.9);
+    // the core is not a ball: a short lopsided bar with three unequal knots beside it
+    float r=.03+.5*pow(a.x,1.9);
     float th=a.y*6.28318+(uFlow-lag*.8)*.22/(.12+r),cz=a.z*2.-1.,sz=sqrt(1.-cz*cz);
-    d=r*vec3(sz*cos(th),cz*.62,sz*sin(th));kind=1.;
-  }else if(k<.87){
+    d=r*vec3(sz*cos(th),cz*.5,sz*sin(th));
+    float b0=.9-uSpin;vec3 e=vec3(cos(b0),0.,sin(b0)),f=vec3(-e.z,0.,e.x);
+    float kn=hh(13.);
+    if(hh(12.)<.36){
+      vec3 c=kn<.45?.25*e+.13*f:kn<.8?-.36*e-.08*f:-.05*e+.3*f;c.y=(kn-.5)*.08;
+      d=c+d*(kn<.45?.26:kn<.8?.34:.2);
+    }else d+=e*(dot(d,e)*.75+.06)-f*dot(d,f)*.2;
+    kind=1.;
+  }
+  // dark lanes wind through disc and core on their own spiral, cutting across the arms
+  if(k<.8){
+    float rd=length(d.xz),sl=atan(d.z,d.x)+uSpin-2.05*log(rd*1.8+.1);
+    float dl=abs(sin(sl*1.5+1.1*sin(sl+1.)+.8*sin(rd*2.9)));
+    fade*=mix(.07,1.,smoothstep(.02,.26,dl));
+  }
+  if(k<.8){}
+  else if(k<.87){
     float r=.45+3.1*a.x;
     float w=.5/pow(r,1.5),th=a.y*50.+uFlow*w-lag*min(.5,w*4.5);
     float inc=(a.z-.5)*(a.z-.5)*sign(a.z-.5)*1.8,nd=hh(6.)*6.28318;
@@ -343,13 +379,13 @@ void main(){
   col=mix(col,vec3(1.,.95,.86),pow(hc,3.)*.9);
   float blue=step(kind<.25?.9:kind>2.5?.72:.96,hh(10.));
   col=mix(col,vec3(.5,.74,1.),blue);
-  float b=.1+2.6*pow(h,5.)+5.*big;
-  if(kind<.25)b*=a.w<.2?.34:.52;else if(kind<.75)b*=.5;else if(kind<1.5){b*=.42;col=mix(vec3(1.,.8,.5),vec3(1.,.96,.88),hc);}
+  float b=.05+3.2*pow(h,6.)+5.*big;
+  if(kind<.25)b*=a.w<.17?.2:.3;else if(kind<.75)b*=.42;else if(kind<1.5){b*=.2;col=mix(vec3(1.,.8,.5),vec3(1.,.96,.88),hc);}
   else if(kind<2.5)b*=1.5;else b*=.55*min(1.,3.5/(q.z*q.z)+.25);
   b*=fade;
   // the pulse: a ring of light running out from the core through everything
   float pr=rr-uPulse;
-  b*=1.+(kind>.25&&kind<.75?16.:kind<.25?3.:6.)*exp(-pr*pr*30.)*max(0.,1.-uPulse*.24);
+  b*=1.+(kind>.25&&kind<.75?5.:kind<.25?2.2:4.)*exp(-pr*pr*30.)*max(0.,1.-uPulse*.24);
   b*=1.+4.*min(length(o),.5)+3.*uFlash;
   float e=b*uBright*uFade*min(raw,1.)*min(raw,1.)/pow(sz,1.25);
   if(uLine>.5)e*=(1.-lag)*(1.-uSeam)*(kind>2.5?0.:kind>1.5?.55*smoothstep(1.3,2.6,q.z):kind>.75?0.:.4);
@@ -371,7 +407,7 @@ const P = {
   terr: [0, 0, 0, 0], rivS: [1.1, 0, .35, 0], sun: [0, .02, .05], cLight: [1, .84, .6], cHor: [.95, .78, .55], cZen: [.2, .4, .5], cGround: [.1, .13, .1],
 };
 const T = JSON.parse(JSON.stringify(P));
-let pulse = 1, flash = 0, spin = 0, time = +(Q.get('t') || 0), sunFrac = 0, rip = 0, ripOn = false;
+let pulse = 1, flash = 0, time = +(Q.get('t') || 0), spin = time * .04, sunFrac = 0, rip = 0, ripOn = false;
 const set = o => { for (const k in o) T[k] = Array.isArray(o[k]) ? o[k].slice() : o[k]; };
 const snap = () => { for (const k in T) P[k] = Array.isArray(T[k]) ? T[k].slice() : T[k]; pulse = 1; flash = 0; rip = ripOn ? 1 : 0; fresh = true; };
 
@@ -622,7 +658,8 @@ function frame(now) {
   const pT = PULSE >= 0 ? PULSE : time % 11, ptOn = pt && P.pt > .004 ? P.pt : 0;
   const ripE = 1 - Math.pow(1 - rip, 3), glow = P.glow * (.9 + .1 * Math.sin(time * .55)) * (1 + .55 * ptOn * Math.exp(-pT * 1.3)) * (1 + 1.5 * P.swirl * (1 - P.gather));
   // the camera starts far out and comes in, then drifts inside the cloud, very slowly; once the seam is there it holds level with it
-  const cam = [.3 * Math.sin(time * .045) * (.35 + .65 * P.swirl) + .22 * tX * P.swirl, .14 * Math.sin(time * .033 + 1) * P.swirl + .16 * tY * P.swirl, .3 * Math.sin(time * .021 + 2) - (1 + 2.8 * Math.exp(-time / 6.5)) * P.swirl * (1 - P.gather)];
+  const off = P.swirl * (1 - P.gather);   // the core sits off the middle of the screen until the points are called in
+  const cam = [.34 * off + .3 * Math.sin(time * .045) * (.35 + .65 * P.swirl) + .22 * tX * P.swirl, .2 * off + .14 * Math.sin(time * .033 + 1) * P.swirl + .16 * tY * P.swirl, .3 * Math.sin(time * .021 + 2) - (1 + 2.8 * Math.exp(-time / 6.5)) * P.swirl * (1 - P.gather)];
   const steps = Q.has('ns') ? +Q.get('ns') : TIERS[tier].s;
   // pass 1: the volume, a few steps per ray, jittered, blended into what was there
   const dst = fbo[1 - cur], src = carry || fbo[cur], u = UB;
