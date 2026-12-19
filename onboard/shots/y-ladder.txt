@@ -1,0 +1,12 @@
+small window, software renderer (starts 0) {"t":3240,"cls":"software","start":0,"frames":6,"tier":0,"fps":1,"canvas":"110x180","volume":"28x45","pts":100000,"log":"[]"}
+small window, software renderer (starts 0) {"t":6247,"cls":"software","start":0,"frames":20,"tier":0,"fps":5,"canvas":"110x180","volume":"28x45","pts":50000,"log":"[[3558,0,0,\"rest 125\"]]"}
+small window, software renderer (starts 0) {"t":9253,"cls":"software","start":0,"frames":35,"tier":0,"fps":5,"canvas":"110x180","volume":"28x45","pts":50000,"log":"[[3558,0,0,\"rest 125\"],[9024,0,0,\"rest over\"]]"}
+small window, software renderer (starts 0) {"t":12255,"cls":"software","start":0,"frames":51,"tier":0,"fps":5,"canvas":"110x180","volume":"28x45","pts":50000,"log":"[[3558,0,0,\"rest 125\"],[9024,0,0,\"rest over\"],[11291,0,0,\"rest 125\"]]"}
+small window, says Apple GPU phone (starts 3) {"t":3078,"cls":"iphone-12+","start":3,"frames":2,"tier":3,"fps":0,"canvas":"330x540","volume":"50x81","pts":360000,"log":"[[3010,3,0,\"stall\"]]"}
+small window, says Apple GPU phone (starts 3) {"t":6090,"cls":"iphone-12+","start":3,"frames":2,"tier":3,"fps":0,"canvas":"330x540","volume":"50x81","pts":360000,"log":"[[3010,3,0,\"stall\"]]"}
+small window, says Apple GPU phone (starts 3) {"t":9100,"cls":"iphone-12+","start":3,"frames":4,"tier":0,"fps":0,"canvas":"110x180","volume":"28x45","pts":100000,"log":"[[3010,3,0,\"stall\"]]"}
+small window, says Apple GPU phone (starts 3) {"t":12104,"cls":"iphone-12+","start":3,"frames":8,"tier":0,"fps":2,"canvas":"110x180","volume":"28x45","pts":50000,"log":"[[3010,3,0,\"stall\"],[10584,0,0,\"rest 125\"]]"}
+small window, says Apple GPU phone, no points {"t":3254,"cls":"iphone-12+","start":3,"frames":95,"tier":1,"fps":60,"canvas":"90x150","volume":"18x30","pts":0,"log":"[[1642,3,0,\"stall\"],[3192,0,1,\"room\"]]"}
+small window, says Apple GPU phone, no points {"t":6265,"cls":"iphone-12+","start":3,"frames":255,"tier":0,"fps":48,"canvas":"60x100","volume":"15x25","pts":0,"log":"[[1642,3,0,\"stall\"],[3192,0,1,\"room\"],[4775,1,0,\"probe failed\"]]"}
+small window, says Apple GPU phone, no points {"t":9270,"cls":"iphone-12+","start":3,"frames":434,"tier":0,"fps":59,"canvas":"60x100","volume":"15x25","pts":0,"log":"[[1642,3,0,\"stall\"],[3192,0,1,\"room\"],[4775,1,0,\"probe failed\"]]"}
+small window, says Apple GPU phone, no points {"t":12273,"cls":"iphone-12+","start":3,"frames":611,"tier":0,"fps":60,"canvas":"60x100","volume":"15x25","pts":0,"log":"[[1642,3,0,\"stall\"],[3192,0,1,\"room\"],[4775,1,0,\"probe failed\"]]"}

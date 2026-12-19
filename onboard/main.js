@@ -129,7 +129,7 @@ const FRAG = `
 precision highp float;
 uniform vec2 uRes,uNRes;
 uniform sampler2D uNeb,uPt;
-uniform float uPtOn,uBl;
+uniform float uPtOn,uBl,uBk;
 uniform float uT,uGT,uGB,uSep,uGround,uSunDef,uRiver,uHy,uPulse,uEnd,uHaze,uCloud,uWet,uSeam,uFlash,uRip,uLin;
 uniform vec4 uTerr,uRivS;
 uniform vec3 uSun,cLight,cHor,cZen,cGround;
@@ -247,7 +247,7 @@ void main(){
   if(uPtOn>.002){
     vec3 pt=texture2D(uPt,uv).rgb;
     vec3 bl=texture2D(uPt,uv,1.5+uBl).rgb*.4+texture2D(uPt,uv,3.+uBl).rgb*.35+texture2D(uPt,uv,4.5+uBl).rgb*.3+texture2D(uPt,uv,6.+uBl).rgb*.3;
-    col+=(pt+bl*.5)*uPtOn;
+    col+=(pt+bl*.5*uBk)*uPtOn;
   }
   float gx=exp(-p.x*p.x*1.6/(asp*asp));
   if(uSeam*(1.-open)>.002)col+=cLight*(exp(-abs(y)*mix(16.,40.,open))*.4+exp(-abs(y)*4.5)*.2*gx)*uSeam*(1.-open)*lat;
@@ -275,6 +275,7 @@ uniform float uFlow,uSpin,uAsp,uHy,uPx,uK,uMin,uGather,uSeam,uGT,uGB,uPulse,uLin
 uniform vec3 uCam;
 uniform vec4 uPoke[6];
 uniform vec2 uPokeV[6];
+uniform vec2 uOff;
 out vec4 vC;out float vH;
 const float F=1.7,ZC=3.2;
 float hh(float x){return fract(sin(x*91.345+a.w*37.71)*43758.5453);}
@@ -375,7 +376,7 @@ void main(){
     s=k.xy+v+v/sqrt(dd+.004)*.075*f+uPokeV[i]*.045*f;
   }
   vec2 o=s-s0;
-  gl_Position=vec4(s.x/uAsp,s.y,0.,1.);
+  gl_Position=vec4(s.x/uAsp+uOff.x,s.y+uOff.y,0.,1.);
   float h=hh(7.),big=pow(hh(8.),14.);
   float zf=ZC-uCam.z;
   float raw=uPx*((.62+2.6*big)*3./q.z+abs(1./q.z-1./zf)*(kind>2.5?10.:3.5));
@@ -402,7 +403,7 @@ void main(){
   float e=b*uBright*uFade*min(rawR,1.)*min(rawR,1.)/pow(szR,1.25);
   vH=szR>6.?1.:0.;
   float shR=szR>1.5?mix(.39,.61,vH):1.,sh=sz>1.5?mix(.39,.61,vH):1.;
-  if(uLine<.5)e*=szR*szR*shR*uK*uK/(sz*sz*sh);else e*=min(uK,3.);
+  if(uLine<.5)e*=szR*szR*shR*uK*uK/(sz*sz*sh);else e*=uMin;   // uMin, for a line: the canvas scale over the number of times the line is drawn side by side
   if(uLine>.5)e*=(1.-lag)*(1.-uSeam)*(kind>2.5?0.:kind>1.5?.55*smoothstep(1.3,2.6,q.z):kind>.75?0.:.4);
   vC=vec4(col*e,sz);
 }`;
@@ -434,7 +435,7 @@ let gl = null, U = {}, UB = {}, UP = {}, prP = null, vaoQ = null, vaoP = null, v
 // volume stays in a small buffer: it is soft anyway.
 const TIERS = [{ c: 1, mp: .6, n: .25, np: 30e3, s: 16 }, { c: 1.5, mp: 1.3, n: .3, np: 50e3, s: 20 }, { c: 2, mp: 2.6, n: .36, np: 80e3, s: 24 }, { c: 3, mp: 5.5, n: .45, np: 120e3, s: 24 }];
 const NPT = [100e3, 160e3, 240e3, 360e3];   // points of light on each rung
-const UNP = ['uFlow', 'uSpin', 'uAsp', 'uHy', 'uPx', 'uK', 'uMin', 'uGather', 'uSeam', 'uGT', 'uGB', 'uPulse', 'uLine', 'uBright', 'uFlash', 'uT', 'uFade', 'uCam', 'uPoke', 'uPokeV'];
+const UNP = ['uFlow', 'uSpin', 'uAsp', 'uHy', 'uPx', 'uK', 'uMin', 'uGather', 'uSeam', 'uGT', 'uGB', 'uPulse', 'uLine', 'uBright', 'uFlash', 'uT', 'uFade', 'uCam', 'uPoke', 'uPokeV', 'uOff'];
 const LOCK = Q.has('tier') || Q.has('q');
 let tier = Q.has('tier') ? Math.max(0, Math.min(TIERS.length - 1, +Q.get('tier'))) : 0, ceil = TIERS.length - 1, classed = LOCK, devClass = LOCK ? 'locked' : '', devGPU = '';
 // Where to start, from what the device says about itself (a rough guess; the frame-time watch corrects it within a second or two).
@@ -458,7 +459,7 @@ function startTier() {
   if (/apple m\d|apple gpu|nvidia|geforce|rtx|radeon (rx|pro)|\barc\b/i.test(r)) return ['desktop-gpu', 3];
   return cores >= 4 ? ['desktop', 2] : ['desktop-low', 1];
 }
-const UN = ['uRes', 'uNRes', 'uNeb', 'uPt', 'uPtOn', 'uBl', 'uT', 'uGT', 'uGB', 'uSep', 'uGround', 'uSunDef', 'uRiver', 'uHy', 'uPulse', 'uEnd', 'uHaze', 'uCloud', 'uWet', 'uSeam', 'uFlash', 'uRip', 'uLin', 'uTerr', 'uRivS', 'uSun', 'cLight', 'cHor', 'cZen', 'cGround'];
+const UN = ['uRes', 'uNRes', 'uNeb', 'uPt', 'uPtOn', 'uBl', 'uBk', 'uT', 'uGT', 'uGB', 'uSep', 'uGround', 'uSunDef', 'uRiver', 'uHy', 'uPulse', 'uEnd', 'uHaze', 'uCloud', 'uWet', 'uSeam', 'uFlash', 'uRip', 'uLin', 'uTerr', 'uRivS', 'uSun', 'cLight', 'cHor', 'cZen', 'cGround'];
 const UNB = ['uRes', 'uVol', 'uHist', 'uT', 'uSpin', 'uGT', 'uGB', 'uSep', 'uGround', 'uHy', 'uGlow', 'uSeam', 'uRip', 'uBlend', 'uSteps', 'uFrame', 'uAsp', 'uFlash', 'uLin', 'uCam', 'cLight', 'cZen'];
 
 // The noise volume, 64 cubed, tiling, made once in slices of a few milliseconds so the page never waits on it.
@@ -642,19 +643,21 @@ const PULSE = Q.has('pt') ? +Q.get('pt') : -1, PB = Q.has('pb') ? +Q.get('pb') :
 const MINF = Q.has('fps') ? 1000 / +Q.get('fps') : 0;   // tests under software GL: leave the browser room between frames
 let last = 0, acc = 0, moving = 0, lastDraw = 0, sync = null;
 // frame-time watch: one window is about a second of drawn frames
-let wN = 0, wSum = 0, wMax = 0, wJs = 0, wT = 0, settle = 0, good = 0, bad = 0, probe = 0, stalls = 0, rest = 0, restEnd = 0, restHold = 2500;
-const setTier = (t, why) => { if (t === tier) return; perf.log.push([Math.round(performance.now()), tier, t, why]); tier = t; needSize = true; settle = 30; good = bad = 0; wN = wSum = wMax = wJs = 0; };
+let wN = 0, wSum = 0, wMax = 0, wJs = 0, wT = 0, settle = 0, good = 0, bad = 0, probe = 0, stalls = 0, rest = 0, restEnd = 0, restHold = 2500, settleEnd = 0;
+const setTier = (t, why) => { if (t === tier) return; perf.log.push([Math.round(performance.now()), tier, t, why]); tier = t; needSize = true; settle = 30; settleEnd = performance.now() + 700; good = bad = 0; wN = wSum = wMax = wJs = 0; };
 function showHud() {
   if (!hud) return;
   const d = devicePixelRatio || 1;
   hud.textContent = `${perf.fps.toFixed(0)} fps  ${perf.ms.toFixed(1)} ms  max ${perf.max.toFixed(0)}  js ${perf.js.toFixed(2)}\nrung ${tier}/${TIERS.length - 1}${LOCK ? ' locked' : ''}  top ${ceil}  start ${perf.start}${rest ? '  resting' : ''}\ndpr ${+d.toFixed(2)}  canvas ${cv.width}x${cv.height} (${(cv.width / W).toFixed(2)}x)\nvolume ${nw}x${nh} x ${perf.steps} steps\npoints ${perf.pts || 0}\n${devClass}: ${devGPU.slice(0, 44)}\n${(perf.work / 1e6).toFixed(2)} M step-px/frame  gpu busy ${perf.busy}`;
 }
 function watch(now, gap, js) {
-  if (settle > 0) { settle--; wT = now; return; }   // frames just after a start, a resize or a change of rung do not count
+  // frames just after a start, a resize or a change of rung do not count: thirty of them, or 0.7 s on a machine that takes longer over them
+  if (settle > 0 && now < settleEnd) { settle--; wT = now; return; }
+  settle = 0;
   // one frame far too long: go straight to the bottom; the second time, never climb back to where it happened
   if (!LOCK && !MINF && gap > 220 && tier > 0) { if (++stalls > 1) ceil = Math.max(0, tier - 1); setTier(0, 'stall'); return; }
   wN++; wSum += gap; wJs += js; if (gap > wMax) wMax = gap;
-  if (now - wT < 1000 || wN < 4) return;
+  if (now - wT < 1000 || wN < 2) return;
   const avg = wSum / wN;
   perf.fps = 1000 / avg; perf.ms = avg; perf.max = wMax; perf.js = wJs / wN; perf.tier = tier;
   showHud();
@@ -716,8 +719,8 @@ function frame(now) {
   const bump = P.ground < .01 && ripOn ? .045 * 4 * flash * (1 - flash) : 0, gT = P.gT + bump, gB = P.gB + bump * .8;
   gl.uniform1f(u.uGT, gT); gl.uniform1f(u.uGB, gB); gl.uniform1f(u.uSep, P.sep); gl.uniform1f(u.uGround, P.ground);
   gl.uniform1f(u.uHy, P.hy); gl.uniform1f(u.uGlow, glow); gl.uniform1f(u.uSeam, P.seam);
-  // the history holds about a quarter of a second while the picture is still (the grain of few steps averages out), a twentieth while it changes
-  gl.uniform1f(u.uBlend, fresh ? 1 : 1 - Math.exp(-dt / (moving > .002 ? .05 : .25)));
+  // the history holds about a quarter of a second while the picture is still (the grain of few steps averages out), a twelfth while it changes
+  gl.uniform1f(u.uBlend, fresh ? 1 : 1 - Math.exp(-dt / (moving > .002 ? .08 : .25)));
   gl.uniform1f(u.uLin, lin ? 1 : 0); gl.uniform1f(u.uSteps, steps); gl.uniform1f(u.uFrame, fcount++ % 64);
   gl.uniform3f(u.uCam, cam[0], cam[1], cam[2]);
   gl.uniform3f(u.cLight, P.cLight[0], P.cLight[1], P.cLight[2]); gl.uniform3f(u.cZen, P.cZen[0], P.cZen[1], P.cZen[2]);
@@ -737,8 +740,13 @@ function frame(now) {
     gl.uniform3f(q.uCam, cam[0], cam[1], cam[2]);
     for (let i = 0; i < 6; i++) { const p = pokes[i]; pkA[i * 4] = p.x; pkA[i * 4 + 1] = p.y; pkA[i * 4 + 2] = p.s; pkB[i * 2] = p.vx; pkB[i * 2 + 1] = p.vy; }
     gl.uniform4fv(q.uPoke, pkA); gl.uniform2fv(q.uPokeV, pkB);
+    gl.uniform2f(q.uOff, 0, 0);
     gl.bindVertexArray(vaoP); gl.uniform1f(q.uLine, 0); gl.drawArrays(gl.POINTS, 0, n);
-    gl.bindVertexArray(vaoL); gl.uniform1f(q.uLine, 1); gl.drawArraysInstanced(gl.LINE_STRIP, 0, 6, Math.round(n * .14));
+    // a line is one pixel wide whatever the canvas; on a sharp canvas it is drawn two or three times side by side,
+    // so a trail keeps the width and the light it had
+    const lp = Math.max(1, Math.min(3, Math.round(kR)));
+    gl.bindVertexArray(vaoL); gl.uniform1f(q.uLine, 1); gl.uniform1f(q.uMin, kR / lp);
+    for (let i = 0; i < lp; i++) { const o = (i - (lp - 1) / 2) * 2; gl.uniform2f(q.uOff, o / pw, o / ph); gl.drawArraysInstanced(gl.LINE_STRIP, 0, 6, Math.round(n * .14)); }
     gl.bindVertexArray(vaoQ); gl.disable(gl.BLEND);
     gl.bindTexture(gl.TEXTURE_2D, pt.t); gl.generateMipmap(gl.TEXTURE_2D);
     ptN = n;
@@ -748,6 +756,7 @@ function frame(now) {
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dst.t); gl.uniform1i(U.uNeb, 0);
   if (ptOn) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pt.t); gl.activeTexture(gl.TEXTURE0); }
   gl.uniform1i(U.uPt, 1); gl.uniform1f(U.uPtOn, ptOn); gl.uniform1f(U.uBl, Math.max(0, Math.log2(cv.height / (H * refS))));
+  gl.uniform1f(U.uBk, ptOn ? Math.pow(NPT[0] / ptN, .4) : 1);   // more points give finer grain, not more haze
   gl.uniform2f(U.uRes, cv.width, cv.height); gl.uniform2f(U.uNRes, nw, nh); gl.uniform1f(U.uLin, lin ? 1 : 0);
   gl.uniform1f(U.uT, time); gl.uniform1f(U.uPulse, pulse); gl.uniform1f(U.uFlash, flash); gl.uniform1f(U.uRip, ripE);
   gl.uniform1f(U.uGT, gT); gl.uniform1f(U.uGB, gB); gl.uniform1f(U.uSep, P.sep); gl.uniform1f(U.uGround, P.ground);
@@ -762,7 +771,7 @@ function frame(now) {
   window.__frames = fcount;
   perf.cw = cv.width; perf.ch = cv.height; perf.nw = nw; perf.nh = nh; perf.steps = steps; perf.work = nw * nh * steps; perf.tier = tier; perf.lin = lin; perf.pts = ptOn ? ptN : 0; perf.dpr = devicePixelRatio || 1; perf.cls = devClass; perf.gpu = devGPU;
   if (hud && fcount < 3) showHud();
-  if (lastDraw) watch(now, now - lastDraw, performance.now() - j0); else { settle = 20; wT = now; }
+  if (lastDraw) watch(now, now - lastDraw, performance.now() - j0); else { settle = 20; settleEnd = now + 700; wT = now; }
   lastDraw = now;
 }
 let raf = 0;

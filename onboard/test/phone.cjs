@@ -16,7 +16,7 @@ const { chromium, devices } = require('/tmp/pw/node_modules/playwright');
   });
   const p = await ctx.newPage();
   p.on('console', m => console.log('C', m.text().slice(0, 600))); p.on('pageerror', e => console.log('E', e.message));
-  await p.goto(`http://127.0.0.1:${process.env.PORT || 8791}/onboard/index.html?fresh=1&stay=1&fps=2&perf=1&${qs}`);
+  await p.goto(`http://127.0.0.1:${process.env.PORT || 8791}/onboard/index.html?fresh=1&stay=1&fps=2&${qs}`);
   await p.waitForFunction(`window.__frames>=${+fr}`, null, { timeout: 540000 });
   console.log('perf', JSON.stringify(await p.evaluate(() => { const q = window.__perf; return { tier: q.tier, start: q.start, dpr: devicePixelRatio, canvas: q.cw + 'x' + q.ch, volume: q.nw + 'x' + q.nh, steps: q.steps, points: q.pts, cls: q.cls }; })));
   await p.screenshot({ path: out, timeout: 300000 });
