@@ -129,7 +129,7 @@ const FRAG = `
 precision highp float;
 uniform vec2 uRes,uNRes;
 uniform sampler2D uNeb,uPt;
-uniform float uPtOn;
+uniform float uPtOn,uBl;
 uniform float uT,uGT,uGB,uSep,uGround,uSunDef,uRiver,uHy,uPulse,uEnd,uHaze,uCloud,uWet,uSeam,uFlash,uRip,uLin;
 uniform vec4 uTerr,uRivS;
 uniform vec3 uSun,cLight,cHor,cZen,cGround;
@@ -171,13 +171,20 @@ vec3 scene(float x,float h){
   s=mix(s,mix(cGround*.6,hz,.2+.35*uHaze),smoothstep(px,-px,h-hB)*step(.0005,hB));
   return s;
 }
+// the volume buffer is small; it is scaled up with a cubic B-spline (four bilinear reads), which leaves no blocks or diamonds
+vec4 neb(vec2 uv){
+  vec2 st=uv*uNRes-.5,i=floor(st),f=st-i,f2=f*f,f3=f2*f;
+  vec2 w0=(1.-3.*f+3.*f2-f3)/6.,w1=(4.-6.*f2+3.*f3)/6.,w3=f3/6.,w2=1.-w0-w1-w3;
+  vec2 g0=w0+w1,g1=w2+w3,a=(i-.5+w1/g0)/uNRes,b=(i+1.5+w3/g1)/uNRes;
+  return g0.y*(g0.x*texture2D(uNeb,a)+g1.x*texture2D(uNeb,vec2(b.x,a.y)))+g1.y*(g0.x*texture2D(uNeb,vec2(a.x,b.y))+g1.x*texture2D(uNeb,b));
+}
 void main(){
   vec2 uv=gl_FragCoord.xy/uRes;float asp=uRes.x/uRes.y;
   vec2 p=(uv-.5)*2.;p.x*=asp;
   float y=p.y-uHy;
   float open=clamp(uGT/.6,0.,1.);
   // the volume, scaled up
-  vec2 tx=.6/uNRes;vec4 N=.25*(texture2D(uNeb,uv+tx)+texture2D(uNeb,uv-tx)+texture2D(uNeb,uv+vec2(tx.x,-tx.y))+texture2D(uNeb,uv+vec2(-tx.x,tx.y)));
+  vec4 N=neb(uv);
   vec3 nb=N.rgb;if(uLin<.5){nb*=nb;nb=-log(1.-min(nb,vec3(.996)))/1.5;}
   float vis=N.a;
   float lum=dot(nb,vec3(.3,.5,.2));
@@ -239,7 +246,7 @@ void main(){
   // the points of light, and their bloom from the smaller copies of the same picture
   if(uPtOn>.002){
     vec3 pt=texture2D(uPt,uv).rgb;
-    vec3 bl=texture2D(uPt,uv,1.5).rgb*.4+texture2D(uPt,uv,3.).rgb*.35+texture2D(uPt,uv,4.5).rgb*.3+texture2D(uPt,uv,6.).rgb*.3;
+    vec3 bl=texture2D(uPt,uv,1.5+uBl).rgb*.4+texture2D(uPt,uv,3.+uBl).rgb*.35+texture2D(uPt,uv,4.5+uBl).rgb*.3+texture2D(uPt,uv,6.+uBl).rgb*.3;
     col+=(pt+bl*.5)*uPtOn;
   }
   float gx=exp(-p.x*p.x*1.6/(asp*asp));
@@ -264,11 +271,11 @@ void main(){
 const PVS = `#version 300 es
 precision highp float;
 layout(location=0) in vec4 a;
-uniform float uFlow,uSpin,uAsp,uHy,uPx,uGather,uSeam,uGT,uGB,uPulse,uLine,uBright,uFlash,uT,uFade;
+uniform float uFlow,uSpin,uAsp,uHy,uPx,uK,uMin,uGather,uSeam,uGT,uGB,uPulse,uLine,uBright,uFlash,uT,uFade;
 uniform vec3 uCam;
 uniform vec4 uPoke[6];
 uniform vec2 uPokeV[6];
-out vec4 vC;
+out vec4 vC;out float vH;
 const float F=1.7,ZC=3.2;
 float hh(float x){return fract(sin(x*91.345+a.w*37.71)*43758.5453);}
 vec3 unframe(vec3 d){return d.x*vec3(.9,-.436,0.)+d.y*vec3(.301,.622,-.723)+d.z*vec3(.315,.651,.691);}
@@ -355,7 +362,7 @@ void main(){
     pos.x*=1.+1.5*uSeam;
   }
   vec3 q=pos-uCam;
-  if(q.z<.12){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;vC=vec4(0.);return;}
+  if(q.z<.12){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;vC=vec4(0.);vH=0.;return;}
   vec2 s=vec2(q.x,q.y)/q.z*F;s.y+=uHy;
   // the finger: points near it are pushed off, swung round it and dragged along with it; near points move most
   vec2 s0=s;float pd=clamp(2.8/q.z,.6,1.6);
@@ -372,7 +379,11 @@ void main(){
   float h=hh(7.),big=pow(hh(8.),14.);
   float zf=ZC-uCam.z;
   float raw=uPx*((.62+2.6*big)*3./q.z+abs(1./q.z-1./zf)*(kind>2.5?10.:3.5));
-  float sz=clamp(raw,1.,uPx*26.);
+  // raw and sz are real canvas pixels. rawR and szR are what the same point measured on the canvas the look was made on
+  // (1.5 to a CSS pixel): its light is worked out there and then spread over the pixels it really covers, so a sharper
+  // canvas shows the same picture with finer points, not a dimmer or a brighter one
+  float rawR=raw/uK,szR=clamp(rawR,1.,uPx/uK*26.);
+  float sz=clamp(raw,uMin,uPx*26.);
   gl_PointSize=sz;
   // colour: amber out in the disc, pale gold nearer the core, white for the brightest, a few cold blue ones
   float hc=hh(9.);
@@ -388,17 +399,20 @@ void main(){
   float pr=rr-uPulse;
   b*=1.+(kind>.25&&kind<.75?5.:kind<.25?2.2:4.)*exp(-pr*pr*30.)*max(0.,1.-uPulse*.24);
   b*=1.+4.*min(length(o),.5)+3.*uFlash;
-  float e=b*uBright*uFade*min(raw,1.)*min(raw,1.)/pow(sz,1.25);
+  float e=b*uBright*uFade*min(rawR,1.)*min(rawR,1.)/pow(szR,1.25);
+  vH=szR>6.?1.:0.;
+  float shR=szR>1.5?mix(.39,.61,vH):1.,sh=sz>1.5?mix(.39,.61,vH):1.;
+  if(uLine<.5)e*=szR*szR*shR*uK*uK/(sz*sz*sh);else e*=min(uK,3.);
   if(uLine>.5)e*=(1.-lag)*(1.-uSeam)*(kind>2.5?0.:kind>1.5?.55*smoothstep(1.3,2.6,q.z):kind>.75?0.:.4);
   vC=vec4(col*e,sz);
 }`;
 const PFS = `#version 300 es
 precision highp float;
 uniform float uLine;
-in vec4 vC;out vec4 oC;
+in vec4 vC;in float vH;out vec4 oC;
 void main(){
   float f=1.;
-  if(uLine<.5&&vC.a>1.5){vec2 c=gl_PointCoord-.5;float r2=dot(c,c)*4.;f=smoothstep(1.,vC.a>6.?.55:.0,r2);}
+  if(uLine<.5&&vC.a>1.5){vec2 c=gl_PointCoord-.5;float r2=dot(c,c)*4.;f=smoothstep(1.,vH>.5?.55:.0,r2);}
   oC=vec4(vC.rgb*f,1.);
 }`;
 
@@ -415,13 +429,36 @@ const snap = () => { for (const k in T) P[k] = Array.isArray(T[k]) ? T[k].slice(
 const cv = document.getElementById('c');
 let gl = null, U = {}, UB = {}, UP = {}, prP = null, vaoQ = null, vaoP = null, vaoL = null, pt = null, pw = 0, ph = 0, prC = null, prN = null, progOK = false, par = null, lin = false, fbo = [], carry = null, vtex = null, nw = 0, nh = 0, cur = 0, fresh = true, fcount = 0, W = 0, H = 0;
 // The ladder. c: canvas pixels per CSS pixel (never above the screen's own), mp: canvas megapixel cap,
-// n: volume buffer per CSS pixel, np: volume pixel cap, s: steps per ray. The page always starts on the lowest rung.
-const TIERS = [{ c: .75, mp: .45, n: .25, np: 30e3, s: 16 }, { c: 1, mp: .8, n: .3, np: 50e3, s: 20 }, { c: 1.25, mp: 1.2, n: .34, np: 75e3, s: 24 }, { c: 1.5, mp: 1.7, n: .4, np: 100e3, s: 24 }];
+// n: volume buffer per CSS pixel, np: volume pixel cap, s: steps per ray. The page starts on the rung its device is guessed to hold (startTier) and comes down if it does not.
+// The canvas (and with it the points, drawn at real pixel size) goes to the screen's own pixels on the upper rungs; only the
+// volume stays in a small buffer: it is soft anyway.
+const TIERS = [{ c: 1, mp: .6, n: .25, np: 30e3, s: 16 }, { c: 1.5, mp: 1.3, n: .3, np: 50e3, s: 20 }, { c: 2, mp: 2.6, n: .36, np: 80e3, s: 24 }, { c: 3, mp: 5.5, n: .45, np: 120e3, s: 24 }];
 const NPT = [100e3, 160e3, 240e3, 360e3];   // points of light on each rung
-const UNP = ['uFlow', 'uSpin', 'uAsp', 'uHy', 'uPx', 'uGather', 'uSeam', 'uGT', 'uGB', 'uPulse', 'uLine', 'uBright', 'uFlash', 'uT', 'uFade', 'uCam', 'uPoke', 'uPokeV'];
+const UNP = ['uFlow', 'uSpin', 'uAsp', 'uHy', 'uPx', 'uK', 'uMin', 'uGather', 'uSeam', 'uGT', 'uGB', 'uPulse', 'uLine', 'uBright', 'uFlash', 'uT', 'uFade', 'uCam', 'uPoke', 'uPokeV'];
 const LOCK = Q.has('tier') || Q.has('q');
-let tier = Q.has('tier') ? Math.max(0, Math.min(TIERS.length - 1, +Q.get('tier'))) : 0, ceil = TIERS.length - 1;
-const UN = ['uRes', 'uNRes', 'uNeb', 'uPt', 'uPtOn', 'uT', 'uGT', 'uGB', 'uSep', 'uGround', 'uSunDef', 'uRiver', 'uHy', 'uPulse', 'uEnd', 'uHaze', 'uCloud', 'uWet', 'uSeam', 'uFlash', 'uRip', 'uLin', 'uTerr', 'uRivS', 'uSun', 'cLight', 'cHor', 'cZen', 'cGround'];
+let tier = Q.has('tier') ? Math.max(0, Math.min(TIERS.length - 1, +Q.get('tier'))) : 0, ceil = TIERS.length - 1, classed = LOCK, devClass = LOCK ? 'locked' : '', devGPU = '';
+// Where to start, from what the device says about itself (a rough guess; the frame-time watch corrects it within a second or two).
+function startTier() {
+  let r = '';
+  try { const e = gl.getExtension('WEBGL_debug_renderer_info'); r = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || ''); } catch (e) {}
+  devGPU = r;
+  const ua = navigator.userAgent, dpr = devicePixelRatio || 1, cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 0;
+  const sw = Math.min(screen.width, screen.height), touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 1;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  if (Q.has('soft') || /swiftshader|llvmpipe|software|basic render/i.test(r)) return ['software', 0];
+  if (ios) {
+    if (/iPad|Macintosh/.test(ua)) return ['ipad', cores >= 6 ? 3 : 2];
+    // 3x screens 390 points wide or more are iPhone 12 and later (A14 and up; the 15 Pro is 393)
+    return dpr >= 3 && sw >= 390 ? ['iphone-12+', 3] : ['iphone-older', 2];
+  }
+  if (touch && /Android/i.test(ua)) {
+    if (/adreno \(tm\) (7[3-9]|8)\d|immortalis|mali-g7[1-9]\d|mali-g[6-9]1[05]|xclipse (9|[1-9]\d)/i.test(r)) return ['android-high', 3];
+    return cores >= 8 && (!mem || mem >= 6) ? ['android-mid', 2] : ['android-low', 1];
+  }
+  if (/apple m\d|apple gpu|nvidia|geforce|rtx|radeon (rx|pro)|\barc\b/i.test(r)) return ['desktop-gpu', 3];
+  return cores >= 4 ? ['desktop', 2] : ['desktop-low', 1];
+}
+const UN = ['uRes', 'uNRes', 'uNeb', 'uPt', 'uPtOn', 'uBl', 'uT', 'uGT', 'uGB', 'uSep', 'uGround', 'uSunDef', 'uRiver', 'uHy', 'uPulse', 'uEnd', 'uHaze', 'uCloud', 'uWet', 'uSeam', 'uFlash', 'uRip', 'uLin', 'uTerr', 'uRivS', 'uSun', 'cLight', 'cHor', 'cZen', 'cGround'];
 const UNB = ['uRes', 'uVol', 'uHist', 'uT', 'uSpin', 'uGT', 'uGB', 'uSep', 'uGround', 'uHy', 'uGlow', 'uSeam', 'uRip', 'uBlend', 'uSteps', 'uFrame', 'uAsp', 'uFlash', 'uLin', 'uCam', 'cLight', 'cZen'];
 
 // The noise volume, 64 cubed, tiling, made once in slices of a few milliseconds so the page never waits on it.
@@ -468,6 +505,7 @@ function initGL() {
   progOK = false; volDone = false; pt = null; pw = ph = 0; fbo = []; carry = null; nw = nh = 0; sync = null;
   gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
   if (!gl) return;   // no WebGL2: the page stays on its plain dark ground, the words and the flow still work
+  if (!classed) { classed = true; const c = startTier(); devClass = c[0]; tier = perf.start = c[1]; }
   par = gl.getExtension('KHR_parallel_shader_compile');
   lin = !Q.has('nofloat') && !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
   const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
@@ -553,12 +591,13 @@ function size() {
   const s = Q.has('q') ? +Q.get('q') : Math.min(devicePixelRatio || 1, R.c, Math.sqrt(R.mp * 1e6 / (W * H)));
   const cw = Math.max(2, Math.round(W * s)), ch = Math.max(2, Math.round(H * s));
   if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+  refS = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(1.7e6 / (W * H)));   // the canvas scale the look of the points was made on
   sizeNeb(); sizePt();
   baseHy = land ? 0 : .1;
   T.hy = baseHy + hyOff; T.sun[0] = sunFrac * W / H;
   if (!started) { P.hy = T.hy; P.sun[0] = T.sun[0]; }
 }
-let baseHy = .1, hyOff = 0, started = false, needSize = false;
+let baseHy = .1, hyOff = 0, started = false, needSize = false, refS = 1.5;
 const askSize = () => { needSize = true; };
 addEventListener('resize', askSize);
 addEventListener('orientationchange', () => { askSize(); setTimeout(askSize, 380); });
@@ -597,7 +636,7 @@ if (PERF) {
   hud.style.cssText = 'position:fixed;left:calc(env(safe-area-inset-left) + 6px);top:calc(env(safe-area-inset-top) + 6px);z-index:9;margin:0;padding:5px 7px;font:11px/1.35 ui-monospace,Menlo,monospace;letter-spacing:0;color:#dfe;background:rgba(0,0,0,.6);pointer-events:none;white-space:pre';
   document.body.appendChild(hud);
 }
-const perf = window.__perf = { tier, fps: 0, ms: 0, max: 0, js: 0, cw: 0, ch: 0, nw: 0, nh: 0, steps: 0, work: 0, busy: 0, log: [] };
+const perf = window.__perf = { tier, start: tier, fps: 0, ms: 0, max: 0, js: 0, cw: 0, ch: 0, nw: 0, nh: 0, steps: 0, work: 0, busy: 0, log: [] };
 
 const PULSE = Q.has('pt') ? +Q.get('pt') : -1, PB = Q.has('pb') ? +Q.get('pb') : 1, PK = Q.has('pk');
 const MINF = Q.has('fps') ? 1000 / +Q.get('fps') : 0;   // tests under software GL: leave the browser room between frames
@@ -605,6 +644,11 @@ let last = 0, acc = 0, moving = 0, lastDraw = 0, sync = null;
 // frame-time watch: one window is about a second of drawn frames
 let wN = 0, wSum = 0, wMax = 0, wJs = 0, wT = 0, settle = 0, good = 0, bad = 0, probe = 0, stalls = 0, rest = 0, restEnd = 0, restHold = 2500;
 const setTier = (t, why) => { if (t === tier) return; perf.log.push([Math.round(performance.now()), tier, t, why]); tier = t; needSize = true; settle = 30; good = bad = 0; wN = wSum = wMax = wJs = 0; };
+function showHud() {
+  if (!hud) return;
+  const d = devicePixelRatio || 1;
+  hud.textContent = `${perf.fps.toFixed(0)} fps  ${perf.ms.toFixed(1)} ms  max ${perf.max.toFixed(0)}  js ${perf.js.toFixed(2)}\nrung ${tier}/${TIERS.length - 1}${LOCK ? ' locked' : ''}  top ${ceil}  start ${perf.start}${rest ? '  resting' : ''}\ndpr ${+d.toFixed(2)}  canvas ${cv.width}x${cv.height} (${(cv.width / W).toFixed(2)}x)\nvolume ${nw}x${nh} x ${perf.steps} steps\npoints ${perf.pts || 0}\n${devClass}: ${devGPU.slice(0, 44)}\n${(perf.work / 1e6).toFixed(2)} M step-px/frame  gpu busy ${perf.busy}`;
+}
 function watch(now, gap, js) {
   if (settle > 0) { settle--; wT = now; return; }   // frames just after a start, a resize or a change of rung do not count
   // one frame far too long: go straight to the bottom; the second time, never climb back to where it happened
@@ -613,10 +657,10 @@ function watch(now, gap, js) {
   if (now - wT < 1000 || wN < 4) return;
   const avg = wSum / wN;
   perf.fps = 1000 / avg; perf.ms = avg; perf.max = wMax; perf.js = wJs / wN; perf.tier = tier;
-  if (hud) hud.textContent = `${perf.fps.toFixed(0)} fps  ${avg.toFixed(1)} ms  max ${wMax.toFixed(0)}  js ${perf.js.toFixed(2)}\nrung ${tier}/${TIERS.length - 1}${LOCK ? ' locked' : ''}  top ${ceil}${rest ? '  resting' : ''}\ncanvas ${cv.width}x${cv.height}\nvolume ${nw}x${nh} x ${perf.steps} steps\npoints ${perf.pts || 0}\n${(perf.work / 1e6).toFixed(2)} M step-px/frame  gpu busy ${perf.busy}`;
+  showHud();
   wN = wSum = wMax = wJs = 0; wT = now;
   if (LOCK || MINF) return;
-  // under 45 fps for two windows (or far under for one): step down. At 60 for three windows: try one step up;
+  // under 45 fps for two windows (or far under for one): step down. At 60 for one window (a second): try one step up;
   // if the step up does not hold, come back and stay.
   if (rest && now > restEnd) { rest = 0; bad = 0; good = 0; perf.log.push([Math.round(now), 0, 0, 'rest over']); return; }
   if (avg > 22.5) { bad++; good = 0; } else if (avg < 18.6) { good++; bad = 0; } else { good = 0; bad = 0; }
@@ -625,7 +669,7 @@ function watch(now, gap, js) {
   // too slow even on the lowest rung: draw less often, so the machine has most of its time free for the page itself
   // (for a while, then full rate is tried again; each time it has to come back, it stays longer)
   else if (bad >= 2 && tier === 0 && avg > 45 && !rest) { rest = Math.min(125, avg * 2); restHold = Math.min(60000, restHold * 2); restEnd = now + restHold; ptCut = true; perf.log.push([Math.round(now), 0, 0, 'rest ' + Math.round(rest)]); }
-  else if (good >= 3 && tier < ceil) { probe = 3; setTier(tier + 1, 'room'); }
+  else if (good >= 1 && tier < ceil) { probe = 3; setTier(tier + 1, 'room'); }
 }
 function frame(now) {
   raf = requestAnimationFrame(frame);
@@ -672,7 +716,8 @@ function frame(now) {
   const bump = P.ground < .01 && ripOn ? .045 * 4 * flash * (1 - flash) : 0, gT = P.gT + bump, gB = P.gB + bump * .8;
   gl.uniform1f(u.uGT, gT); gl.uniform1f(u.uGB, gB); gl.uniform1f(u.uSep, P.sep); gl.uniform1f(u.uGround, P.ground);
   gl.uniform1f(u.uHy, P.hy); gl.uniform1f(u.uGlow, glow); gl.uniform1f(u.uSeam, P.seam);
-  gl.uniform1f(u.uBlend, fresh ? 1 : moving > .002 ? .3 : .1);
+  // the history holds about a quarter of a second while the picture is still (the grain of few steps averages out), a twentieth while it changes
+  gl.uniform1f(u.uBlend, fresh ? 1 : 1 - Math.exp(-dt / (moving > .002 ? .05 : .25)));
   gl.uniform1f(u.uLin, lin ? 1 : 0); gl.uniform1f(u.uSteps, steps); gl.uniform1f(u.uFrame, fcount++ % 64);
   gl.uniform3f(u.uCam, cam[0], cam[1], cam[2]);
   gl.uniform3f(u.cLight, P.cLight[0], P.cLight[1], P.cLight[2]); gl.uniform3f(u.cZen, P.cZen[0], P.cZen[1], P.cZen[2]);
@@ -686,7 +731,7 @@ function frame(now) {
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     gl.uniform1f(q.uFlow, flow); gl.uniform1f(q.uT, time); gl.uniform1f(q.uSpin, spin); gl.uniform1f(q.uAsp, W / H); gl.uniform1f(q.uHy, P.hy);
-    gl.uniform1f(q.uPx, ph / 330); gl.uniform1f(q.uGather, P.gather); gl.uniform1f(q.uSeam, P.seam * ripE); gl.uniform1f(q.uGT, gT); gl.uniform1f(q.uGB, gB);
+    const kR = ph / (H * refS); gl.uniform1f(q.uPx, ph / 330); gl.uniform1f(q.uK, kR); gl.uniform1f(q.uMin, kR > 1.3 ? 2 : 1); gl.uniform1f(q.uGather, P.gather); gl.uniform1f(q.uSeam, P.seam * ripE); gl.uniform1f(q.uGT, gT); gl.uniform1f(q.uGB, gB);
     gl.uniform1f(q.uPulse, pT * 1.15); gl.uniform1f(q.uFlash, flash); gl.uniform1f(q.uFade, ptOn);
     gl.uniform1f(q.uBright, PB * Math.pow(NPT[0] / n, .6));
     gl.uniform3f(q.uCam, cam[0], cam[1], cam[2]);
@@ -702,7 +747,7 @@ function frame(now) {
   gl.useProgram(prC.pr); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dst.t); gl.uniform1i(U.uNeb, 0);
   if (ptOn) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pt.t); gl.activeTexture(gl.TEXTURE0); }
-  gl.uniform1i(U.uPt, 1); gl.uniform1f(U.uPtOn, ptOn);
+  gl.uniform1i(U.uPt, 1); gl.uniform1f(U.uPtOn, ptOn); gl.uniform1f(U.uBl, Math.max(0, Math.log2(cv.height / (H * refS))));
   gl.uniform2f(U.uRes, cv.width, cv.height); gl.uniform2f(U.uNRes, nw, nh); gl.uniform1f(U.uLin, lin ? 1 : 0);
   gl.uniform1f(U.uT, time); gl.uniform1f(U.uPulse, pulse); gl.uniform1f(U.uFlash, flash); gl.uniform1f(U.uRip, ripE);
   gl.uniform1f(U.uGT, gT); gl.uniform1f(U.uGB, gB); gl.uniform1f(U.uSep, P.sep); gl.uniform1f(U.uGround, P.ground);
@@ -715,7 +760,8 @@ function frame(now) {
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
   window.__frames = fcount;
-  perf.cw = cv.width; perf.ch = cv.height; perf.nw = nw; perf.nh = nh; perf.steps = steps; perf.work = nw * nh * steps; perf.tier = tier; perf.lin = lin; perf.pts = ptOn ? ptN : 0;
+  perf.cw = cv.width; perf.ch = cv.height; perf.nw = nw; perf.nh = nh; perf.steps = steps; perf.work = nw * nh * steps; perf.tier = tier; perf.lin = lin; perf.pts = ptOn ? ptN : 0; perf.dpr = devicePixelRatio || 1; perf.cls = devClass; perf.gpu = devGPU;
+  if (hud && fcount < 3) showHud();
   if (lastDraw) watch(now, now - lastDraw, performance.now() - j0); else { settle = 20; wT = now; }
   lastDraw = now;
 }
