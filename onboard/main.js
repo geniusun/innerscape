@@ -278,16 +278,16 @@ vec3 place(float lag,out float kind,out float rr,out float fade){
     float x=fract(a.x-(uFlow-lag*13.)*.006*(.6+.8*hh(1.)));
     // five arms, none like another: where it starts round the core, how tightly it winds, where it begins and ends, how wide
     float s=a.y,arm,u,wd;vec4 A;
-    if(s<.31){arm=0.;u=s/.31;A=vec4(0.,1.75,.2,3.1);wd=1.;}
-    else if(s<.52){arm=1.;u=(s-.31)/.21;A=vec4(2.45,1.3,.34,2.2);wd=.7;}
-    else if(s<.71){arm=2.;u=(s-.52)/.19;A=vec4(3.75,2.25,.26,2.7);wd=1.3;}
-    else if(s<.87){arm=3.;u=(s-.71)/.16;A=vec4(5.2,1.5,.8,3.2);wd=.55;}
+    if(s<.27){arm=0.;u=s/.27;A=vec4(0.,1.75,.2,3.1);wd=1.;}
+    else if(s<.49){arm=1.;u=(s-.27)/.22;A=vec4(2.1,1.3,.3,2.3);wd=.7;}
+    else if(s<.71){arm=2.;u=(s-.49)/.22;A=vec4(4.3,2.25,.58,2.7);wd=1.3;}
+    else if(s<.87){arm=3.;u=(s-.71)/.16;A=vec4(4.4,1.5,.8,3.2);wd=.55;}
     else{arm=4.;u=(s-.87)/.13;A=vec4(1.2,2.7,1.05,2.6);wd=.85;}
     float r=A.z+(A.w-A.z)*pow(x,1.3);
     float g=(u+hh(2.)+hh(3.))/1.5-1.;g*=abs(g)+.3;
     // an arm is broken along its length: knots, and stretches where it thins out and its stars scatter
     float cl=smoothstep(-.55,.35,sin(r*4.7+arm*2.1)+.7*sin(r*11.3+arm*5.)+.4*sin(r*1.9+arm*3.3));
-    float wid=(k<.17?.2:k<.4?.6:1.6)*wd*mix(2.6,1.,cl);
+    float wid=(k<.17?.2:k<.4?.6:1.6)*wd*mix(2.1,1.,cl);
     float ang=A.y*log(r*1.8+.1)-uSpin+A.x+.22*sin(r*2.3+arm*1.7)+g*wid*(.55+.5/(.4+r));
     // some of each arm peels off part way out as a spur with a different winding
     float rb=mix(A.z,A.w,.32+.3*fract(arm*.37+.2));
@@ -296,16 +296,16 @@ vec3 place(float lag,out float kind,out float rr,out float fade){
     float y=(hh(4.)+hh(5.)-1.)*(.035+.075*r);
     d=vec3(r*cos(ang),y,r*sin(ang));
     d+=.035*sin(vec3(a.z*40.,a.x*31.,a.y*23.)+(uT-lag*13.)*vec3(.31,.27,.36));
-    kind=k<.4?0.:.5;fade=smoothstep(0.,.05,x)*smoothstep(1.,.86,x)*(k<.4?.3+.9*cl:1.);
+    kind=k<.4?0.:.5;fade=smoothstep(0.,.05,x)*smoothstep(1.,.86,x)*(k<.4?.35+.9*cl:1.);
   }else if(k<.66){
     // clusters between the arms: a few dozen knots of stars, each its own size, turning with the disc
     float ci=floor(a.y*28.),h1=fract(sin(ci*12.9898+1.)*43758.5),h2=fract(sin(ci*78.233+2.)*24634.6),h3=fract(sin(ci*39.34+3.)*9631.7);
     float rc=.45+2.5*h1,th=h2*6.28318-uSpin*(.8+.4*h3);
     float cz=a.z*2.-1.,sz=sqrt(1.-cz*cz),t2=fract(a.y*28.)*6.28318;
-    float sr=(.03+.17*h3*h3)*pow(a.x,1.5);
+    float sr=(.035+.2*h3*h3)*pow(a.x,.85);
     d=vec3(rc*cos(th),(h3-.5)*.14*rc,rc*sin(th))+sr*vec3(sz*cos(t2),cz*.7,sz*sin(t2));
     d+=.02*sin(vec3(a.z*40.,a.x*31.,a.y*23.)+(uT-lag*13.)*vec3(.31,.27,.36));
-    kind=.5;fade=.55+.9*h2;
+    kind=.5;fade=.25+.6*h2;
   }else if(k<.8){
     // the core is not a ball: a short lopsided bar with three unequal knots beside it
     float r=.03+.5*pow(a.x,1.9);
@@ -315,15 +315,15 @@ vec3 place(float lag,out float kind,out float rr,out float fade){
     float kn=hh(13.);
     if(hh(12.)<.36){
       vec3 c=kn<.45?.25*e+.13*f:kn<.8?-.36*e-.08*f:-.05*e+.3*f;c.y=(kn-.5)*.08;
-      d=c+d*(kn<.45?.26:kn<.8?.34:.2);
-    }else d+=e*(dot(d,e)*.75+.06)-f*dot(d,f)*.2;
+      d=c+d*(kn<.45?.42:kn<.8?.6:.3);
+    }else d+=e*(max(dot(d,e),0.)*1.1+.05)+f*max(dot(d,f),0.)*.35;
     kind=1.;
   }
   // dark lanes wind through disc and core on their own spiral, cutting across the arms
   if(k<.8){
     float rd=length(d.xz),sl=atan(d.z,d.x)+uSpin-2.05*log(rd*1.8+.1);
     float dl=abs(sin(sl*1.5+1.1*sin(sl+1.)+.8*sin(rd*2.9)));
-    fade*=mix(.07,1.,smoothstep(.02,.26,dl));
+    fade*=mix(.07,1.,smoothstep(.02,.17,dl));
   }
   if(k<.8){}
   else if(k<.87){
@@ -362,6 +362,7 @@ void main(){
   for(int i=0;i<6;i++){
     vec4 k=uPoke[i];if(k.z<.003)continue;
     vec2 v=s-k.xy;float dd=dot(v,v),f=k.z*exp(-dd*24.)*pd;
+    if(kind>.75&&kind<1.5)f*=.3;
     float an=f*1.15,ca=cos(an),sa=sin(an);
     v=vec2(ca*v.x-sa*v.y,sa*v.x+ca*v.y);
     s=k.xy+v+v/sqrt(dd+.004)*.075*f+uPokeV[i]*.045*f;
@@ -380,7 +381,7 @@ void main(){
   float blue=step(kind<.25?.9:kind>2.5?.72:.96,hh(10.));
   col=mix(col,vec3(.5,.74,1.),blue);
   float b=.05+3.2*pow(h,6.)+5.*big;
-  if(kind<.25)b*=a.w<.17?.2:.3;else if(kind<.75)b*=.42;else if(kind<1.5){b*=.2;col=mix(vec3(1.,.8,.5),vec3(1.,.96,.88),hc);}
+  if(kind<.25)b*=a.w<.17?.34:.42;else if(kind<.75)b*=.42;else if(kind<1.5){b*=.2;col=mix(vec3(1.,.8,.5),vec3(1.,.96,.88),hc);}
   else if(kind<2.5)b*=1.5;else b*=.55*min(1.,3.5/(q.z*q.z)+.25);
   b*=fade;
   // the pulse: a ring of light running out from the core through everything
@@ -656,7 +657,7 @@ function frame(now) {
   if (!gl || NOR || !volDone || !fbo.length || gl.isContextLost() || !progReady()) return;
   // every eleven seconds a ring of light leaves the core; the core itself swells as it goes
   const pT = PULSE >= 0 ? PULSE : time % 11, ptOn = pt && P.pt > .004 ? P.pt : 0;
-  const ripE = 1 - Math.pow(1 - rip, 3), glow = P.glow * (.9 + .1 * Math.sin(time * .55)) * (1 + .55 * ptOn * Math.exp(-pT * 1.3)) * (1 + 1.5 * P.swirl * (1 - P.gather));
+  const ripE = 1 - Math.pow(1 - rip, 3), glow = P.glow * (.9 + .1 * Math.sin(time * .55)) * (1 + .55 * ptOn * Math.exp(-pT * 1.3)) * (1 + 1.1 * P.swirl * (1 - P.gather));
   // the camera starts far out and comes in, then drifts inside the cloud, very slowly; once the seam is there it holds level with it
   const off = P.swirl * (1 - P.gather);   // the core sits off the middle of the screen until the points are called in
   const cam = [.34 * off + .3 * Math.sin(time * .045) * (.35 + .65 * P.swirl) + .22 * tX * P.swirl, .2 * off + .14 * Math.sin(time * .033 + 1) * P.swirl + .16 * tY * P.swirl, .3 * Math.sin(time * .021 + 2) - (1 + 2.8 * Math.exp(-time / 6.5)) * P.swirl * (1 - P.gather)];
