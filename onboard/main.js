@@ -280,6 +280,7 @@ out vec4 vC;out float vH;
 const float F=1.7,ZC=3.2;
 float hh(float x){return fract(sin(x*91.345+a.w*37.71)*43758.5453);}
 vec3 unframe(vec3 d){return d.x*vec3(.9,-.436,0.)+d.y*vec3(.301,.622,-.723)+d.z*vec3(.315,.651,.691);}
+float gZo,gSh;
 vec3 place(float lag,out float kind,out float rr,out float fade){
   float k=a.w;vec3 d;fade=1.;
   if(k<.56){
@@ -346,6 +347,21 @@ vec3 place(float lag,out float kind,out float rr,out float fade){
     float cz=a.z*2.-1.,sz=sqrt(1.-cz*cz),th=a.y*6.28318-(uFlow-lag*4.)*.02;
     d=r*vec3(sz*cos(th),cz*.8,sz*sin(th));kind=3.;
   }
+  // the same cloud again and again at other sizes, one inside the other (seven shells, .8 to 3 times): the camera sits
+  // among the outer ones. The shells drift away from the eye, the wide ones fastest, and come round to the front again.
+  float sh=hh(20.),S=1.,w=.06;
+  if(k>=.87){S=1.;w=.8;}
+  else if(sh<.4){}
+  else if(sh<.49){S=.8;w=.12;}
+  else if(sh<.61){S=1.3;w=.3;}
+  else if(sh<.72){S=1.6;w=.45;}
+  else if(sh<.82){S=1.9;w=.6;}
+  else if(sh<.92){S=2.5;w=.8;}
+  else{S=3.;w=1.;}
+  float u=fract(hh(21.)+(uT-lag*13.)*.012*(.4+.6*w));
+  gZo=(u-.42)*7.5*w;gSh=S;
+  fade*=smoothstep(0.,.1,u)*smoothstep(1.,.84,u);
+  d*=S;
   rr=length(d);
   return d;
 }
@@ -356,6 +372,7 @@ void main(){
   // after the button: everything draws in toward the core
   d*=mix(1.,kind>2.5?.86:.62,uGather*(1.-.5*uSeam));
   vec3 pos=vec3(0.,0.,ZC)+unframe(d);
+  pos.z+=gZo*(1.-uSeam);
   // the tear: the points are pressed flat against the two lips and thrown out sideways along them
   if(uSeam>.001){
     float g=(pos.y>0.?max(uGT,0.):max(uGB,0.))*(1.+2.2*clamp(1.-pos.z/ZC,0.,1.))*max(pos.z,.3)/F;
