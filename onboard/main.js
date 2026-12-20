@@ -1,4 +1,4 @@
-// 混沌初开: one full-screen shader (chaos, the seam, what shows through it) and a short interview that opens it.
+// 混沌初开: nested shells of points for the opening, then one full-screen shader (the seam, what shows through it), and a short interview that opens it.
 import * as A from './almanac.js';
 
 const Q = new URLSearchParams(location.search);
@@ -129,7 +129,7 @@ const FRAG = `
 precision highp float;
 uniform vec2 uRes,uNRes;
 uniform sampler2D uNeb,uPt;
-uniform float uPtOn,uBl,uBk;
+uniform float uPtOn,uBl,uBk,uNebK;
 uniform float uT,uGT,uGB,uSep,uGround,uSunDef,uRiver,uHy,uPulse,uEnd,uHaze,uCloud,uWet,uSeam,uFlash,uRip,uLin;
 uniform vec4 uTerr,uRivS;
 uniform vec3 uSun,cLight,cHor,cZen,cGround;
@@ -184,7 +184,7 @@ void main(){
   float y=p.y-uHy;
   float open=clamp(uGT/.6,0.,1.);
   // the volume, scaled up
-  vec4 N=neb(uv);
+  vec4 N=uNebK>.002?neb(uv)*uNebK:vec4(0.);
   vec3 nb=N.rgb;if(uLin<.5){nb*=nb;nb=-log(1.-min(nb,vec3(.996)))/1.5;}
   float vis=N.a;
   float lum=dot(nb,vec3(.3,.5,.2));
@@ -263,201 +263,56 @@ void main(){
 }`;
 
 
-// The opening: a few hundred thousand points of light in the same space as the volume (same camera, same disc, same arms).
-// Nothing is simulated: where a point is follows from four random numbers and the time, so any count costs one draw call.
-// Disc and arm points drift inward along the arms, a bulge turns round the core, streamers ride tilted orbits and a wide
-// halo gives depth; points off the focal distance swell into soft discs. A second call draws some of them again as lines
-// through where they were over the last seconds, six points along the real path: the light trails.
+// The opening: one plain shape (a thin ring), drawn on an off-screen canvas and turned into a cloud of points, each at a
+// random depth. The same cloud is drawn seven times, at .8 / 1 / 1.3 / 1.6 / 1.9 / 2.5 / 3 times the size, one inside the
+// other. Every point turns a small circle of its own, all of them drift away into the depth and come back at the front,
+// and the whole turns very slowly about the line of sight. One colour, one soft round dot, added over black.
 const PVS = `#version 300 es
 precision highp float;
-layout(location=0) in vec4 a;
-layout(location=1) in vec4 b;   // where this point stands in the mountain: x, height, depth, how bright that spot of the picture is
-uniform float uFlow,uSpin,uAsp,uHy,uPx,uK,uMin,uGather,uSeam,uGT,uGB,uPulse,uLine,uBright,uFlash,uT,uFade,uForm;
+layout(location=0) in vec4 a;   // x, y in the shape, depth, one random number
+uniform float uT,uAng,uAsp,uHy,uPx,uS,uV,uZ,uFlow,uSeam,uGT,uGB,uBright,uFade,uKick,uGather;
 uniform vec3 uCam;
-uniform vec4 uPoke[6];
-uniform vec2 uPokeV[6];
-uniform vec2 uOff;
-out vec4 vC;out float vH;
-const float F=1.7,ZC=3.2;
-float hh(float x){return fract(sin(x*91.345+a.w*37.71)*43758.5453);}
-vec3 unframe(vec3 d){return d.x*vec3(.9,-.436,0.)+d.y*vec3(.301,.622,-.723)+d.z*vec3(.315,.651,.691);}
-float gZo,gSh,gUf;
-vec3 place(float lag,out float kind,out float rr,out float fade){
-  float k=a.w;vec3 d;fade=1.;
-  if(k<.56){
-    float x=fract(a.x-(uFlow-lag*13.)*.006*(.6+.8*hh(1.)));
-    // five arms, none like another: where it starts round the core, how tightly it winds, where it begins and ends, how wide
-    float s=a.y,arm,u,wd;vec4 A;
-    if(s<.27){arm=0.;u=s/.27;A=vec4(0.,1.75,.2,3.1);wd=1.;}
-    else if(s<.49){arm=1.;u=(s-.27)/.22;A=vec4(2.1,1.3,.3,2.3);wd=.7;}
-    else if(s<.71){arm=2.;u=(s-.49)/.22;A=vec4(4.3,2.25,.58,2.7);wd=1.3;}
-    else if(s<.87){arm=3.;u=(s-.71)/.16;A=vec4(4.4,1.5,.8,3.2);wd=.55;}
-    else{arm=4.;u=(s-.87)/.13;A=vec4(1.2,2.7,1.05,2.6);wd=.85;}
-    float r=A.z+(A.w-A.z)*pow(x,1.3);
-    float g=(u+hh(2.)+hh(3.))/1.5-1.;g*=abs(g)+.3;
-    // an arm is broken along its length: knots, and stretches where it thins out and its stars scatter
-    float cl=smoothstep(-.55,.35,sin(r*4.7+arm*2.1)+.7*sin(r*11.3+arm*5.)+.4*sin(r*1.9+arm*3.3));
-    float wid=(k<.17?.2:k<.4?.6:1.6)*wd*mix(2.1,1.,cl);
-    float ang=A.y*log(r*1.8+.1)-uSpin+A.x+.22*sin(r*2.3+arm*1.7)+g*wid*(.55+.5/(.4+r));
-    // some of each arm peels off part way out as a spur with a different winding
-    float rb=mix(A.z,A.w,.32+.3*fract(arm*.37+.2));
-    if(hh(11.)<.34&&r>rb)ang-=(arm==1.||arm==3.?-1.1:.95)*log(r/rb)*(1.+.5*g);
-    r*=1.+.2*cos(ang+uSpin-1.);
-    float y=(hh(4.)+hh(5.)-1.)*(.035+.075*r);
-    d=vec3(r*cos(ang),y,r*sin(ang));
-    d+=.035*sin(vec3(a.z*40.,a.x*31.,a.y*23.)+(uT-lag*13.)*vec3(.31,.27,.36));
-    kind=k<.4?0.:.5;fade=smoothstep(0.,.05,x)*smoothstep(1.,.86,x)*(k<.4?.35+.9*cl:1.);
-  }else if(k<.66){
-    // clusters between the arms: a few dozen knots of stars, each its own size, turning with the disc
-    float ci=floor(a.y*28.),h1=fract(sin(ci*12.9898+1.)*43758.5),h2=fract(sin(ci*78.233+2.)*24634.6),h3=fract(sin(ci*39.34+3.)*9631.7);
-    float rc=.45+2.5*h1,th=h2*6.28318-uSpin*(.8+.4*h3);
-    float cz=a.z*2.-1.,sz=sqrt(1.-cz*cz),t2=fract(a.y*28.)*6.28318;
-    float sr=(.035+.2*h3*h3)*pow(a.x,.85);
-    d=vec3(rc*cos(th),(h3-.5)*.14*rc,rc*sin(th))+sr*vec3(sz*cos(t2),cz*.7,sz*sin(t2));
-    d+=.02*sin(vec3(a.z*40.,a.x*31.,a.y*23.)+(uT-lag*13.)*vec3(.31,.27,.36));
-    kind=.5;fade=.25+.6*h2;
-  }else if(k<.8){
-    // the core is not a ball: a short lopsided bar with three unequal knots beside it
-    float r=.03+.5*pow(a.x,1.9);
-    float th=a.y*6.28318+(uFlow-lag*.8)*.22/(.12+r),cz=a.z*2.-1.,sz=sqrt(1.-cz*cz);
-    d=r*vec3(sz*cos(th),cz*.5,sz*sin(th));
-    float b0=.9-uSpin;vec3 e=vec3(cos(b0),0.,sin(b0)),f=vec3(-e.z,0.,e.x);
-    float kn=hh(13.);
-    if(hh(12.)<.36){
-      vec3 c=kn<.45?.25*e+.13*f:kn<.8?-.36*e-.08*f:-.05*e+.3*f;c.y=(kn-.5)*.08;
-      d=c+d*(kn<.45?.42:kn<.8?.6:.3);
-    }else d+=e*(max(dot(d,e),0.)*1.1+.05)+f*max(dot(d,f),0.)*.35;
-    kind=1.;
-  }
-  // dark lanes wind through disc and core on their own spiral, cutting across the arms
-  if(k<.8){
-    float rd=length(d.xz),sl=atan(d.z,d.x)+uSpin-2.05*log(rd*1.8+.1);
-    float dl=abs(sin(sl*1.5+1.1*sin(sl+1.)+.8*sin(rd*2.9)));
-    fade*=mix(.07,1.,smoothstep(.02,.17,dl));
-  }
-  if(k<.8){}
-  else if(k<.87){
-    float r=.45+3.1*a.x;
-    float w=.5/pow(r,1.5),th=a.y*50.+uFlow*w-lag*min(.5,w*4.5);
-    float inc=(a.z-.5)*(a.z-.5)*sign(a.z-.5)*1.8,nd=hh(6.)*6.28318;
-    vec3 o=r*vec3(cos(th),0.,sin(th));
-    o=vec3(o.x,-o.z*sin(inc),o.z*cos(inc));
-    d=vec3(o.x*cos(nd)-o.z*sin(nd),o.y,o.x*sin(nd)+o.z*cos(nd));kind=2.;
-  }else{
-    float r=.9+4.4*pow(a.x,.75);
-    float cz=a.z*2.-1.,sz=sqrt(1.-cz*cz),th=a.y*6.28318-(uFlow-lag*4.)*.02;
-    d=r*vec3(sz*cos(th),cz*.8,sz*sin(th));kind=3.;
-  }
-  // the same cloud again and again at other sizes, one inside the other (seven shells, .8 to 3 times): the camera sits
-  // among the outer ones. The shells drift away from the eye, the wide ones fastest, and come round to the front again.
-  float sh=hh(20.),S=1.,w=.06;
-  if(k>=.87){S=1.;w=.8;}
-  else if(sh<.4){}
-  else if(sh<.49){S=.8;w=.12;}
-  else if(sh<.61){S=1.3;w=.3;}
-  else if(sh<.72){S=1.6;w=.45;}
-  else if(sh<.82){S=1.9;w=.6;}
-  else if(sh<.92){S=2.5;w=.8;}
-  else{S=3.;w=1.;}
-  float u=fract(hh(21.)+(uT-lag*13.)*.012*(.4+.6*w));
-  gZo=(u-.42)*7.5*w;gSh=S;
-  gUf=smoothstep(0.,.1,u)*smoothstep(1.,.84,u);fade*=gUf;
-  d*=S;
-  rr=length(d);
-  return d;
-}
+out vec3 vC;
+const float F=1.7,ZC=3.2,R0=.42;
 void main(){
-  float kind,rr,fade,tw=b.w;vec3 tb=b.xyz;
-  float lag=uLine>.5?float(gl_VertexID)*.2:0.;
-  vec3 d=place(lag,kind,rr,fade);
-  // after the button: everything draws in toward the core
-  d*=mix(1.,kind>2.5?.86:.62,uGather*(1.-.5*uSeam));
-  vec3 pos=vec3(0.,0.,ZC)+unframe(d);
-  pos.z+=gZo*(1.-uSeam);
-  // her mountain: every point but the far halo has a place in it. The picture is repeated at the seven sizes about the foot
-  // of the road (so the road stays one straight line through all of them), the wide copies nearer the eye. A point leaves
-  // when its turn comes, is thrown wide and falls into place.
-  float fe=0.;
-  if(uForm>.0005&&kind<2.5){
-    float f=clamp((uForm-lag*.05)*1.6-hh(22.)*.6,0.,1.);fe=f*f*f*(f*(f*6.-15.)+10.);
-    float Sf=1.+(gSh-1.)*.42;
-    vec3 tg=vec3(tb.x*1.25*Sf,tb.y*1.45*Sf-.78,ZC+tb.z*.22*(1.-.7*tw)-(gSh-1.)*.75+gZo*.3);
-    vec3 nn=normalize(vec3(hh(23.),hh(24.),hh(25.))-.5);
-    pos=mix(pos,tg,fe)+nn*sin(3.14159*fe)*(.35+.9*hh(26.));
-  }
-  // the tear: the points are pressed flat against the two lips and thrown out sideways along them
+  float ph=a.w*6.2832+uS*2.,h2=fract(a.w*7.13+uS*.31),h3=fract(a.w*13.7+uS*.53);
+  float c=cos(uAng),s=sin(uAng);
+  vec2 xy=mat2(c,s,-s,c)*a.xy*1.4*R0;
+  xy+=.012*vec2(cos(uT*.9+ph),sin(uT*.9+ph));
+  xy*=uS*(1.-.1*uGather);
+  float u=fract(a.z+uS*.37+uFlow*uV);
+  // each shell stands at its own depth, the wide ones nearest; its points run through a shallow band of depth there, front to back
+  vec3 pos=vec3(xy,uZ*(1.+(u-.4)*.17));
+  // the tear: the rings are pressed flat against its two lips and drawn out sideways along them
   if(uSeam>.001){
     float g=(pos.y>0.?max(uGT,0.):max(uGB,0.))*(1.+2.2*clamp(1.-pos.z/ZC,0.,1.))*max(pos.z,.3)/F;
-    pos.y=sign(pos.y)*(abs(pos.y)*(1.-.82*uSeam)+g*1.15+.004*uSeam);
+    pos.y=sign(pos.y)*(abs(pos.y)*(1.-.9*uSeam)+g*1.15+.004*uSeam);
     pos.x*=1.+1.5*uSeam;
   }
   vec3 q=pos-uCam;
-  if(q.z<.12){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;vC=vec4(0.);vH=0.;return;}
-  vec2 s=vec2(q.x,q.y)/q.z*F;s.y+=uHy;
-  // the finger: points near it are pushed off, swung round it and dragged along with it; near points move most
-  vec2 s0=s;float pd=clamp(2.8/q.z,.6,1.6);
-  for(int i=0;i<6;i++){
-    vec4 k=uPoke[i];if(k.z<.003)continue;
-    vec2 v=s-k.xy;float dd=dot(v,v),f=k.z*exp(-dd*24.)*pd;
-    if(kind>.75&&kind<1.5)f*=.3;
-    float an=f*1.15,ca=cos(an),sa=sin(an);
-    v=vec2(ca*v.x-sa*v.y,sa*v.x+ca*v.y);
-    s=k.xy+v+v/sqrt(dd+.004)*.075*f+uPokeV[i]*.045*f;
-  }
-  vec2 o=s-s0;
-  gl_Position=vec4(s.x/uAsp+uOff.x,s.y+uOff.y,0.,1.);
-  float h=hh(7.),big=pow(hh(8.),14.);
-  float zf=ZC-uCam.z;
-  float raw=uPx*((.62+2.6*big)*3./q.z+abs(1./q.z-1./zf)*(kind>2.5?10.:3.5));
-  // raw and sz are real canvas pixels. rawR and szR are what the same point measured on the canvas the look was made on
-  // (1.5 to a CSS pixel): its light is worked out there and then spread over the pixels it really covers, so a sharper
-  // canvas shows the same picture with finer points, not a dimmer or a brighter one
-  float rawR=raw/uK,szR=clamp(rawR,1.,uPx/uK*26.);
-  float sz=clamp(raw,uMin,uPx*26.);
-  gl_PointSize=sz;
-  // colour: amber out in the disc, pale gold nearer the core, white for the brightest, a few cold blue ones
-  float hc=hh(9.);
-  vec3 col=mix(vec3(1.,.5,.2),vec3(1.,.76,.44),smoothstep(2.6,.5,rr));
-  col=mix(col,vec3(1.,.95,.86),pow(hc,3.)*.9);
-  float blue=step(kind<.25?.9:kind>2.5?.72:.96,hh(10.));
-  col=mix(col,vec3(.5,.74,1.),blue);
-  float bw=tw;
-  float b=.05+3.2*pow(h,6.)+5.*big;
-  float b0=b;
-  if(kind<.25)b*=a.w<.17?.34:.42;else if(kind<.75)b*=.42;else if(kind<1.5){b*=.2;col=mix(vec3(1.,.8,.5),vec3(1.,.96,.88),hc);}
-  else if(kind<2.5)b*=1.5;else b*=.55*min(1.,3.5/(q.z*q.z)+.25);
-  b*=fade;
-  // in the mountain: the road and the house are pale and bright, the slopes amber and thin; the copies round it are fainter
-  if(fe>0.){
-    float on=gSh==1.?1.:mix(.55,.12,smoothstep(.5,.7,bw));   // the copies carry the slopes and the tree line, hardly the road and the house
-    b=mix(b,b0*gUf*on*(.14+1.*bw*bw),fe);
-    col=mix(col,mix(mix(vec3(1.,.55,.24),vec3(1.,.8,.5),smoothstep(.15,.6,bw)),vec3(1.,.95,.84),smoothstep(.7,.95,bw)),fe*(1.-blue));
-  }
-  // the pulse: a ring of light running out from the core through everything
-  float pr=rr-uPulse;
-  b*=1.+(kind>.25&&kind<.75?5.:kind<.25?2.2:4.)*exp(-pr*pr*30.)*max(0.,1.-uPulse*.24)*(1.-fe);
-  b*=1.+4.*min(length(o),.5)+3.*uFlash;
-  float e=b*uBright*uFade*min(rawR,1.)*min(rawR,1.)/pow(szR,1.25);
-  vH=szR>6.?1.:0.;
-  float shR=szR>1.5?mix(.39,.61,vH):1.,sh=sz>1.5?mix(.39,.61,vH):1.;
-  if(uLine<.5)e*=szR*szR*shR*uK*uK/(sz*sz*sh);else e*=uMin;   // uMin, for a line: the canvas scale over the number of times the line is drawn side by side
-  if(uLine>.5)e*=(1.-lag)*(1.-uSeam)*(kind>2.5?0.:kind>1.5?.55*smoothstep(1.3,2.6,q.z):kind>.75?0.:.4);
-  vC=vec4(col*e,sz);
+  if(q.z<.15){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;vC=vec3(0.);return;}
+  vec2 sc=q.xy/q.z*F;sc.y+=uHy;
+  gl_Position=vec4(sc.x/uAsp,sc.y,0.,1.);
+  float near=ZC/q.z;
+  float sz=uPx*4.4*(.75+.5*h2)*near;
+  gl_PointSize=clamp(sz,2.,uPx*22.);
+  // a point lights up as it comes in at the front of its shell and dims as it sinks through it
+  float e=(.4+.8*h3*h3)*smoothstep(0.,.14,u)*smoothstep(1.,.4,u)*1.5*min(1.,sz*sz/4.)*mix(.7,1.,smoothstep(.6,1.4,near));
+  e*=min(1.,36./(sz*sz/(uPx*uPx)));   // a point that comes right up to the eye thins out, it does not become a disc
+  vec3 col=mix(vec3(1.,.74,.4),vec3(1.,.93,.78),uKick);
+  vC=col*e*uBright*uFade*(1.+1.5*uKick);
 }`;
 const PFS = `#version 300 es
 precision highp float;
-uniform float uLine;
-in vec4 vC;in float vH;out vec4 oC;
-void main(){
-  float f=1.;
-  if(uLine<.5&&vC.a>1.5){vec2 c=gl_PointCoord-.5;float r2=dot(c,c)*4.;f=smoothstep(1.,vH>.5?.55:.0,r2);}
-  oC=vec4(vC.rgb*f,1.);
-}`;
+uniform sampler2D uDot;
+in vec3 vC;out vec4 oC;
+void main(){oC=vec4(vC*texture(uDot,gl_PointCoord).r,1.);}`;
+const SHELLS = [.8, 1, 1.3, 1.6, 1.9, 2.5, 3];
 
 // current values ease toward targets; the look of every step is just a set of targets
 const P = {
   gT: -.05, gB: -.05, swirl: 1, sep: 0, ground: 0, sunDef: 0, river: 0, hy: .1, end: 0, haze: .3, cloud: .15, wet: .35, glow: 1, seam: 0, gather: 0, pt: 1,
-  terr: [0, 0, 0, 0], rivS: [1.1, 0, .35, 0], sun: [0, .02, .05], cLight: [1, .84, .6], cHor: [.95, .78, .55], cZen: [.2, .4, .5], cGround: [.1, .13, .1],
+  neb: 0, terr: [0, 0, 0, 0], rivS: [1.1, 0, .35, 0], sun: [0, .02, .05], cLight: [1, .84, .6], cHor: [.95, .78, .55], cZen: [.2, .4, .5], cGround: [.1, .13, .1],
 };
 const T = JSON.parse(JSON.stringify(P));
 let pulse = 1, flash = 0, time = +(Q.get('t') || 0), spin = time * .04, sunFrac = 0, rip = 0, ripOn = false;
@@ -465,14 +320,14 @@ const set = o => { for (const k in o) T[k] = Array.isArray(o[k]) ? o[k].slice() 
 const snap = () => { for (const k in T) P[k] = Array.isArray(T[k]) ? T[k].slice() : T[k]; pulse = 1; flash = 0; rip = ripOn ? 1 : 0; fresh = true; };
 
 const cv = document.getElementById('c');
-let gl = null, U = {}, UB = {}, UP = {}, prP = null, vaoQ = null, vaoP = null, vaoL = null, pt = null, pw = 0, ph = 0, prC = null, prN = null, progOK = false, par = null, lin = false, fbo = [], carry = null, vtex = null, nw = 0, nh = 0, cur = 0, fresh = true, fcount = 0, W = 0, H = 0;
+let gl = null, U = {}, UB = {}, UP = {}, prP = null, vaoQ = null, vaoP = null, dotTex = null, nebOn = false, pt = null, pw = 0, ph = 0, prC = null, prN = null, progOK = false, par = null, lin = false, fbo = [], carry = null, vtex = null, nw = 0, nh = 0, cur = 0, fresh = true, fcount = 0, W = 0, H = 0;
 // The ladder. c: canvas pixels per CSS pixel (never above the screen's own), mp: canvas megapixel cap,
 // n: volume buffer per CSS pixel, np: volume pixel cap, s: steps per ray. The page starts on the rung its device is guessed to hold (startTier) and comes down if it does not.
 // The canvas (and with it the points, drawn at real pixel size) goes to the screen's own pixels on the upper rungs; only the
 // volume stays in a small buffer: it is soft anyway.
 const TIERS = [{ c: 1, mp: .6, n: .25, np: 30e3, s: 16 }, { c: 1.5, mp: 1.3, n: .3, np: 50e3, s: 20 }, { c: 2, mp: 2.6, n: .36, np: 80e3, s: 24 }, { c: 3, mp: 5.5, n: .45, np: 120e3, s: 24 }];
-const NPT = [100e3, 160e3, 240e3, 360e3];   // points of light on each rung
-const UNP = ['uFlow', 'uSpin', 'uAsp', 'uHy', 'uPx', 'uK', 'uMin', 'uGather', 'uSeam', 'uGT', 'uGB', 'uPulse', 'uLine', 'uBright', 'uFlash', 'uT', 'uFade', 'uForm', 'uCam', 'uPoke', 'uPokeV', 'uOff'];
+const NPT = [1500, 1900, 2300, 2600];   // points in the cloud on each rung; it is drawn seven times
+const UNP = ['uT', 'uAng', 'uAsp', 'uHy', 'uPx', 'uS', 'uV', 'uZ', 'uFlow', 'uSeam', 'uGT', 'uGB', 'uBright', 'uFade', 'uKick', 'uGather', 'uCam', 'uDot'];
 const LOCK = Q.has('tier') || Q.has('q');
 let tier = Q.has('tier') ? Math.max(0, Math.min(TIERS.length - 1, +Q.get('tier'))) : 0, ceil = TIERS.length - 1, classed = LOCK, devClass = LOCK ? 'locked' : '', devGPU = '';
 // Where to start, from what the device says about itself (a rough guess; the frame-time watch corrects it within a second or two).
@@ -496,7 +351,7 @@ function startTier() {
   if (/apple m\d|apple gpu|nvidia|geforce|rtx|radeon (rx|pro)|\barc\b/i.test(r)) return ['desktop-gpu', 3];
   return cores >= 4 ? ['desktop', 2] : ['desktop-low', 1];
 }
-const UN = ['uRes', 'uNRes', 'uNeb', 'uPt', 'uPtOn', 'uBl', 'uBk', 'uT', 'uGT', 'uGB', 'uSep', 'uGround', 'uSunDef', 'uRiver', 'uHy', 'uPulse', 'uEnd', 'uHaze', 'uCloud', 'uWet', 'uSeam', 'uFlash', 'uRip', 'uLin', 'uTerr', 'uRivS', 'uSun', 'cLight', 'cHor', 'cZen', 'cGround'];
+const UN = ['uRes', 'uNRes', 'uNeb', 'uPt', 'uPtOn', 'uBl', 'uBk', 'uNebK', 'uT', 'uGT', 'uGB', 'uSep', 'uGround', 'uSunDef', 'uRiver', 'uHy', 'uPulse', 'uEnd', 'uHaze', 'uCloud', 'uWet', 'uSeam', 'uFlash', 'uRip', 'uLin', 'uTerr', 'uRivS', 'uSun', 'cLight', 'cHor', 'cZen', 'cGround'];
 const UNB = ['uRes', 'uVol', 'uHist', 'uT', 'uSpin', 'uGT', 'uGB', 'uSep', 'uGround', 'uHy', 'uGlow', 'uSeam', 'uRip', 'uBlend', 'uSteps', 'uFrame', 'uAsp', 'uFlash', 'uLin', 'uCam', 'cLight', 'cZen'];
 
 // The noise volume, 64 cubed, tiling, made once in slices of a few milliseconds so the page never waits on it.
@@ -539,50 +394,33 @@ function loadVolume() {
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_WRAP_R, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_3D, k, v);
   volDone = true;
 }
-// Her world as a picture to stand the points in: the mountain of ../world with its tree line, the one straight road
-// from the foot to the top and the house there, drawn here in white on black; a point is dealt a spot of it by how
-// bright the spot is. x -1..1, height 0..1 (0 is the foot of the road), depth -1..1, and the brightness of the spot.
-let shape = null;
-const SW = 320, SH = 224;
-function mountain(n) {
-  const c = document.createElement('canvas'); c.width = SW; c.height = SH;
-  const x = c.getContext('2d', { willReadFrequently: true }), out = new Int16Array(n * 4);
-  if (!x) return out;
+// The shape: a thin ring, stroked white on an off-screen canvas; the lit pixels are the points (a lit pixel is taken as
+// often as it is bright), each with a random depth and one random number of its own.
+const SW = 256;
+function cloud(n) {
+  const out = new Int16Array(n * 4);
   let sd = 4177; const R = () => (sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0) / 4294967296;
-  const X = v => (v + 1) / 2 * SW, Y = v => SH - 4 - v * (SH - 8);
-  const TOP = .76;
-  const prof = v => Math.max(.05, Math.max(TOP * Math.exp(-Math.pow(Math.abs(v) / .5, 1.7)), .42 * Math.exp(-Math.pow((v + .74) / .3, 2)), .31 * Math.exp(-Math.pow((v - .8) / .34, 2))) + .012 * Math.sin(v * 23) + .008 * Math.sin(v * 51 + 1));
-  const poly = (pts, fill) => { x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(X(p[0]), Y(p[1])) : x.moveTo(X(p[0]), Y(p[1]))); x.closePath(); x.fillStyle = fill; x.fill(); };
-  const fir = (cx, cy, h, a) => poly([[cx - h * .2, cy], [cx, cy + h], [cx + h * .2, cy]], `rgba(255,255,255,${a})`);
-  x.fillStyle = '#000'; x.fillRect(0, 0, SW, SH);
-  // the mass of it: thin at the foot (mist), fuller toward the top
-  const body = [[-1, 0]]; for (let v = -1; v <= 1.001; v += .01) body.push([v, prof(v)]); body.push([1, 0]);
-  const g = x.createLinearGradient(0, Y(TOP), 0, Y(0)); g.addColorStop(0, 'rgba(255,255,255,.4)'); g.addColorStop(1, 'rgba(255,255,255,.1)');
-  poly(body, g);
-  // firs on the slopes, rows of them, and a tree line along the ridge
-  for (let i = 0; i < 620; i++) { const v = R() * 2 - 1, y = R() * (prof(v) - .03); fir(v, y, .03 + .035 * R(), .14 + .2 * R() * (.3 + y)); }
-  x.beginPath(); for (let v = -1; v <= 1.001; v += .01) x.lineTo(X(v), Y(prof(v))); x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = 1.6; x.stroke();
-  for (let v = -1; v <= 1; v += .014 + .012 * R()) fir(v, prof(v) - .008, .028 + .04 * R(), .62);
-  // the cut through the trees, and the road in it: straight
-  poly([[-.15, 0], [-.035, TOP], [.035, TOP], [.15, 0]], 'rgba(0,0,0,.88)');
-  poly([[-.03, 0], [-.006, TOP + .01], [.006, TOP + .01], [.03, 0]], 'rgba(255,255,255,.8)');
-  // the house at the top of it: steep roof, the door on the line of the road
-  poly([[-.06, TOP], [-.06, TOP + .06], [.06, TOP + .06], [.06, TOP]], 'rgba(255,255,255,.6)');
-  poly([[-.095, TOP + .055], [0, TOP + .2], [.095, TOP + .055]], 'rgba(255,255,255,.72)');
-  poly([[-.06, TOP + .075], [0, TOP + .165], [.06, TOP + .075]], 'rgba(0,0,0,.6)');
-  poly([[-.012, TOP], [-.012, TOP + .045], [.012, TOP + .045], [.012, TOP]], '#000');
-  const d = x.getImageData(0, 0, SW, SH).data, cdf = new Float32Array(SW * SH);
-  let sum = 0; for (let i = 0; i < cdf.length; i++) { const v = d[i * 4] / 255; sum += v < .02 ? 0 : v; cdf[i] = sum; }
-  if (!sum) return out;
+  const c = document.createElement('canvas'); c.width = c.height = SW;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  let d = null, sum = 0; const cdf = new Float32Array(SW * SW);
+  if (x) {
+    x.fillStyle = '#000'; x.fillRect(0, 0, SW, SW);
+    x.strokeStyle = '#fff'; x.lineWidth = 2.2; x.beginPath(); x.arc(SW / 2, SW / 2, SW / 2 / 1.4, 0, Math.PI * 2); x.stroke();
+    d = x.getImageData(0, 0, SW, SW).data;
+    for (let i = 0; i < cdf.length; i++) { const v = d[i * 4] / 255; sum += v < .08 ? 0 : v; cdf[i] = sum; }
+  }
   for (let i = 0; i < n; i++) {
-    const r = R() * sum; let lo = 0, hi = cdf.length - 1;
-    while (lo < hi) { const m = (lo + hi) >> 1; if (cdf[m] < r) lo = m + 1; else hi = m; }
-    const px = lo % SW + R(), py = (lo / SW | 0) + R(), w = d[lo * 4] / 255;
-    out[i * 4] = Math.max(-32767, Math.min(32767, (px / SW * 2 - 1) * 32767)); out[i * 4 + 1] = Math.max(0, Math.min(32767, (SH - 4 - py) / (SH - 8) * 32767));
-    out[i * 4 + 2] = (R() * 2 - 1) * 32767; out[i * 4 + 3] = w * 32767;
+    let px, py;
+    if (sum) {
+      const r = R() * sum; let lo = 0, hi = cdf.length - 1;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (cdf[m] < r) lo = m + 1; else hi = m; }
+      px = (lo % SW + R()) / SW * 2 - 1; py = ((lo / SW | 0) + R()) / SW * 2 - 1;
+    } else { const t = R() * 6.2832; px = Math.cos(t) / 1.4; py = Math.sin(t) / 1.4; }   // no 2D canvas: the same ring, worked out
+    out[i * 4] = px * 32767; out[i * 4 + 1] = -py * 32767; out[i * 4 + 2] = R() * 32767; out[i * 4 + 3] = R() * 32767;
   }
   return out;
 }
+let shape = null;
 function initGL() {
   progOK = false; volDone = false; pt = null; pw = ph = 0; fbo = []; carry = null; nw = nh = 0; sync = null;
   gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
@@ -594,7 +432,7 @@ function initGL() {
   const prog = (vsrc, fsrc, names, u) => {
     const pr = gl.createProgram(), v = sh(gl.VERTEX_SHADER, vsrc), f = sh(gl.FRAGMENT_SHADER, fsrc);
     gl.attachShader(pr, v); gl.attachShader(pr, f);
-    gl.bindAttribLocation(pr, 0, 'a'); gl.bindAttribLocation(pr, 1, 'b'); gl.linkProgram(pr);
+    gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr);
     return { pr, v, f, names, u };
   };
   prN = prog('#version 300 es\nin vec2 a;void main(){gl_Position=vec4(a,0.,1.);}', NEB, UNB, UB);
@@ -604,20 +442,16 @@ function initGL() {
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  // four random numbers a point; the same numbers every time, so the picture is the same every time
-  const n = NPT[NPT.length - 1], seeds = new Uint16Array(n * 4);
-  let sd = 9781; for (let i = 0; i < seeds.length; i++) { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; seeds[i] = sd >>> 16; }
-  const pb = gl.createBuffer(), sb = gl.createBuffer();
-  shape = shape || mountain(n);
-  for (const inst of [0, 1]) {
-    const v = gl.createVertexArray(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, pb);
-    if (!inst) gl.bufferData(gl.ARRAY_BUFFER, seeds, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.UNSIGNED_SHORT, true, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, sb);
-    if (!inst) gl.bufferData(gl.ARRAY_BUFFER, shape, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.SHORT, true, 0, 0);
-    if (inst) { gl.vertexAttribDivisor(0, 1); gl.vertexAttribDivisor(1, 1); vaoL = v; } else vaoP = v;
-  }
+  shape = shape || cloud(NPT[NPT.length - 1]);
+  vaoP = gl.createVertexArray(); gl.bindVertexArray(vaoP); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, shape, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.SHORT, true, 0, 0);
+  // the dot: a small bright heart in a soft round glow, made here
+  const DN = 64, dot = new Uint8Array(DN * DN);
+  for (let j = 0; j < DN; j++) for (let i = 0; i < DN; i++) { const r = Math.min(1, Math.hypot(i + .5 - DN / 2, j + .5 - DN / 2) / (DN / 2)); dot[j * DN + i] = 255 * Math.min(1, 1.15 * Math.exp(-r * r * 22) + .3 * (1 - r) * (1 - r)) * (1 - r * r * r); }
+  dotTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, dotTex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, DN, DN, 0, gl.RED, gl.UNSIGNED_BYTE, dot); gl.generateMipmap(gl.TEXTURE_2D);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   gl.bindVertexArray(vaoQ);
   loadVolume();
 }
@@ -690,32 +524,15 @@ addEventListener('orientationchange', () => { askSize(); setTimeout(askSize, 380
 cv.addEventListener('webglcontextlost', e => { e.preventDefault(); gl = null; });
 cv.addEventListener('webglcontextrestored', () => { initGL(); size(); });
 
-// The finger (or the mouse) in the points: slot 0 follows it, the others are left behind along its path and die away,
-// so what it stirred keeps turning for a moment after it has passed.
-const pokes = Array.from({ length: 6 }, () => ({ x: 0, y: 0, vx: 0, vy: 0, s: 0 }));
-const pkA = new Float32Array(24), pkB = new Float32Array(12);
-let pkI = 1, pkLast = null, pkT = 0, wake = null, tiltX = 0, tiltY = 0;
-function poke(cx, cy, str) {
-  const x = (cx / W - .5) * 2 * W / H, y = -(cy / H - .5) * 2, now = performance.now(), h = pokes[0];
-  let vx = 0, vy = 0;
-  if (pkLast && now - pkT < 200) { const dt = Math.max(8, now - pkT) / 1000; vx = (x - pkLast[0]) / dt; vy = (y - pkLast[1]) / dt; const m = Math.hypot(vx, vy); if (m > 3) { vx *= 3 / m; vy *= 3 / m; } }
-  else wake = null;
-  h.x = x; h.y = y; h.vx += (vx - h.vx) * .5; h.vy += (vy - h.vy) * .5; h.s = Math.max(h.s, str);
-  if (!wake || Math.hypot(x - wake[0], y - wake[1]) > .2) {
-    if (wake) { const p = pokes[pkI]; pkI = pkI % 5 + 1; p.x = x; p.y = y; p.vx = h.vx; p.vy = h.vy; p.s = h.s * .6; }
-    wake = [x, y];
-  }
-  pkLast = [x, y]; pkT = now;
-}
-// The eye moves with the finger: a drag slides the camera (what is near slides far more than what is deep), and it
-// drifts back once the finger lifts. A mouse leans the view by where it is.
+// The eye moves with the finger: a drag slides the camera (what is near slides far more than what is deep, so the shells
+// come apart), and it drifts back once the finger lifts. A mouse leans the view by where it is.
 const pan = [0, 0], panT = Q.has('par') ? Q.get('par').split(',').map(Number) : [0, 0];
-let parHeld = false, parS = null;
+let parHeld = false, parS = null, tiltX = 0, tiltY = 0;
 const cl1 = v => Math.max(-1, Math.min(1, v));
-addEventListener('touchstart', e => { const t = e.touches[0]; pkLast = null; poke(t.clientX, t.clientY, .7); parS = [t.clientX, t.clientY, panT[0], panT[1]]; parHeld = true; }, { passive: true });
-addEventListener('touchmove', e => { const t = e.touches[0]; poke(t.clientX, t.clientY, 1); if (parS) { const m = Math.min(W, H) / 2.2; panT[0] = cl1(parS[2] + (t.clientX - parS[0]) / m); panT[1] = cl1(parS[3] + (t.clientY - parS[1]) / m); } }, { passive: true });
+addEventListener('touchstart', e => { const t = e.touches[0]; parS = [t.clientX, t.clientY, panT[0], panT[1]]; parHeld = true; }, { passive: true });
+addEventListener('touchmove', e => { const t = e.touches[0]; if (parS) { const m = Math.min(W, H) / 2.2; panT[0] = cl1(parS[2] + (t.clientX - parS[0]) / m); panT[1] = cl1(parS[3] + (t.clientY - parS[1]) / m); } }, { passive: true });
 for (const n of ['touchend', 'touchcancel']) addEventListener(n, e => { if (!e.touches.length) { parHeld = false; parS = null; } }, { passive: true });
-addEventListener('mousemove', e => { poke(e.clientX, e.clientY, e.buttons ? 1 : .6); if (!Q.has('par')) { panT[0] = cl1((e.clientX / W - .5) * 2); panT[1] = cl1((e.clientY / H - .5) * 2); parHeld = true; } }, { passive: true });
+addEventListener('mousemove', e => { if (!Q.has('par') && !parS) { panT[0] = cl1((e.clientX / W - .5) * 2); panT[1] = cl1((e.clientY / H - .5) * 2); parHeld = true; } }, { passive: true });
 // The tilt of the phone does the same, but only once she has switched it on (iOS asks her leave at that moment).
 let gyro = false, tilt0 = null;
 const onTilt = e => {
@@ -740,11 +557,12 @@ if (window.DeviceOrientationEvent && (matchMedia('(pointer:coarse)').matches || 
     tiltBtn.textContent = '随手机倾斜 · ' + (gyro ? '开' : '关'); tiltBtn.style.opacity = gyro ? .7 : .42;
   });
 }
-// the kick: the camera is thrown forward and comes back, once, and everything lights up as it lands
-let kickT = Q.has('kick') ? +Q.get('kick') : -1, form = +(Q.get('form') || 0), formOn = false;
-const kickZ = t => t < 0 ? 0 : t < .24 ? 1.5 * Math.pow(t / .24, 5) : 1.5 * Math.exp(-(t - .24) * 4.2) * Math.cos((t - .24) * 5.2);
-const kickL = t => t < 0 ? 0 : t < .24 ? Math.pow(t / .24, 3) : Math.exp(-(t - .24) * 2.6);
-let ptCut = false, tX = 0, tY = 0, flow = +(Q.get('t') || 0) , ptN = 0;
+// the kick: the camera is thrown forward and springs back, and the points flash pale as it lands. Once each time.
+let kickT = Q.has('kick') ? +Q.get('kick') : -1;
+const kickZ = t => t < 0 ? 0 : t < .2 ? 1.15 * Math.pow(t / .2, 5) : 1.15 * Math.exp(-(t - .2) * 5) * Math.cos((t - .2) * 6);
+const kickL = t => t < 0 ? 0 : t < .2 ? Math.pow(t / .2, 3) : Math.exp(-(t - .2) * 3);
+const kick = () => { if (!Q.has('kick')) kickT = 0; };
+let ptCut = false, tX = 0, tY = 0, flow = +(Q.get('t') || 0), ptN = 0, born = -1;
 
 // ?perf=1: frame time and the current rung, for looking at a real device
 const PERF = Q.has('perf');
@@ -756,7 +574,7 @@ if (PERF) {
 }
 const perf = window.__perf = { tier, start: tier, fps: 0, ms: 0, max: 0, js: 0, cw: 0, ch: 0, nw: 0, nh: 0, steps: 0, work: 0, busy: 0, log: [] };
 
-const PULSE = Q.has('pt') ? +Q.get('pt') : -1, PB = Q.has('pb') ? +Q.get('pb') : 1, PK = Q.has('pk');
+const PB = Q.has('pb') ? +Q.get('pb') : 1;
 const MINF = Q.has('fps') ? 1000 / +Q.get('fps') : 0;   // tests under software GL: leave the browser room between frames
 let last = 0, acc = 0, moving = 0, lastDraw = 0, sync = null;
 // frame-time watch: one window is about a second of drawn frames
@@ -804,12 +622,10 @@ function frame(now) {
   }   // never more than 60 a second, whatever the screen does
   const j0 = performance.now();
   const dt = Math.min(.1, acc / 1000); acc = 0;
-  time += dt; spin += dt * (.014 + .026 * P.pt) * P.swirl; flow += dt * (1 + 7 * P.gather * (1 - P.seam));
+  time += dt; spin += dt * .04 * P.swirl; flow += dt * (1 + 1.5 * P.gather * (1 - P.seam));
   tX += (tiltX - tX) * Math.min(1, dt * 3); tY += (tiltY - tY) * Math.min(1, dt * 3);
   if (!parHeld && !Q.has('par')) { const e = Math.exp(-dt * .55); panT[0] *= e; panT[1] *= e; }
   pan[0] += (panT[0] - pan[0]) * Math.min(1, dt * 5); pan[1] += (panT[1] - pan[1]) * Math.min(1, dt * 5);
-  pokes[0].s *= Math.exp(-dt * 2.2); for (let i = 1; i < 6; i++) pokes[i].s *= Math.exp(-dt * .8);
-  if (PK) { pokes[0].s = 1; pokes[1].s = Math.max(pokes[1].s, .8); }
   const k = 1 - Math.exp(-dt * (FAST ? 12 : .95));
   moving = 0;
   for (const n in T) {
@@ -819,66 +635,63 @@ function frame(now) {
   if (pulse < 1) { pulse = Math.min(1, pulse + dt * .42); moving = 1; }
   if (flash > .002) { flash *= Math.exp(-dt * 1.4); moving = 1; }
   if (ripOn && rip < 1) { rip = Math.min(1, rip + dt * (FAST ? 9 : .75)); moving = 1; }
-  if (formOn && form < 1) { form = Math.min(1, form + dt / (FAST ? .3 : 3.6)); moving = 1; }
-  if (kickT >= 0 && !Q.has('kick')) { kickT += dt * (FAST ? 8 : 1); moving = 1; if (kickT > 3) kickT = -1; }
+  if (kickT >= 0 && !Q.has('kick')) { kickT += dt * (FAST ? 8 : 1); moving = 1; if (kickT > 2.5) kickT = -1; }
   if (needSize) { needSize = false; size(); }
   if (!gl || NOR || !volDone || !fbo.length || gl.isContextLost() || !progReady()) return;
-  // every eleven seconds a ring of light leaves the core; the core itself swells as it goes
   const kL = kickL(kickT), lean = 1 - P.seam, px = cl1(pan[0] + tX), py = cl1(pan[1] + tY);
-  const pT = PULSE >= 0 ? PULSE : time % 11, ptOn = pt && P.pt > .004 ? P.pt : 0;
-  const ripE = 1 - Math.pow(1 - rip, 3), glow = P.glow * (.9 + .1 * Math.sin(time * .55)) * (1 + .55 * ptOn * Math.exp(-pT * 1.3)) * (1 + 1.1 * P.swirl * (1 - P.gather)) * (1 + 2.4 * kL);
-  // the camera starts far out and comes in, then drifts inside the cloud, very slowly; once the seam is there it holds level with it
-  const off = P.swirl * (1 - P.gather);   // the core sits off the middle of the screen until the points are called in
-  const cam = [.34 * off + .3 * Math.sin(time * .045) * (.35 + .65 * P.swirl) - .6 * px * lean, .2 * off + .14 * Math.sin(time * .033 + 1) * P.swirl + .42 * py * lean, .3 * Math.sin(time * .021 + 2) - (1 + 2.8 * Math.exp(-time / 6.5)) * P.swirl * (1 - P.gather) + kickZ(kickT)];
+  const ptOn = pt && P.pt > .004 ? P.pt : 0;
+  if (born < 0) born = time;
+  const fadeIn = Q.has('t') || FAST ? 1 : Math.min(1, (time - born) / 3), fade = fadeIn * fadeIn * (3 - 2 * fadeIn);
+  const ripE = 1 - Math.pow(1 - rip, 3), glow = P.glow * (.9 + .1 * Math.sin(time * .55));
+  // the camera looks straight down the shells; a drag slides it sideways, the kick throws it forward. Once the seam is there it holds level with it
+  const cam = [.105 * Math.sin(time * .045) * P.seam - .55 * px * lean, .42 * py * lean, .3 * Math.sin(time * .021 + 2) * P.seam + .22 * P.gather * lean + kickZ(kickT) * lean];
   const steps = Q.has('ns') ? +Q.get('ns') : TIERS[tier].s;
-  // pass 1: the volume, a few steps per ray, jittered, blended into what was there
-  const dst = fbo[1 - cur], src = carry || fbo[cur], u = UB;
+  // pass 1: the volume, a few steps per ray, jittered, blended into what was there. There is none of it in the opening:
+  // it comes with the seam
+  const vOn = P.neb > .002; if (vOn && !nebOn) fresh = true; nebOn = vOn;
+  const dst = vOn ? fbo[1 - cur] : fbo[cur], src = carry || fbo[cur], u = UB;
+  const bump = P.ground < .01 && ripOn ? .045 * 4 * flash * (1 - flash) : 0, gT = P.gT + bump, gB = P.gB + bump * .8;
+  if (vOn) {
   gl.useProgram(prN.pr); gl.bindFramebuffer(gl.FRAMEBUFFER, dst.f); gl.viewport(0, 0, nw, nh);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_3D, vtex); gl.uniform1i(u.uVol, 0);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, src.t); gl.uniform1i(u.uHist, 1);
   gl.uniform2f(u.uRes, nw, nh); gl.uniform1f(u.uAsp, W / H);
   gl.uniform1f(u.uT, time); gl.uniform1f(u.uSpin, spin); gl.uniform1f(u.uFlash, flash); gl.uniform1f(u.uRip, ripE);
-  const bump = P.ground < .01 && ripOn ? .045 * 4 * flash * (1 - flash) : 0, gT = P.gT + bump, gB = P.gB + bump * .8;
   gl.uniform1f(u.uGT, gT); gl.uniform1f(u.uGB, gB); gl.uniform1f(u.uSep, P.sep); gl.uniform1f(u.uGround, P.ground);
   gl.uniform1f(u.uHy, P.hy); gl.uniform1f(u.uGlow, glow); gl.uniform1f(u.uSeam, P.seam);
   // the history holds about a quarter of a second while the picture is still (the grain of few steps averages out), a twelfth while it changes
   gl.uniform1f(u.uBlend, fresh ? 1 : 1 - Math.exp(-dt / (moving > .002 ? .08 : .25)));
-  gl.uniform1f(u.uLin, lin ? 1 : 0); gl.uniform1f(u.uSteps, steps); gl.uniform1f(u.uFrame, fcount++ % 64);
+  gl.uniform1f(u.uLin, lin ? 1 : 0); gl.uniform1f(u.uSteps, steps); gl.uniform1f(u.uFrame, fcount % 64);
   gl.uniform3f(u.uCam, cam[0], cam[1], cam[2]);
   gl.uniform3f(u.cLight, P.cLight[0], P.cLight[1], P.cLight[2]); gl.uniform3f(u.cZen, P.cZen[0], P.cZen[1], P.cZen[2]);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   cur = 1 - cur; fresh = false;
   if (carry) { gl.deleteTexture(carry.t); carry = null; }
-  // the points of light, added on top of one another into their own picture
+  }
+  // the points, added on top of one another into their own picture: the one cloud, seven sizes
   if (ptOn) {
-    const q = UP, n = NPT[tier] * (ptCut ? .5 : 1);   // a machine too slow even for the lowest rung gets half the points
+    const q = UP, n = Math.round(NPT[tier] * (ptCut ? .6 : 1));
     gl.useProgram(prP.pr); gl.bindFramebuffer(gl.FRAMEBUFFER, pt.f); gl.viewport(0, 0, pw, ph);
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-    gl.uniform1f(q.uFlow, flow); gl.uniform1f(q.uT, time); gl.uniform1f(q.uSpin, spin); gl.uniform1f(q.uAsp, W / H); gl.uniform1f(q.uHy, P.hy);
-    const kR = ph / (H * refS); gl.uniform1f(q.uPx, ph / 330); gl.uniform1f(q.uK, kR); gl.uniform1f(q.uMin, kR > 1.3 ? 2 : 1); gl.uniform1f(q.uGather, P.gather); gl.uniform1f(q.uSeam, P.seam * ripE); gl.uniform1f(q.uGT, gT); gl.uniform1f(q.uGB, gB);
-    gl.uniform1f(q.uPulse, pT * 1.15); gl.uniform1f(q.uFlash, flash); gl.uniform1f(q.uFade, ptOn);
-    gl.uniform1f(q.uBright, PB * Math.pow(NPT[0] / n, .6) * (1 + 1.8 * kL)); gl.uniform1f(q.uForm, form);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dotTex); gl.uniform1i(q.uDot, 0);
+    gl.uniform1f(q.uT, time); gl.uniform1f(q.uAng, spin); gl.uniform1f(q.uFlow, flow); gl.uniform1f(q.uAsp, W / H); gl.uniform1f(q.uHy, P.hy);
+    gl.uniform1f(q.uPx, ph / H); gl.uniform1f(q.uGather, P.gather); gl.uniform1f(q.uSeam, P.seam * ripE); gl.uniform1f(q.uGT, gT); gl.uniform1f(q.uGB, gB);
+    gl.uniform1f(q.uFade, ptOn * fade); gl.uniform1f(q.uKick, Math.min(1, kL + flash * P.seam)); gl.uniform1f(q.uBright, PB * Math.pow(NPT[1] / n, .5));
     gl.uniform3f(q.uCam, cam[0], cam[1], cam[2]);
-    for (let i = 0; i < 6; i++) { const p = pokes[i]; pkA[i * 4] = p.x; pkA[i * 4 + 1] = p.y; pkA[i * 4 + 2] = p.s; pkB[i * 2] = p.vx; pkB[i * 2 + 1] = p.vy; }
-    gl.uniform4fv(q.uPoke, pkA); gl.uniform2fv(q.uPokeV, pkB);
-    gl.uniform2f(q.uOff, 0, 0);
-    gl.bindVertexArray(vaoP); gl.uniform1f(q.uLine, 0); gl.drawArrays(gl.POINTS, 0, n);
-    // a line is one pixel wide whatever the canvas; on a sharp canvas it is drawn two or three times side by side,
-    // so a trail keeps the width and the light it had
-    const lp = Math.max(1, Math.min(3, Math.round(kR)));
-    gl.bindVertexArray(vaoL); gl.uniform1f(q.uLine, 1); gl.uniform1f(q.uMin, kR / lp);
-    for (let i = 0; i < lp; i++) { const o = (i - (lp - 1) / 2) * 2; gl.uniform2f(q.uOff, o / pw, o / ph); gl.drawArraysInstanced(gl.LINE_STRIP, 0, 6, Math.round(n * .14)); }
+    gl.bindVertexArray(vaoP);
+    // the wider the shell the nearer it stands and the faster its points run into the depth
+    SHELLS.forEach((S, i) => { gl.uniform1f(q.uS, S); gl.uniform1f(q.uV, .035 + .007 * i); gl.uniform1f(q.uZ, 4.6 - .42 * i); gl.drawArrays(gl.POINTS, 0, n); });
     gl.bindVertexArray(vaoQ); gl.disable(gl.BLEND);
     gl.bindTexture(gl.TEXTURE_2D, pt.t); gl.generateMipmap(gl.TEXTURE_2D);
-    ptN = n;
+    ptN = n * SHELLS.length;
   }
   // pass 2: scale it up, add the world behind the seam
   gl.useProgram(prC.pr); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dst.t); gl.uniform1i(U.uNeb, 0);
   if (ptOn) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pt.t); gl.activeTexture(gl.TEXTURE0); }
   gl.uniform1i(U.uPt, 1); gl.uniform1f(U.uPtOn, ptOn); gl.uniform1f(U.uBl, Math.max(0, Math.log2(cv.height / (H * refS))));
-  gl.uniform1f(U.uBk, (ptOn ? Math.pow(NPT[0] / ptN, .4) : 1) * (1 + 2.5 * kL));   // more points give finer grain, not more haze
+  gl.uniform1f(U.uBk, .55 * (1 + 2.2 * kL)); gl.uniform1f(U.uNebK, P.neb);
   gl.uniform2f(U.uRes, cv.width, cv.height); gl.uniform2f(U.uNRes, nw, nh); gl.uniform1f(U.uLin, lin ? 1 : 0);
   gl.uniform1f(U.uT, time); gl.uniform1f(U.uPulse, pulse); gl.uniform1f(U.uFlash, flash); gl.uniform1f(U.uRip, ripE);
   gl.uniform1f(U.uGT, gT); gl.uniform1f(U.uGB, gB); gl.uniform1f(U.uSep, P.sep); gl.uniform1f(U.uGround, P.ground);
@@ -890,7 +703,7 @@ function frame(now) {
   gl.uniform3f(U.cZen, P.cZen[0], P.cZen[1], P.cZen[2]); gl.uniform3f(U.cGround, P.cGround[0], P.cGround[1], P.cGround[2]);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
-  window.__frames = fcount;
+  window.__frames = ++fcount;
   perf.cw = cv.width; perf.ch = cv.height; perf.nw = nw; perf.nh = nh; perf.steps = steps; perf.work = nw * nh * steps; perf.tier = tier; perf.lin = lin; perf.pts = ptOn ? ptN : 0; perf.dpr = devicePixelRatio || 1; perf.cls = devClass; perf.gpu = devGPU;
   if (hud && fcount < 3) showHud();
   if (lastDraw) watch(now, now - lastDraw, performance.now() - j0); else { settle = 20; settleEnd = now + 700; wT = now; }
@@ -919,7 +732,7 @@ const SKY = { clear: { haze: .08, cloud: .12, wet: .35 }, rain: { haze: .3, clou
 const RIV = { say: [.9, .5, .32, .1], write: [1.5, 2.1, .42, -.12], move: [.6, 1.2, .2, .22], make: [1.2, 3.6, .36, -.2], draw: [1.9, .2, .46, .05], sing: [1.0, 4.4, .5, .14] };
 const WAY = { high: -.1, far: -.2, deep: .16, root: 0 };
 const STEP = [
-  d => { const L = LIGHT[d.part]; sunFrac = L.sun[0]; set({ swirl: 0, seam: 1, glow: .2, sep: .12, gather: 1, pt: .4, gT: .03, gB: .024, cLight: mul(L.l, SEAS_L[d.season]), cHor: mul(L.h, SEAS_L[d.season]), cZen: L.z, cGround: GROUND[d.season], sun: [sunFrac * W / H, L.sun[1], L.sun[2]] }); P.gT = Math.max(P.gT, 0); P.gB = Math.max(P.gB, 0); ripOn = true; flash = 1; },
+  d => { const L = LIGHT[d.part]; sunFrac = L.sun[0]; set({ swirl: 0, seam: 1, neb: 1, glow: .2, sep: .12, gather: 1, pt: .4, gT: .03, gB: .024, cLight: mul(L.l, SEAS_L[d.season]), cHor: mul(L.h, SEAS_L[d.season]), cZen: L.z, cGround: GROUND[d.season], sun: [sunFrac * W / H, L.sun[1], L.sun[2]] }); P.gT = Math.max(P.gT, 0); P.gB = Math.max(P.gB, 0); ripOn = true; flash = 1; },
   (d, a) => set({ gT: .17, gB: .10, ground: 1, sep: 1, glow: 0, pt: 0, terr: TERR[a.land] }),
   (d, a) => set({ gT: .32, gB: .16, ...SKY[a.sky] }),
   () => set({ gT: .44, gB: .21, sunDef: 1 }),
@@ -991,7 +804,7 @@ function readDay(y, m, d, slot) {
 async function run() {
   await show('open', ['<h1>一切还没有定。</h1>', '<p>没有天，没有地，<br>也还没有你。</p>'], '<button class="go" data-v="go">从我出生那天说起</button>');
   await pick();
-  set({ gather: 1 });   // the points draw in toward the core and turn faster while she picks her day
+  kick(); set({ gather: 1 });   // one kick; the shells draw in a little and run faster while she picks her day
   await show('birth', ['<p class="q">你是哪一天来的？</p>', '<p class="s">这一件，是早就定下的。</p>'], birthForm());
   wireBirth();
   await pick();
@@ -1000,10 +813,10 @@ async function run() {
   const day = readDay(birth.y, birth.m, birth.d, birth.slot), a = {};
   const hr = birth.slot == null ? null : A.HOURS[birth.slot], night = day.part === 3;
   started = true;
-  // the day is said: one kick, and out of the chaos the points fall into the outline of her world; the light breaks at its foot
+  // the day is said: one kick, and as the camera springs back the light breaks across the rings and presses them flat
   ui.classList.add('out'); tiltBtn.style.opacity = 0; tiltBtn.style.pointerEvents = 'none';
-  kickT = 0; formOn = true; set({ glow: .45 });
-  await wait(5200);
+  kick();
+  await wait(1100);
   go(0, day, a);
   await wait(1500);
   await show('seam', [`<p class="date">${birth.y} 年 ${birth.m} 月 ${birth.d} 日</p>`, `<h2>${day.words}${hr ? '，' + hr[0] : ''}。</h2>`,
@@ -1084,19 +897,17 @@ if (window.visualViewport) {
 function debug(n) {
   const b = (Q.get('b') || '1995-3-10-6').split('-').map(Number), aa = (Q.get('a') || 'forest,clear,say,root').split(',');
   const d = readDay(b[0], b[1], b[2], isNaN(b[3]) ? null : b[3]), a = { land: aa[0], sky: aa[1], outlet: aa[2], way: aa[3] };
-  started = true; if (!Q.has('form')) form = 1;
+  started = true;
   for (let i = 0; i <= n; i++) go(i, d, a);
   snap(); if (Q.has('flash')) flash = +Q.get('flash'); if (Q.has('rip')) rip = +Q.get('rip'); if (Q.has('g')) { T.gT = P.gT *= +Q.get('g'); T.gB = P.gB *= +Q.get('g'); } if (Q.has('pulse')) pulse = +Q.get('pulse');
 }
 function debugOpen() {
   if (Q.has('gather')) T.gather = P.gather = +Q.get('gather');
-  if (form > 0) T.glow = P.glow = .45;
-  if (PK) { const c = Q.get('pk').split(',').map(Number); poke(c[0] * W, c[1] * H, 1); poke(c[2] * W, c[3] * H, 1); poke(c[4] * W, c[5] * H, 1); pokes[0].vx = pokes[1].vx; pokes[0].vy = pokes[1].vy; }
 }
 
 initGL(); size();
 bakeVolume(loadVolume);
-window.__ob = { P, T, pokes, par: pan, parT: panT, get form() { return form; }, get kick() { return kickT; }, get gyro() { return gyro; } };
+window.__ob = { P, T, par: pan, parT: panT, get kick() { return kickT; }, get gyro() { return gyro; } };
 resume();
 if (Q.has('nopt')) T.pt = P.pt = 0;   // ?nopt=1: the opening without its points, to compare frame times
 if (Q.has('st')) { if (+Q.get('st') >= 0) debug(+Q.get('st')); else debugOpen(); document.body.dataset.scene = 'debug'; }
