@@ -271,7 +271,8 @@ void main(){
 const PVS = `#version 300 es
 precision highp float;
 layout(location=0) in vec4 a;
-uniform float uFlow,uSpin,uAsp,uHy,uPx,uK,uMin,uGather,uSeam,uGT,uGB,uPulse,uLine,uBright,uFlash,uT,uFade;
+layout(location=1) in vec4 b;   // where this point stands in the mountain: x, height, depth, how bright that spot of the picture is
+uniform float uFlow,uSpin,uAsp,uHy,uPx,uK,uMin,uGather,uSeam,uGT,uGB,uPulse,uLine,uBright,uFlash,uT,uFade,uForm;
 uniform vec3 uCam;
 uniform vec4 uPoke[6];
 uniform vec2 uPokeV[6];
@@ -280,7 +281,7 @@ out vec4 vC;out float vH;
 const float F=1.7,ZC=3.2;
 float hh(float x){return fract(sin(x*91.345+a.w*37.71)*43758.5453);}
 vec3 unframe(vec3 d){return d.x*vec3(.9,-.436,0.)+d.y*vec3(.301,.622,-.723)+d.z*vec3(.315,.651,.691);}
-float gZo,gSh;
+float gZo,gSh,gUf;
 vec3 place(float lag,out float kind,out float rr,out float fade){
   float k=a.w;vec3 d;fade=1.;
   if(k<.56){
@@ -360,19 +361,30 @@ vec3 place(float lag,out float kind,out float rr,out float fade){
   else{S=3.;w=1.;}
   float u=fract(hh(21.)+(uT-lag*13.)*.012*(.4+.6*w));
   gZo=(u-.42)*7.5*w;gSh=S;
-  fade*=smoothstep(0.,.1,u)*smoothstep(1.,.84,u);
+  gUf=smoothstep(0.,.1,u)*smoothstep(1.,.84,u);fade*=gUf;
   d*=S;
   rr=length(d);
   return d;
 }
 void main(){
-  float kind,rr,fade;
+  float kind,rr,fade,tw=b.w;vec3 tb=b.xyz;
   float lag=uLine>.5?float(gl_VertexID)*.2:0.;
   vec3 d=place(lag,kind,rr,fade);
   // after the button: everything draws in toward the core
   d*=mix(1.,kind>2.5?.86:.62,uGather*(1.-.5*uSeam));
   vec3 pos=vec3(0.,0.,ZC)+unframe(d);
   pos.z+=gZo*(1.-uSeam);
+  // her mountain: every point but the far halo has a place in it. The picture is repeated at the seven sizes about the foot
+  // of the road (so the road stays one straight line through all of them), the wide copies nearer the eye. A point leaves
+  // when its turn comes, is thrown wide and falls into place.
+  float fe=0.;
+  if(uForm>.0005&&kind<2.5){
+    float f=clamp((uForm-lag*.05)*1.6-hh(22.)*.6,0.,1.);fe=f*f*f*(f*(f*6.-15.)+10.);
+    float Sf=1.+(gSh-1.)*.42;
+    vec3 tg=vec3(tb.x*1.25*Sf,tb.y*1.45*Sf-.78,ZC+tb.z*.22*(1.-.7*tw)-(gSh-1.)*.75+gZo*.3);
+    vec3 nn=normalize(vec3(hh(23.),hh(24.),hh(25.))-.5);
+    pos=mix(pos,tg,fe)+nn*sin(3.14159*fe)*(.35+.9*hh(26.));
+  }
   // the tear: the points are pressed flat against the two lips and thrown out sideways along them
   if(uSeam>.001){
     float g=(pos.y>0.?max(uGT,0.):max(uGB,0.))*(1.+2.2*clamp(1.-pos.z/ZC,0.,1.))*max(pos.z,.3)/F;
@@ -409,13 +421,21 @@ void main(){
   col=mix(col,vec3(1.,.95,.86),pow(hc,3.)*.9);
   float blue=step(kind<.25?.9:kind>2.5?.72:.96,hh(10.));
   col=mix(col,vec3(.5,.74,1.),blue);
+  float bw=tw;
   float b=.05+3.2*pow(h,6.)+5.*big;
+  float b0=b;
   if(kind<.25)b*=a.w<.17?.34:.42;else if(kind<.75)b*=.42;else if(kind<1.5){b*=.2;col=mix(vec3(1.,.8,.5),vec3(1.,.96,.88),hc);}
   else if(kind<2.5)b*=1.5;else b*=.55*min(1.,3.5/(q.z*q.z)+.25);
   b*=fade;
+  // in the mountain: the road and the house are pale and bright, the slopes amber and thin; the copies round it are fainter
+  if(fe>0.){
+    float on=gSh==1.?1.:mix(.55,.12,smoothstep(.5,.7,bw));   // the copies carry the slopes and the tree line, hardly the road and the house
+    b=mix(b,b0*gUf*on*(.14+1.*bw*bw),fe);
+    col=mix(col,mix(mix(vec3(1.,.55,.24),vec3(1.,.8,.5),smoothstep(.15,.6,bw)),vec3(1.,.95,.84),smoothstep(.7,.95,bw)),fe*(1.-blue));
+  }
   // the pulse: a ring of light running out from the core through everything
   float pr=rr-uPulse;
-  b*=1.+(kind>.25&&kind<.75?5.:kind<.25?2.2:4.)*exp(-pr*pr*30.)*max(0.,1.-uPulse*.24);
+  b*=1.+(kind>.25&&kind<.75?5.:kind<.25?2.2:4.)*exp(-pr*pr*30.)*max(0.,1.-uPulse*.24)*(1.-fe);
   b*=1.+4.*min(length(o),.5)+3.*uFlash;
   float e=b*uBright*uFade*min(rawR,1.)*min(rawR,1.)/pow(szR,1.25);
   vH=szR>6.?1.:0.;
@@ -452,7 +472,7 @@ let gl = null, U = {}, UB = {}, UP = {}, prP = null, vaoQ = null, vaoP = null, v
 // volume stays in a small buffer: it is soft anyway.
 const TIERS = [{ c: 1, mp: .6, n: .25, np: 30e3, s: 16 }, { c: 1.5, mp: 1.3, n: .3, np: 50e3, s: 20 }, { c: 2, mp: 2.6, n: .36, np: 80e3, s: 24 }, { c: 3, mp: 5.5, n: .45, np: 120e3, s: 24 }];
 const NPT = [100e3, 160e3, 240e3, 360e3];   // points of light on each rung
-const UNP = ['uFlow', 'uSpin', 'uAsp', 'uHy', 'uPx', 'uK', 'uMin', 'uGather', 'uSeam', 'uGT', 'uGB', 'uPulse', 'uLine', 'uBright', 'uFlash', 'uT', 'uFade', 'uCam', 'uPoke', 'uPokeV', 'uOff'];
+const UNP = ['uFlow', 'uSpin', 'uAsp', 'uHy', 'uPx', 'uK', 'uMin', 'uGather', 'uSeam', 'uGT', 'uGB', 'uPulse', 'uLine', 'uBright', 'uFlash', 'uT', 'uFade', 'uForm', 'uCam', 'uPoke', 'uPokeV', 'uOff'];
 const LOCK = Q.has('tier') || Q.has('q');
 let tier = Q.has('tier') ? Math.max(0, Math.min(TIERS.length - 1, +Q.get('tier'))) : 0, ceil = TIERS.length - 1, classed = LOCK, devClass = LOCK ? 'locked' : '', devGPU = '';
 // Where to start, from what the device says about itself (a rough guess; the frame-time watch corrects it within a second or two).
@@ -519,6 +539,50 @@ function loadVolume() {
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_WRAP_R, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_3D, k, v);
   volDone = true;
 }
+// Her world as a picture to stand the points in: the mountain of ../world with its tree line, the one straight road
+// from the foot to the top and the house there, drawn here in white on black; a point is dealt a spot of it by how
+// bright the spot is. x -1..1, height 0..1 (0 is the foot of the road), depth -1..1, and the brightness of the spot.
+let shape = null;
+const SW = 320, SH = 224;
+function mountain(n) {
+  const c = document.createElement('canvas'); c.width = SW; c.height = SH;
+  const x = c.getContext('2d', { willReadFrequently: true }), out = new Int16Array(n * 4);
+  if (!x) return out;
+  let sd = 4177; const R = () => (sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const X = v => (v + 1) / 2 * SW, Y = v => SH - 4 - v * (SH - 8);
+  const TOP = .76;
+  const prof = v => Math.max(.05, Math.max(TOP * Math.exp(-Math.pow(Math.abs(v) / .5, 1.7)), .42 * Math.exp(-Math.pow((v + .74) / .3, 2)), .31 * Math.exp(-Math.pow((v - .8) / .34, 2))) + .012 * Math.sin(v * 23) + .008 * Math.sin(v * 51 + 1));
+  const poly = (pts, fill) => { x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(X(p[0]), Y(p[1])) : x.moveTo(X(p[0]), Y(p[1]))); x.closePath(); x.fillStyle = fill; x.fill(); };
+  const fir = (cx, cy, h, a) => poly([[cx - h * .2, cy], [cx, cy + h], [cx + h * .2, cy]], `rgba(255,255,255,${a})`);
+  x.fillStyle = '#000'; x.fillRect(0, 0, SW, SH);
+  // the mass of it: thin at the foot (mist), fuller toward the top
+  const body = [[-1, 0]]; for (let v = -1; v <= 1.001; v += .01) body.push([v, prof(v)]); body.push([1, 0]);
+  const g = x.createLinearGradient(0, Y(TOP), 0, Y(0)); g.addColorStop(0, 'rgba(255,255,255,.4)'); g.addColorStop(1, 'rgba(255,255,255,.1)');
+  poly(body, g);
+  // firs on the slopes, rows of them, and a tree line along the ridge
+  for (let i = 0; i < 620; i++) { const v = R() * 2 - 1, y = R() * (prof(v) - .03); fir(v, y, .03 + .035 * R(), .14 + .2 * R() * (.3 + y)); }
+  x.beginPath(); for (let v = -1; v <= 1.001; v += .01) x.lineTo(X(v), Y(prof(v))); x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = 1.6; x.stroke();
+  for (let v = -1; v <= 1; v += .014 + .012 * R()) fir(v, prof(v) - .008, .028 + .04 * R(), .62);
+  // the cut through the trees, and the road in it: straight
+  poly([[-.15, 0], [-.035, TOP], [.035, TOP], [.15, 0]], 'rgba(0,0,0,.88)');
+  poly([[-.03, 0], [-.006, TOP + .01], [.006, TOP + .01], [.03, 0]], 'rgba(255,255,255,.8)');
+  // the house at the top of it: steep roof, the door on the line of the road
+  poly([[-.06, TOP], [-.06, TOP + .06], [.06, TOP + .06], [.06, TOP]], 'rgba(255,255,255,.6)');
+  poly([[-.095, TOP + .055], [0, TOP + .2], [.095, TOP + .055]], 'rgba(255,255,255,.72)');
+  poly([[-.06, TOP + .075], [0, TOP + .165], [.06, TOP + .075]], 'rgba(0,0,0,.6)');
+  poly([[-.012, TOP], [-.012, TOP + .045], [.012, TOP + .045], [.012, TOP]], '#000');
+  const d = x.getImageData(0, 0, SW, SH).data, cdf = new Float32Array(SW * SH);
+  let sum = 0; for (let i = 0; i < cdf.length; i++) { const v = d[i * 4] / 255; sum += v < .02 ? 0 : v; cdf[i] = sum; }
+  if (!sum) return out;
+  for (let i = 0; i < n; i++) {
+    const r = R() * sum; let lo = 0, hi = cdf.length - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (cdf[m] < r) lo = m + 1; else hi = m; }
+    const px = lo % SW + R(), py = (lo / SW | 0) + R(), w = d[lo * 4] / 255;
+    out[i * 4] = Math.max(-32767, Math.min(32767, (px / SW * 2 - 1) * 32767)); out[i * 4 + 1] = Math.max(0, Math.min(32767, (SH - 4 - py) / (SH - 8) * 32767));
+    out[i * 4 + 2] = (R() * 2 - 1) * 32767; out[i * 4 + 3] = w * 32767;
+  }
+  return out;
+}
 function initGL() {
   progOK = false; volDone = false; pt = null; pw = ph = 0; fbo = []; carry = null; nw = nh = 0; sync = null;
   gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
@@ -530,7 +594,7 @@ function initGL() {
   const prog = (vsrc, fsrc, names, u) => {
     const pr = gl.createProgram(), v = sh(gl.VERTEX_SHADER, vsrc), f = sh(gl.FRAGMENT_SHADER, fsrc);
     gl.attachShader(pr, v); gl.attachShader(pr, f);
-    gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr);
+    gl.bindAttribLocation(pr, 0, 'a'); gl.bindAttribLocation(pr, 1, 'b'); gl.linkProgram(pr);
     return { pr, v, f, names, u };
   };
   prN = prog('#version 300 es\nin vec2 a;void main(){gl_Position=vec4(a,0.,1.);}', NEB, UNB, UB);
@@ -543,12 +607,16 @@ function initGL() {
   // four random numbers a point; the same numbers every time, so the picture is the same every time
   const n = NPT[NPT.length - 1], seeds = new Uint16Array(n * 4);
   let sd = 9781; for (let i = 0; i < seeds.length; i++) { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; seeds[i] = sd >>> 16; }
-  const pb = gl.createBuffer();
+  const pb = gl.createBuffer(), sb = gl.createBuffer();
+  shape = shape || mountain(n);
   for (const inst of [0, 1]) {
     const v = gl.createVertexArray(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, pb);
     if (!inst) gl.bufferData(gl.ARRAY_BUFFER, seeds, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.UNSIGNED_SHORT, true, 0, 0);
-    if (inst) { gl.vertexAttribDivisor(0, 1); vaoL = v; } else vaoP = v;
+    gl.bindBuffer(gl.ARRAY_BUFFER, sb);
+    if (!inst) gl.bufferData(gl.ARRAY_BUFFER, shape, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.SHORT, true, 0, 0);
+    if (inst) { gl.vertexAttribDivisor(0, 1); gl.vertexAttribDivisor(1, 1); vaoL = v; } else vaoP = v;
   }
   gl.bindVertexArray(vaoQ);
   loadVolume();
@@ -639,11 +707,43 @@ function poke(cx, cy, str) {
   }
   pkLast = [x, y]; pkT = now;
 }
-addEventListener('touchstart', e => { const t = e.touches[0]; pkLast = null; poke(t.clientX, t.clientY, .7); }, { passive: true });
-addEventListener('touchmove', e => { const t = e.touches[0]; poke(t.clientX, t.clientY, 1); }, { passive: true });
-addEventListener('mousemove', e => poke(e.clientX, e.clientY, e.buttons ? 1 : .6), { passive: true });
-// where the phone hands out its tilt without asking, the view leans with it a little
-addEventListener('deviceorientation', e => { if (e.gamma == null) return; tiltX = Math.max(-1, Math.min(1, e.gamma / 30)); tiltY = Math.max(-1, Math.min(1, (e.beta - 45) / 30)); }, { passive: true });
+// The eye moves with the finger: a drag slides the camera (what is near slides far more than what is deep), and it
+// drifts back once the finger lifts. A mouse leans the view by where it is.
+const pan = [0, 0], panT = Q.has('par') ? Q.get('par').split(',').map(Number) : [0, 0];
+let parHeld = false, parS = null;
+const cl1 = v => Math.max(-1, Math.min(1, v));
+addEventListener('touchstart', e => { const t = e.touches[0]; pkLast = null; poke(t.clientX, t.clientY, .7); parS = [t.clientX, t.clientY, panT[0], panT[1]]; parHeld = true; }, { passive: true });
+addEventListener('touchmove', e => { const t = e.touches[0]; poke(t.clientX, t.clientY, 1); if (parS) { const m = Math.min(W, H) / 2.2; panT[0] = cl1(parS[2] + (t.clientX - parS[0]) / m); panT[1] = cl1(parS[3] + (t.clientY - parS[1]) / m); } }, { passive: true });
+for (const n of ['touchend', 'touchcancel']) addEventListener(n, e => { if (!e.touches.length) { parHeld = false; parS = null; } }, { passive: true });
+addEventListener('mousemove', e => { poke(e.clientX, e.clientY, e.buttons ? 1 : .6); if (!Q.has('par')) { panT[0] = cl1((e.clientX / W - .5) * 2); panT[1] = cl1((e.clientY / H - .5) * 2); parHeld = true; } }, { passive: true });
+// The tilt of the phone does the same, but only once she has switched it on (iOS asks her leave at that moment).
+let gyro = false, tilt0 = null;
+const onTilt = e => {
+  if (e.gamma == null || !gyro) return;
+  const land = Math.abs(+(screen.orientation && screen.orientation.angle || window.orientation || 0)) === 90;
+  const gx = land ? e.beta : e.gamma, gy = land ? e.gamma : e.beta;
+  if (!tilt0) tilt0 = [gx, gy];   // how she holds it when she switches it on is level
+  tiltX = cl1((gx - tilt0[0]) / 24); tiltY = cl1((gy - tilt0[1]) / 24);
+};
+const tiltBtn = document.createElement('div');
+if (window.DeviceOrientationEvent && (matchMedia('(pointer:coarse)').matches || Q.has('tiltui'))) {
+  tiltBtn.id = 'tilt'; tiltBtn.setAttribute('role', 'button'); tiltBtn.textContent = '随手机倾斜 · 关';
+  tiltBtn.style.cssText = 'position:fixed;right:calc(env(safe-area-inset-right) + 6px);top:calc(env(safe-area-inset-top) + 4px);z-index:5;padding:10px 10px;font-size:11px;letter-spacing:.1em;color:#f1e8d6;opacity:.42;transition:opacity .6s;cursor:pointer';
+  document.body.appendChild(tiltBtn);
+  tiltBtn.addEventListener('click', async () => {
+    if (gyro) { gyro = false; tiltX = tiltY = 0; }
+    else {
+      let ok = true;
+      try { if (typeof DeviceOrientationEvent.requestPermission === 'function') ok = (await DeviceOrientationEvent.requestPermission()) === 'granted'; } catch (e) { ok = false; }
+      if (ok) { gyro = true; tilt0 = null; addEventListener('deviceorientation', onTilt, { passive: true }); }
+    }
+    tiltBtn.textContent = '随手机倾斜 · ' + (gyro ? '开' : '关'); tiltBtn.style.opacity = gyro ? .7 : .42;
+  });
+}
+// the kick: the camera is thrown forward and comes back, once, and everything lights up as it lands
+let kickT = Q.has('kick') ? +Q.get('kick') : -1, form = +(Q.get('form') || 0), formOn = false;
+const kickZ = t => t < 0 ? 0 : t < .24 ? 1.5 * Math.pow(t / .24, 5) : 1.5 * Math.exp(-(t - .24) * 4.2) * Math.cos((t - .24) * 5.2);
+const kickL = t => t < 0 ? 0 : t < .24 ? Math.pow(t / .24, 3) : Math.exp(-(t - .24) * 2.6);
 let ptCut = false, tX = 0, tY = 0, flow = +(Q.get('t') || 0) , ptN = 0;
 
 // ?perf=1: frame time and the current rung, for looking at a real device
@@ -706,6 +806,8 @@ function frame(now) {
   const dt = Math.min(.1, acc / 1000); acc = 0;
   time += dt; spin += dt * (.014 + .026 * P.pt) * P.swirl; flow += dt * (1 + 7 * P.gather * (1 - P.seam));
   tX += (tiltX - tX) * Math.min(1, dt * 3); tY += (tiltY - tY) * Math.min(1, dt * 3);
+  if (!parHeld && !Q.has('par')) { const e = Math.exp(-dt * .55); panT[0] *= e; panT[1] *= e; }
+  pan[0] += (panT[0] - pan[0]) * Math.min(1, dt * 5); pan[1] += (panT[1] - pan[1]) * Math.min(1, dt * 5);
   pokes[0].s *= Math.exp(-dt * 2.2); for (let i = 1; i < 6; i++) pokes[i].s *= Math.exp(-dt * .8);
   if (PK) { pokes[0].s = 1; pokes[1].s = Math.max(pokes[1].s, .8); }
   const k = 1 - Math.exp(-dt * (FAST ? 12 : .95));
@@ -717,14 +819,17 @@ function frame(now) {
   if (pulse < 1) { pulse = Math.min(1, pulse + dt * .42); moving = 1; }
   if (flash > .002) { flash *= Math.exp(-dt * 1.4); moving = 1; }
   if (ripOn && rip < 1) { rip = Math.min(1, rip + dt * (FAST ? 9 : .75)); moving = 1; }
+  if (formOn && form < 1) { form = Math.min(1, form + dt / (FAST ? .3 : 3.6)); moving = 1; }
+  if (kickT >= 0 && !Q.has('kick')) { kickT += dt * (FAST ? 8 : 1); moving = 1; if (kickT > 3) kickT = -1; }
   if (needSize) { needSize = false; size(); }
   if (!gl || NOR || !volDone || !fbo.length || gl.isContextLost() || !progReady()) return;
   // every eleven seconds a ring of light leaves the core; the core itself swells as it goes
+  const kL = kickL(kickT), lean = 1 - P.seam, px = cl1(pan[0] + tX), py = cl1(pan[1] + tY);
   const pT = PULSE >= 0 ? PULSE : time % 11, ptOn = pt && P.pt > .004 ? P.pt : 0;
-  const ripE = 1 - Math.pow(1 - rip, 3), glow = P.glow * (.9 + .1 * Math.sin(time * .55)) * (1 + .55 * ptOn * Math.exp(-pT * 1.3)) * (1 + 1.1 * P.swirl * (1 - P.gather));
+  const ripE = 1 - Math.pow(1 - rip, 3), glow = P.glow * (.9 + .1 * Math.sin(time * .55)) * (1 + .55 * ptOn * Math.exp(-pT * 1.3)) * (1 + 1.1 * P.swirl * (1 - P.gather)) * (1 + 2.4 * kL);
   // the camera starts far out and comes in, then drifts inside the cloud, very slowly; once the seam is there it holds level with it
   const off = P.swirl * (1 - P.gather);   // the core sits off the middle of the screen until the points are called in
-  const cam = [.34 * off + .3 * Math.sin(time * .045) * (.35 + .65 * P.swirl) + .22 * tX * P.swirl, .2 * off + .14 * Math.sin(time * .033 + 1) * P.swirl + .16 * tY * P.swirl, .3 * Math.sin(time * .021 + 2) - (1 + 2.8 * Math.exp(-time / 6.5)) * P.swirl * (1 - P.gather)];
+  const cam = [.34 * off + .3 * Math.sin(time * .045) * (.35 + .65 * P.swirl) - .6 * px * lean, .2 * off + .14 * Math.sin(time * .033 + 1) * P.swirl + .42 * py * lean, .3 * Math.sin(time * .021 + 2) - (1 + 2.8 * Math.exp(-time / 6.5)) * P.swirl * (1 - P.gather) + kickZ(kickT)];
   const steps = Q.has('ns') ? +Q.get('ns') : TIERS[tier].s;
   // pass 1: the volume, a few steps per ray, jittered, blended into what was there
   const dst = fbo[1 - cur], src = carry || fbo[cur], u = UB;
@@ -753,7 +858,7 @@ function frame(now) {
     gl.uniform1f(q.uFlow, flow); gl.uniform1f(q.uT, time); gl.uniform1f(q.uSpin, spin); gl.uniform1f(q.uAsp, W / H); gl.uniform1f(q.uHy, P.hy);
     const kR = ph / (H * refS); gl.uniform1f(q.uPx, ph / 330); gl.uniform1f(q.uK, kR); gl.uniform1f(q.uMin, kR > 1.3 ? 2 : 1); gl.uniform1f(q.uGather, P.gather); gl.uniform1f(q.uSeam, P.seam * ripE); gl.uniform1f(q.uGT, gT); gl.uniform1f(q.uGB, gB);
     gl.uniform1f(q.uPulse, pT * 1.15); gl.uniform1f(q.uFlash, flash); gl.uniform1f(q.uFade, ptOn);
-    gl.uniform1f(q.uBright, PB * Math.pow(NPT[0] / n, .6));
+    gl.uniform1f(q.uBright, PB * Math.pow(NPT[0] / n, .6) * (1 + 1.8 * kL)); gl.uniform1f(q.uForm, form);
     gl.uniform3f(q.uCam, cam[0], cam[1], cam[2]);
     for (let i = 0; i < 6; i++) { const p = pokes[i]; pkA[i * 4] = p.x; pkA[i * 4 + 1] = p.y; pkA[i * 4 + 2] = p.s; pkB[i * 2] = p.vx; pkB[i * 2 + 1] = p.vy; }
     gl.uniform4fv(q.uPoke, pkA); gl.uniform2fv(q.uPokeV, pkB);
@@ -773,7 +878,7 @@ function frame(now) {
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dst.t); gl.uniform1i(U.uNeb, 0);
   if (ptOn) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pt.t); gl.activeTexture(gl.TEXTURE0); }
   gl.uniform1i(U.uPt, 1); gl.uniform1f(U.uPtOn, ptOn); gl.uniform1f(U.uBl, Math.max(0, Math.log2(cv.height / (H * refS))));
-  gl.uniform1f(U.uBk, ptOn ? Math.pow(NPT[0] / ptN, .4) : 1);   // more points give finer grain, not more haze
+  gl.uniform1f(U.uBk, (ptOn ? Math.pow(NPT[0] / ptN, .4) : 1) * (1 + 2.5 * kL));   // more points give finer grain, not more haze
   gl.uniform2f(U.uRes, cv.width, cv.height); gl.uniform2f(U.uNRes, nw, nh); gl.uniform1f(U.uLin, lin ? 1 : 0);
   gl.uniform1f(U.uT, time); gl.uniform1f(U.uPulse, pulse); gl.uniform1f(U.uFlash, flash); gl.uniform1f(U.uRip, ripE);
   gl.uniform1f(U.uGT, gT); gl.uniform1f(U.uGB, gB); gl.uniform1f(U.uSep, P.sep); gl.uniform1f(U.uGround, P.ground);
@@ -895,7 +1000,10 @@ async function run() {
   const day = readDay(birth.y, birth.m, birth.d, birth.slot), a = {};
   const hr = birth.slot == null ? null : A.HOURS[birth.slot], night = day.part === 3;
   started = true;
-  ui.classList.add('out'); await wait(500);
+  // the day is said: one kick, and out of the chaos the points fall into the outline of her world; the light breaks at its foot
+  ui.classList.add('out'); tiltBtn.style.opacity = 0; tiltBtn.style.pointerEvents = 'none';
+  kickT = 0; formOn = true; set({ glow: .45 });
+  await wait(5200);
   go(0, day, a);
   await wait(1500);
   await show('seam', [`<p class="date">${birth.y} 年 ${birth.m} 月 ${birth.d} 日</p>`, `<h2>${day.words}${hr ? '，' + hr[0] : ''}。</h2>`,
@@ -976,18 +1084,19 @@ if (window.visualViewport) {
 function debug(n) {
   const b = (Q.get('b') || '1995-3-10-6').split('-').map(Number), aa = (Q.get('a') || 'forest,clear,say,root').split(',');
   const d = readDay(b[0], b[1], b[2], isNaN(b[3]) ? null : b[3]), a = { land: aa[0], sky: aa[1], outlet: aa[2], way: aa[3] };
-  started = true;
+  started = true; if (!Q.has('form')) form = 1;
   for (let i = 0; i <= n; i++) go(i, d, a);
   snap(); if (Q.has('flash')) flash = +Q.get('flash'); if (Q.has('rip')) rip = +Q.get('rip'); if (Q.has('g')) { T.gT = P.gT *= +Q.get('g'); T.gB = P.gB *= +Q.get('g'); } if (Q.has('pulse')) pulse = +Q.get('pulse');
 }
 function debugOpen() {
   if (Q.has('gather')) T.gather = P.gather = +Q.get('gather');
+  if (form > 0) T.glow = P.glow = .45;
   if (PK) { const c = Q.get('pk').split(',').map(Number); poke(c[0] * W, c[1] * H, 1); poke(c[2] * W, c[3] * H, 1); poke(c[4] * W, c[5] * H, 1); pokes[0].vx = pokes[1].vx; pokes[0].vy = pokes[1].vy; }
 }
 
 initGL(); size();
 bakeVolume(loadVolume);
-window.__ob = { P, T, pokes };
+window.__ob = { P, T, pokes, par: pan, parT: panT, get form() { return form; }, get kick() { return kickT; }, get gyro() { return gyro; } };
 resume();
 if (Q.has('nopt')) T.pt = P.pt = 0;   // ?nopt=1: the opening without its points, to compare frame times
 if (Q.has('st')) { if (+Q.get('st') >= 0) debug(+Q.get('st')); else debugOpen(); document.body.dataset.scene = 'debug'; }

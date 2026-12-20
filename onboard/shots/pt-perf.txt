@@ -1,5 +1,5 @@
-tier=0&nopt=1    {"ms":186.1,"max":200,"js":0.45,"canvas":"295x494","pts":0,"busy":452,"frames":46} evaluate round trip 14 ms 
-tier=0           {"ms":0,"max":0,"js":0,"canvas":"295x494","pts":100000,"busy":465,"frames":16} evaluate round trip 10 ms 
-tier=1           {"ms":0,"max":0,"js":0,"canvas":"393x659","pts":160000,"busy":352,"frames":4} evaluate round trip 22 ms 
-tier=3&nopt=1    {"ms":0,"max":0,"js":0,"canvas":"590x989","pts":0,"busy":246,"frames":5} evaluate round trip 10 ms 
-tier=3           {"ms":0,"max":0,"js":0,"canvas":"590x989","pts":360000,"busy":389,"frames":5} evaluate round trip 7 ms 
+tier=0&nopt=1    {"ms":295.8,"max":300,"js":0.4,"canvas":"393x659","pts":0,"busy":470,"frames":26} evaluate round trip 14 ms 
+tier=0           {"ms":700,"max":717,"js":0.25,"canvas":"393x659","pts":100000,"busy":389,"frames":11} evaluate round trip 12 ms 
+tier=1           {"ms":1341.6,"max":1350,"js":0.25,"canvas":"590x989","pts":160000,"busy":420,"frames":6} evaluate round trip 7 ms 
+tier=3&nopt=1    {"ms":0,"max":0,"js":0,"canvas":"1179x1977","pts":0,"busy":248,"frames":2} evaluate round trip 10 ms 
+tier=3           {"ms":0,"max":0,"js":0,"canvas":"1179x1977","pts":360000,"busy":1,"frames":2} evaluate round trip 4371 ms 
