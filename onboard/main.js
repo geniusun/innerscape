@@ -278,11 +278,11 @@ void main(){
   float ph=a.w*6.2832+uS*2.,h2=fract(a.w*7.13+uS*.31),h3=fract(a.w*13.7+uS*.53);
   float c=cos(uAng),s=sin(uAng);
   vec2 xy=mat2(c,s,-s,c)*a.xy*1.4*R0;
-  xy+=.012*vec2(cos(uT*.9+ph),sin(uT*.9+ph));
+  xy+=.009*vec2(cos(uT*.9+ph),sin(uT*.9+ph));
   xy*=uS*(1.-.1*uGather);
   float u=fract(a.z+uS*.37+uFlow*uV);
   // each shell stands at its own depth, the wide ones nearest; its points run through a shallow band of depth there, front to back
-  vec3 pos=vec3(xy,uZ*(1.+(u-.4)*.17));
+  vec3 pos=vec3(xy,uZ*(1.+(u-.4)*.14));
   // the tear: the rings are pressed flat against its two lips and drawn out sideways along them
   if(uSeam>.001){
     float g=(pos.y>0.?max(uGT,0.):max(uGB,0.))*(1.+2.2*clamp(1.-pos.z/ZC,0.,1.))*max(pos.z,.3)/F;
@@ -297,10 +297,10 @@ void main(){
   float sz=uPx*4.4*(.75+.5*h2)*near;
   gl_PointSize=clamp(sz,2.,uPx*22.);
   // a point lights up as it comes in at the front of its shell and dims as it sinks through it
-  float e=(.4+.8*h3*h3)*smoothstep(0.,.14,u)*smoothstep(1.,.4,u)*1.5*min(1.,sz*sz/4.)*mix(.7,1.,smoothstep(.6,1.4,near));
+  float e=(.5+.6*h3*h3)*smoothstep(0.,.14,u)*smoothstep(1.,.4,u)*1.5*min(1.,sz*sz/4.)*mix(.7,1.,smoothstep(.6,1.4,near));
   e*=min(1.,36./(sz*sz/(uPx*uPx)));   // a point that comes right up to the eye thins out, it does not become a disc
-  vec3 col=mix(vec3(1.,.74,.4),vec3(1.,.93,.78),uKick);
-  vC=col*e*uBright*uFade*(1.+1.5*uKick);
+  vec3 col=mix(vec3(1.,.74,.4),vec3(1.,.88,.62),uKick);
+  vC=col*e*uBright*uFade*(1.+.6*uKick);
 }`;
 const PFS = `#version 300 es
 precision highp float;
@@ -326,7 +326,7 @@ let gl = null, U = {}, UB = {}, UP = {}, prP = null, vaoQ = null, vaoP = null, d
 // The canvas (and with it the points, drawn at real pixel size) goes to the screen's own pixels on the upper rungs; only the
 // volume stays in a small buffer: it is soft anyway.
 const TIERS = [{ c: 1, mp: .6, n: .25, np: 30e3, s: 16 }, { c: 1.5, mp: 1.3, n: .3, np: 50e3, s: 20 }, { c: 2, mp: 2.6, n: .36, np: 80e3, s: 24 }, { c: 3, mp: 5.5, n: .45, np: 120e3, s: 24 }];
-const NPT = [1500, 1900, 2300, 2600];   // points in the cloud on each rung; it is drawn seven times
+const NPT = [.72, .82, .92, 1];   // how much of the cloud is drawn on each rung; it is drawn seven times
 const UNP = ['uT', 'uAng', 'uAsp', 'uHy', 'uPx', 'uS', 'uV', 'uZ', 'uFlow', 'uSeam', 'uGT', 'uGB', 'uBright', 'uFade', 'uKick', 'uGather', 'uCam', 'uDot'];
 const LOCK = Q.has('tier') || Q.has('q');
 let tier = Q.has('tier') ? Math.max(0, Math.min(TIERS.length - 1, +Q.get('tier'))) : 0, ceil = TIERS.length - 1, classed = LOCK, devClass = LOCK ? 'locked' : '', devGPU = '';
@@ -394,30 +394,25 @@ function loadVolume() {
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_WRAP_R, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_3D, k, v);
   volDone = true;
 }
-// The shape: a thin ring, stroked white on an off-screen canvas; the lit pixels are the points (a lit pixel is taken as
-// often as it is bright), each with a random depth and one random number of its own.
-const SW = 256;
-function cloud(n) {
-  const out = new Int16Array(n * 4);
+// The shape: a thin ring, stroked white on an off-screen canvas. Every lit pixel becomes one point (so they stand evenly
+// along it, not in clumps), each with a random depth and one random number of its own; the order is shuffled so that a
+// lower rung can draw the first part of the list and still get the whole ring.
+const SW = 320;
+let shapeN = 0;
+function cloud() {
   let sd = 4177; const R = () => (sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0) / 4294967296;
   const c = document.createElement('canvas'); c.width = c.height = SW;
-  const x = c.getContext('2d', { willReadFrequently: true });
-  let d = null, sum = 0; const cdf = new Float32Array(SW * SW);
+  const x = c.getContext('2d', { willReadFrequently: true }), pts = [];
   if (x) {
     x.fillStyle = '#000'; x.fillRect(0, 0, SW, SW);
-    x.strokeStyle = '#fff'; x.lineWidth = 2.2; x.beginPath(); x.arc(SW / 2, SW / 2, SW / 2 / 1.4, 0, Math.PI * 2); x.stroke();
-    d = x.getImageData(0, 0, SW, SW).data;
-    for (let i = 0; i < cdf.length; i++) { const v = d[i * 4] / 255; sum += v < .08 ? 0 : v; cdf[i] = sum; }
+    x.strokeStyle = '#fff'; x.lineWidth = 2.4; x.beginPath(); x.arc(SW / 2, SW / 2, SW / 2 / 1.4, 0, Math.PI * 2); x.stroke();
+    const d = x.getImageData(0, 0, SW, SW).data;
+    for (let i = 0; i < SW * SW; i++) if (d[i * 4] > 96) pts.push([(i % SW + R()) / SW * 2 - 1, ((i / SW | 0) + R()) / SW * 2 - 1]);
   }
-  for (let i = 0; i < n; i++) {
-    let px, py;
-    if (sum) {
-      const r = R() * sum; let lo = 0, hi = cdf.length - 1;
-      while (lo < hi) { const m = (lo + hi) >> 1; if (cdf[m] < r) lo = m + 1; else hi = m; }
-      px = (lo % SW + R()) / SW * 2 - 1; py = ((lo / SW | 0) + R()) / SW * 2 - 1;
-    } else { const t = R() * 6.2832; px = Math.cos(t) / 1.4; py = Math.sin(t) / 1.4; }   // no 2D canvas: the same ring, worked out
-    out[i * 4] = px * 32767; out[i * 4 + 1] = -py * 32767; out[i * 4 + 2] = R() * 32767; out[i * 4 + 3] = R() * 32767;
-  }
+  if (pts.length < 500) { pts.length = 0; for (let i = 0; i < 2200; i++) { const t = i / 2200 * 6.2832, r = (1 + .012 * (R() - .5)) / 1.4; pts.push([Math.cos(t) * r, Math.sin(t) * r]); } }   // no 2D canvas: the same ring, worked out
+  for (let i = pts.length - 1; i > 0; i--) { const k = Math.floor(R() * (i + 1)), t = pts[i]; pts[i] = pts[k]; pts[k] = t; }
+  const n = shapeN = pts.length, out = new Int16Array(n * 4);
+  for (let i = 0; i < n; i++) { out[i * 4] = pts[i][0] * 32767; out[i * 4 + 1] = -pts[i][1] * 32767; out[i * 4 + 2] = R() * 32767; out[i * 4 + 3] = R() * 32767; }
   return out;
 }
 let shape = null;
@@ -442,7 +437,7 @@ function initGL() {
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  shape = shape || cloud(NPT[NPT.length - 1]);
+  shape = shape || cloud();
   vaoP = gl.createVertexArray(); gl.bindVertexArray(vaoP); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, shape, gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.SHORT, true, 0, 0);
@@ -561,7 +556,8 @@ if (window.DeviceOrientationEvent && (matchMedia('(pointer:coarse)').matches || 
 let kickT = Q.has('kick') ? +Q.get('kick') : -1;
 const kickZ = t => t < 0 ? 0 : t < .2 ? 1.15 * Math.pow(t / .2, 5) : 1.15 * Math.exp(-(t - .2) * 5) * Math.cos((t - .2) * 6);
 const kickL = t => t < 0 ? 0 : t < .2 ? Math.pow(t / .2, 3) : Math.exp(-(t - .2) * 3);
-const kick = () => { if (!Q.has('kick')) kickT = 0; };
+let kicks = 0;
+const kick = () => { kicks++; if (!Q.has('kick')) kickT = 0; };
 let ptCut = false, tX = 0, tY = 0, flow = +(Q.get('t') || 0), ptN = 0, born = -1;
 
 // ?perf=1: frame time and the current rung, for looking at a real device
@@ -670,14 +666,14 @@ function frame(now) {
   }
   // the points, added on top of one another into their own picture: the one cloud, seven sizes
   if (ptOn) {
-    const q = UP, n = Math.round(NPT[tier] * (ptCut ? .6 : 1));
+    const q = UP, n = Math.round(shapeN * NPT[tier] * (ptCut ? .6 : 1));
     gl.useProgram(prP.pr); gl.bindFramebuffer(gl.FRAMEBUFFER, pt.f); gl.viewport(0, 0, pw, ph);
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dotTex); gl.uniform1i(q.uDot, 0);
     gl.uniform1f(q.uT, time); gl.uniform1f(q.uAng, spin); gl.uniform1f(q.uFlow, flow); gl.uniform1f(q.uAsp, W / H); gl.uniform1f(q.uHy, P.hy);
     gl.uniform1f(q.uPx, ph / H); gl.uniform1f(q.uGather, P.gather); gl.uniform1f(q.uSeam, P.seam * ripE); gl.uniform1f(q.uGT, gT); gl.uniform1f(q.uGB, gB);
-    gl.uniform1f(q.uFade, ptOn * fade); gl.uniform1f(q.uKick, Math.min(1, kL + flash * P.seam)); gl.uniform1f(q.uBright, PB * Math.pow(NPT[1] / n, .5));
+    gl.uniform1f(q.uFade, ptOn * fade); gl.uniform1f(q.uKick, Math.min(1, kL + flash * P.seam)); gl.uniform1f(q.uBright, PB * Math.pow(.82 * shapeN / n, .5));
     gl.uniform3f(q.uCam, cam[0], cam[1], cam[2]);
     gl.bindVertexArray(vaoP);
     // the wider the shell the nearer it stands and the faster its points run into the depth
@@ -691,7 +687,7 @@ function frame(now) {
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dst.t); gl.uniform1i(U.uNeb, 0);
   if (ptOn) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pt.t); gl.activeTexture(gl.TEXTURE0); }
   gl.uniform1i(U.uPt, 1); gl.uniform1f(U.uPtOn, ptOn); gl.uniform1f(U.uBl, Math.max(0, Math.log2(cv.height / (H * refS))));
-  gl.uniform1f(U.uBk, .55 * (1 + 2.2 * kL)); gl.uniform1f(U.uNebK, P.neb);
+  gl.uniform1f(U.uBk, .55 * (1 + 1.2 * kL)); gl.uniform1f(U.uNebK, P.neb);
   gl.uniform2f(U.uRes, cv.width, cv.height); gl.uniform2f(U.uNRes, nw, nh); gl.uniform1f(U.uLin, lin ? 1 : 0);
   gl.uniform1f(U.uT, time); gl.uniform1f(U.uPulse, pulse); gl.uniform1f(U.uFlash, flash); gl.uniform1f(U.uRip, ripE);
   gl.uniform1f(U.uGT, gT); gl.uniform1f(U.uGB, gB); gl.uniform1f(U.uSep, P.sep); gl.uniform1f(U.uGround, P.ground);
@@ -907,7 +903,7 @@ function debugOpen() {
 
 initGL(); size();
 bakeVolume(loadVolume);
-window.__ob = { P, T, par: pan, parT: panT, get kick() { return kickT; }, get gyro() { return gyro; } };
+window.__ob = { P, T, par: pan, parT: panT, get kick() { return kickT; }, get kicks() { return kicks; }, get gyro() { return gyro; } };
 resume();
 if (Q.has('nopt')) T.pt = P.pt = 0;   // ?nopt=1: the opening without its points, to compare frame times
 if (Q.has('st')) { if (+Q.get('st') >= 0) debug(+Q.get('st')); else debugOpen(); document.body.dataset.scene = 'debug'; }

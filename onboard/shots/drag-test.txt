@@ -1,11 +1,13 @@
-[{"x":0.33,"y":-0.19,"s":0.9,"v":1.06},{"x":-0.16,"y":0.25,"s":0.35,"v":1.1},{"x":0,"y":0.1,"s":0.42,"v":0.95},{"x":0.17,"y":-0.04,"s":0.49,"v":1.08},{"x":0.33,"y":-0.19,"s":0.58,"v":1.06},{"x":0,"y":0,"s":0,"v":0}]
-  ok   the finger itself stirs (strength 0.9)
-  ok   the stir carries the finger's speed (1.06)
-  ok   eddies are left along the path (4)
+{"t":[1,1],"p":[0.8685404523717952,0.821420116488312]}
+  ok   the drag slides the eye the way the finger went (target 1.00,1.00)
+  ok   and no further than the limit
+  ok   the camera eases after it, it does not jump (0.87)
   ok   a drag that starts on the words does not press anything
-  ok   four seconds after the finger lifts the stir has died away (0.023)
+  ok   six seconds after the finger lifts the view has drifted back (0.058)
+  ok   nothing has kicked yet
   ok   the button still goes on to the birthday
-  ok   and the points are told to draw in
+  ok   and the shells are told to draw in
+  ok   with one kick
   ok   no page errors 
 
-8 / 8 passed
+10 / 10 passed
