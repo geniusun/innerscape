@@ -1,0 +1,16 @@
+  ok   three seconds in, the birth clock is running (3.02 s)
+  ok   and no words are on the empty picture
+  ok   nor the tilt switch
+  ok   the words come once the seven shells are there (birth clock 6.45 s, 6.6 s after the page was asked for)
+  ok   the title first (opacity 0.36,0.00,0.00)
+  ok   then the second line (1.00,0.80,0.00)
+  ok   then the button (1.00,1.00,1.00)
+  ok   no page errors 
+  ok   a touch during the birth brings the words at once
+  ok   and the birth is over (the shells all there, drifting)
+  ok   the skipping touch pressed nothing
+  ok   the button then goes on to the birthday
+  ok   no page errors 
+  ok   fast=1 starts after the birth
+  ok   t=40 starts after the birth
+15 / 15

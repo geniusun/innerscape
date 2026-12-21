@@ -602,6 +602,7 @@ function birthSound() {
 }
 const skipBirth = () => { if (bT >= B_END || bSkip >= 0 || BPIN) return; bSkip = 0; if (bSound) bSound.stop(); bDone(); };
 for (const n of ['touchstart', 'mousedown', 'keydown']) addEventListener(n, skipBirth, { passive: true });
+if (bT >= 90) bDone();
 setTimeout(bDone, 14000);   // whatever happens to the picture, the words come
 
 // ?perf=1: frame time and the current rung, for looking at a real device
@@ -667,7 +668,7 @@ function frame(now) {
   if (bT < 90 && !BPIN) {
     if (fcount > 0 || !gl || NOR) { if (!bLast) birthSound(); else bT += Math.min(.25, (now - bLast) / 1000); bLast = now; }
     if (bSkip >= 0) { bSkip += dt; if (bSkip > .6) bT = 99; }
-    if (bT >= B_END) bDone();
+    if (bT >= B_END - .1) bDone();   // the words take half a second to start: the seven stand alone for a beat first
   }
   const rn = Math.max(sm(B_END - .5, B_FLOW, bT), sk);   // the drift and the turning start once the seven are there
   time += dt; spin += dt * .04 * P.swirl * rn; flow += dt * (1 + 1.5 * P.gather * (1 - P.seam)) * rn;
@@ -855,7 +856,7 @@ function readDay(y, m, d, slot) {
 }
 
 async function run() {
-  if (BPIN && bT < B_END) return;   // a pinned moment of the birth: the picture alone
+  if (BPIN && bT < B_END + .3) return;   // a pinned moment of the birth: the picture alone
   if (!BPIN) await bornP;
   tiltBtn.style.opacity = .42; tiltBtn.style.pointerEvents = '';
   await show('open', ['<h1>一切还没有定。</h1>', '<p>没有天，没有地，<br>也还没有你。</p>'], '<button class="go" data-v="go">从我出生那天说起</button>');

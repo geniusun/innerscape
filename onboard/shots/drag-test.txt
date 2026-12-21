@@ -1,7 +1,7 @@
-{"t":[1,1],"p":[0.8685404523717952,0.821420116488312]}
+{"t":[1,1],"p":[0.8753058624028636,0.8264784312730301]}
   ok   the drag slides the eye the way the finger went (target 1.00,1.00)
   ok   and no further than the limit
-  ok   the camera eases after it, it does not jump (0.87)
+  ok   the camera eases after it, it does not jump (0.88)
   ok   a drag that starts on the words does not press anything
   ok   six seconds after the finger lifts the view has drifted back (0.058)
   ok   nothing has kicked yet
