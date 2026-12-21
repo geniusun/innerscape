@@ -130,6 +130,7 @@ precision highp float;
 uniform vec2 uRes,uNRes;
 uniform sampler2D uNeb,uPt;
 uniform float uPtOn,uBl,uBk,uNebK;
+uniform vec3 uSeed;
 uniform float uT,uGT,uGB,uSep,uGround,uSunDef,uRiver,uHy,uPulse,uEnd,uHaze,uCloud,uWet,uSeam,uFlash,uRip,uLin;
 uniform vec4 uTerr,uRivS;
 uniform vec3 uSun,cLight,cHor,cZen,cGround;
@@ -249,6 +250,9 @@ void main(){
     vec3 bl=texture2D(uPt,uv,1.5+uBl).rgb*.4+texture2D(uPt,uv,3.+uBl).rgb*.35+texture2D(uPt,uv,4.5+uBl).rgb*.3+texture2D(uPt,uv,6.+uBl).rgb*.3;
     col+=(pt+bl*.5*uBk)*uPtOn;
   }
+  // the first point of light, before there is any ring: a small heart and a halo that widens as it brightens
+  if(uSeed.z>.002){vec2 sd2=p-uSeed.xy;float d2=dot(sd2,sd2),k=min(uSeed.z,1.);
+    col+=vec3(1.,.78,.46)*uSeed.z*(1.3*exp(-d2*9000.)+.3*exp(-d2*900./(.3+k))+.05*k*exp(-sqrt(d2)*9.));}
   float gx=exp(-p.x*p.x*1.6/(asp*asp));
   if(uSeam*(1.-open)>.002)col+=cLight*(exp(-abs(y)*mix(16.,40.,open))*.4+exp(-abs(y)*4.5)*.2*gx)*uSeam*(1.-open)*lat;
   if(uFlash>.002)col+=cLight*uFlash*(exp(-abs(y)*9.)*1.1+exp(-(y*y*5.+p.x*p.x*2.2))*.4)*lat;
@@ -270,7 +274,7 @@ void main(){
 const PVS = `#version 300 es
 precision highp float;
 layout(location=0) in vec4 a;   // x, y in the shape, depth, one random number
-uniform float uT,uAng,uAsp,uHy,uPx,uS,uV,uZ,uFlow,uSeam,uGT,uGB,uBright,uFade,uKick,uGather;
+uniform float uT,uAng,uAsp,uHy,uPx,uS,uV,uZ,uFlow,uSeam,uGT,uGB,uBright,uFade,uKick,uGather,uBt,uFrom,uSkip;
 uniform vec3 uCam;
 out vec3 vC;
 const float F=1.7,ZC=3.2,R0=.42;
@@ -280,6 +284,10 @@ void main(){
   vec2 xy=mat2(c,s,-s,c)*a.xy*1.4*R0;
   xy+=.009*vec2(cos(uT*.9+ph),sin(uT*.9+ph));
   xy*=uS*(1.-.1*uGather);
+  // the birth: a shell is lit point by point round its circle from the top, each point thrown out from the shell before it
+  float bk=max(clamp((uBt-fract(atan(a.x,a.y)/6.2832+1.)*.7)/.45,0.,1.),uSkip);
+  if(bk<=0.){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;vC=vec3(0.);return;}
+  xy*=mix(uFrom,1.,1.-pow(1.-bk,3.));
   float u=fract(a.z+uS*.37+uFlow*uV);
   // each shell stands at its own depth, the wide ones nearest; its points run through a shallow band of depth there, front to back
   vec3 pos=vec3(xy,uZ*(1.+(u-.4)*.14));
@@ -300,7 +308,7 @@ void main(){
   float e=(.5+.6*h3*h3)*smoothstep(0.,.14,u)*smoothstep(1.,.4,u)*1.5*min(1.,sz*sz/4.)*mix(.7,1.,smoothstep(.6,1.4,near));
   e*=min(1.,36./(sz*sz/(uPx*uPx)));   // a point that comes right up to the eye thins out, it does not become a disc
   vec3 col=mix(vec3(1.,.74,.4),vec3(1.,.88,.62),uKick);
-  vC=col*e*uBright*uFade*(1.+.6*uKick);
+  vC=col*e*uBright*uFade*(1.+.6*uKick)*smoothstep(0.,.3,bk)*(1.+1.1*(1.-bk));
 }`;
 const PFS = `#version 300 es
 precision highp float;
@@ -327,7 +335,7 @@ let gl = null, U = {}, UB = {}, UP = {}, prP = null, vaoQ = null, vaoP = null, d
 // volume stays in a small buffer: it is soft anyway.
 const TIERS = [{ c: 1, mp: .6, n: .25, np: 30e3, s: 16 }, { c: 1.5, mp: 1.3, n: .3, np: 50e3, s: 20 }, { c: 2, mp: 2.6, n: .36, np: 80e3, s: 24 }, { c: 3, mp: 5.5, n: .45, np: 120e3, s: 24 }];
 const NPT = [.72, .82, .92, 1];   // how much of the cloud is drawn on each rung; it is drawn seven times
-const UNP = ['uT', 'uAng', 'uAsp', 'uHy', 'uPx', 'uS', 'uV', 'uZ', 'uFlow', 'uSeam', 'uGT', 'uGB', 'uBright', 'uFade', 'uKick', 'uGather', 'uCam', 'uDot'];
+const UNP = ['uT', 'uAng', 'uAsp', 'uHy', 'uPx', 'uS', 'uV', 'uZ', 'uFlow', 'uSeam', 'uGT', 'uGB', 'uBright', 'uFade', 'uKick', 'uGather', 'uBt', 'uFrom', 'uSkip', 'uCam', 'uDot'];
 const LOCK = Q.has('tier') || Q.has('q');
 let tier = Q.has('tier') ? Math.max(0, Math.min(TIERS.length - 1, +Q.get('tier'))) : 0, ceil = TIERS.length - 1, classed = LOCK, devClass = LOCK ? 'locked' : '', devGPU = '';
 // Where to start, from what the device says about itself (a rough guess; the frame-time watch corrects it within a second or two).
@@ -351,7 +359,7 @@ function startTier() {
   if (/apple m\d|apple gpu|nvidia|geforce|rtx|radeon (rx|pro)|\barc\b/i.test(r)) return ['desktop-gpu', 3];
   return cores >= 4 ? ['desktop', 2] : ['desktop-low', 1];
 }
-const UN = ['uRes', 'uNRes', 'uNeb', 'uPt', 'uPtOn', 'uBl', 'uBk', 'uNebK', 'uT', 'uGT', 'uGB', 'uSep', 'uGround', 'uSunDef', 'uRiver', 'uHy', 'uPulse', 'uEnd', 'uHaze', 'uCloud', 'uWet', 'uSeam', 'uFlash', 'uRip', 'uLin', 'uTerr', 'uRivS', 'uSun', 'cLight', 'cHor', 'cZen', 'cGround'];
+const UN = ['uRes', 'uNRes', 'uNeb', 'uPt', 'uPtOn', 'uBl', 'uBk', 'uNebK', 'uSeed', 'uT', 'uGT', 'uGB', 'uSep', 'uGround', 'uSunDef', 'uRiver', 'uHy', 'uPulse', 'uEnd', 'uHaze', 'uCloud', 'uWet', 'uSeam', 'uFlash', 'uRip', 'uLin', 'uTerr', 'uRivS', 'uSun', 'cLight', 'cHor', 'cZen', 'cGround'];
 const UNB = ['uRes', 'uVol', 'uHist', 'uT', 'uSpin', 'uGT', 'uGB', 'uSep', 'uGround', 'uHy', 'uGlow', 'uSeam', 'uRip', 'uBlend', 'uSteps', 'uFrame', 'uAsp', 'uFlash', 'uLin', 'uCam', 'cLight', 'cZen'];
 
 // The noise volume, 64 cubed, tiling, made once in slices of a few milliseconds so the page never waits on it.
@@ -540,7 +548,7 @@ const onTilt = e => {
 const tiltBtn = document.createElement('div');
 if (window.DeviceOrientationEvent && (matchMedia('(pointer:coarse)').matches || Q.has('tiltui'))) {
   tiltBtn.id = 'tilt'; tiltBtn.setAttribute('role', 'button'); tiltBtn.textContent = '随手机倾斜 · 关';
-  tiltBtn.style.cssText = 'position:fixed;right:calc(env(safe-area-inset-right) + 6px);top:calc(env(safe-area-inset-top) + 4px);z-index:5;padding:10px 10px;font-size:11px;letter-spacing:.1em;color:#f1e8d6;opacity:.42;transition:opacity .6s;cursor:pointer';
+  tiltBtn.style.cssText = 'position:fixed;right:calc(env(safe-area-inset-right) + 6px);top:calc(env(safe-area-inset-top) + 4px);z-index:5;padding:10px 10px;font-size:11px;letter-spacing:.1em;color:#f1e8d6;opacity:0;pointer-events:none;transition:opacity .6s;cursor:pointer';
   document.body.appendChild(tiltBtn);
   tiltBtn.addEventListener('click', async () => {
     if (gyro) { gyro = false; tiltX = tiltY = 0; }
@@ -558,7 +566,43 @@ const kickZ = t => t < 0 ? 0 : t < .2 ? 1.15 * Math.pow(t / .2, 5) : 1.15 * Math
 const kickL = t => t < 0 ? 0 : t < .2 ? Math.pow(t / .2, 3) : Math.exp(-(t - .2) * 3);
 let kicks = 0;
 const kick = () => { kicks++; if (!Q.has('kick')) kickT = 0; };
-let ptCut = false, tX = 0, tY = 0, flow = +(Q.get('t') || 0), ptN = 0, born = -1;
+let ptCut = false, tX = 0, tY = 0, flow = +(Q.get('t') || 0), ptN = 0;
+
+// The birth, once per load of the page: black, then one point of light that brightens like a breath, then the shells, lit
+// one after another from the innermost out, each point by point round its circle; then the drift into the depth begins and
+// the words come. A touch anywhere skips it. ?bt=SECONDS pins its clock; ?t= and ?fast start after it.
+const B_SEED = .8, B_BURST = 2.4, B_GAP = .42, B_END = B_BURST + 6 * B_GAP + 1.15, B_FLOW = B_END + 2.2;
+const BPIN = Q.has('bt');
+let bT = BPIN ? +Q.get('bt') : (FAST || Q.has('t') || Q.has('st')) ? 99 : 0, bSkip = -1, bLast = 0, bSaid = false, bSound = null;
+let bornR = null; const bornP = new Promise(r => { bornR = r; });
+const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const bDone = () => { if (!bSaid) { bSaid = true; bornR(); } };
+const seedK = t => t < B_SEED ? 0 : t < B_BURST ? .55 * sm(B_SEED, B_SEED + .75, t) - .17 * sm(B_SEED + .75, B_SEED + 1.1, t) + .62 * sm(B_SEED + 1.1, B_BURST, t)
+  : (1 + 1.5 * Math.exp(-(t - B_BURST) * 14)) * (1 - sm(B_BURST + .1, B_BURST + 1.1, t));
+// a low sound under it: one deep tone that swells with the point, and a soft low note as each shell is lit. Only where the
+// browser already lets this page sound (she has touched it before); otherwise silence, and nothing is asked of her.
+function birthSound() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC || NOR) return;
+    const ua = navigator.userActivation; if (ua && !ua.hasBeenActive) return;
+    const ac = new AC(); if (ac.state !== 'running') { ac.close(); return; }
+    const t0 = ac.currentTime - bT, out = ac.createGain(); out.gain.value = 1; out.connect(ac.destination);
+    const tone = (f, at, up, hold, down, g) => {
+      if (at + up + hold + down < bT) return;
+      const o = ac.createOscillator(), v = ac.createGain(); o.type = 'sine'; o.frequency.value = f;
+      const a = Math.max(ac.currentTime, t0 + at); v.gain.setValueAtTime(0, a); v.gain.linearRampToValueAtTime(g, a + up);
+      v.gain.setValueAtTime(g, a + up + hold); v.gain.linearRampToValueAtTime(0, a + up + hold + down);
+      o.connect(v); v.connect(out); o.start(a); o.stop(a + up + hold + down + .05);
+    };
+    tone(55, B_SEED, B_BURST - B_SEED, B_END - B_BURST, 2.5, .11);
+    [82.4, 98, 110, 123.5, 146.8, 164.8, 196].forEach((f, i) => tone(f, B_BURST + i * B_GAP, .25, .1, 1.6, .05));
+    bSound = { stop() { try { out.gain.setTargetAtTime(0, ac.currentTime, .12); setTimeout(() => ac.close(), 900); } catch (e) {} } };
+    setTimeout(() => { try { ac.close(); } catch (e) {} }, (B_END + 4) * 1000);
+  } catch (e) {}
+}
+const skipBirth = () => { if (bT >= B_END || bSkip >= 0 || BPIN) return; bSkip = 0; if (bSound) bSound.stop(); bDone(); };
+for (const n of ['touchstart', 'mousedown', 'keydown']) addEventListener(n, skipBirth, { passive: true });
+setTimeout(bDone, 14000);   // whatever happens to the picture, the words come
 
 // ?perf=1: frame time and the current rung, for looking at a real device
 const PERF = Q.has('perf');
@@ -618,7 +662,15 @@ function frame(now) {
   }   // never more than 60 a second, whatever the screen does
   const j0 = performance.now();
   const dt = Math.min(.1, acc / 1000); acc = 0;
-  time += dt; spin += dt * .04 * P.swirl; flow += dt * (1 + 1.5 * P.gather * (1 - P.seam));
+  // the birth runs on the wall clock (a slow machine shows fewer frames of it, not a longer one), from the first drawn frame
+  const sk = bSkip < 0 ? 0 : sm(0, .5, bSkip);
+  if (bT < 90 && !BPIN) {
+    if (fcount > 0 || !gl || NOR) { if (!bLast) birthSound(); else bT += Math.min(.25, (now - bLast) / 1000); bLast = now; }
+    if (bSkip >= 0) { bSkip += dt; if (bSkip > .6) bT = 99; }
+    if (bT >= B_END) bDone();
+  }
+  const rn = Math.max(sm(B_END - .5, B_FLOW, bT), sk);   // the drift and the turning start once the seven are there
+  time += dt; spin += dt * .04 * P.swirl * rn; flow += dt * (1 + 1.5 * P.gather * (1 - P.seam)) * rn;
   tX += (tiltX - tX) * Math.min(1, dt * 3); tY += (tiltY - tY) * Math.min(1, dt * 3);
   if (!parHeld && !Q.has('par')) { const e = Math.exp(-dt * .55); panT[0] *= e; panT[1] *= e; }
   pan[0] += (panT[0] - pan[0]) * Math.min(1, dt * 5); pan[1] += (panT[1] - pan[1]) * Math.min(1, dt * 5);
@@ -636,8 +688,7 @@ function frame(now) {
   if (!gl || NOR || !volDone || !fbo.length || gl.isContextLost() || !progReady()) return;
   const kL = kickL(kickT), lean = 1 - P.seam, px = cl1(pan[0] + tX), py = cl1(pan[1] + tY);
   const ptOn = pt && P.pt > .004 ? P.pt : 0;
-  if (born < 0) born = time;
-  const fadeIn = Q.has('t') || FAST ? 1 : Math.min(1, (time - born) / 3), fade = fadeIn * fadeIn * (3 - 2 * fadeIn);
+  const fade = 1;
   const ripE = 1 - Math.pow(1 - rip, 3), glow = P.glow * (.9 + .1 * Math.sin(time * .55));
   // the camera looks straight down the shells; a drag slides it sideways, the kick throws it forward. Once the seam is there it holds level with it
   const cam = [.105 * Math.sin(time * .045) * P.seam - .55 * px * lean, .42 * py * lean, .3 * Math.sin(time * .021 + 2) * P.seam + .22 * P.gather * lean + kickZ(kickT) * lean];
@@ -677,7 +728,12 @@ function frame(now) {
     gl.uniform3f(q.uCam, cam[0], cam[1], cam[2]);
     gl.bindVertexArray(vaoP);
     // the wider the shell the nearer it stands and the faster its points run into the depth
-    SHELLS.forEach((S, i) => { gl.uniform1f(q.uS, S); gl.uniform1f(q.uV, .035 + .007 * i); gl.uniform1f(q.uZ, 4.6 - .42 * i); gl.drawArrays(gl.POINTS, 0, n); });
+    gl.uniform1f(q.uSkip, sk);
+    SHELLS.forEach((S, i) => {
+      const z = 4.6 - .42 * i, bt = bT - B_BURST - i * B_GAP; if (bt <= 0 && sk <= 0) return;
+      gl.uniform1f(q.uBt, bt); gl.uniform1f(q.uFrom, i ? (SHELLS[i - 1] / (z + .42)) / (S / z) : .02);
+      gl.uniform1f(q.uS, S); gl.uniform1f(q.uV, .035 + .007 * i); gl.uniform1f(q.uZ, z); gl.drawArrays(gl.POINTS, 0, n);
+    });
     gl.bindVertexArray(vaoQ); gl.disable(gl.BLEND);
     gl.bindTexture(gl.TEXTURE_2D, pt.t); gl.generateMipmap(gl.TEXTURE_2D);
     ptN = n * SHELLS.length;
@@ -688,6 +744,7 @@ function frame(now) {
   if (ptOn) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pt.t); gl.activeTexture(gl.TEXTURE0); }
   gl.uniform1i(U.uPt, 1); gl.uniform1f(U.uPtOn, ptOn); gl.uniform1f(U.uBl, Math.max(0, Math.log2(cv.height / (H * refS))));
   gl.uniform1f(U.uBk, .55 * (1 + 1.2 * kL)); gl.uniform1f(U.uNebK, P.neb);
+  gl.uniform3f(U.uSeed, -cam[0] / 4.6 * 1.7, -cam[1] / 4.6 * 1.7 + P.hy, bT < 90 ? seedK(bT) * (1 - sk) : 0);
   gl.uniform2f(U.uRes, cv.width, cv.height); gl.uniform2f(U.uNRes, nw, nh); gl.uniform1f(U.uLin, lin ? 1 : 0);
   gl.uniform1f(U.uT, time); gl.uniform1f(U.uPulse, pulse); gl.uniform1f(U.uFlash, flash); gl.uniform1f(U.uRip, ripE);
   gl.uniform1f(U.uGT, gT); gl.uniform1f(U.uGB, gB); gl.uniform1f(U.uSep, P.sep); gl.uniform1f(U.uGround, P.ground);
@@ -798,6 +855,9 @@ function readDay(y, m, d, slot) {
 }
 
 async function run() {
+  if (BPIN && bT < B_END) return;   // a pinned moment of the birth: the picture alone
+  if (!BPIN) await bornP;
+  tiltBtn.style.opacity = .42; tiltBtn.style.pointerEvents = '';
   await show('open', ['<h1>一切还没有定。</h1>', '<p>没有天，没有地，<br>也还没有你。</p>'], '<button class="go" data-v="go">从我出生那天说起</button>');
   await pick();
   kick(); set({ gather: 1 });   // one kick; the shells draw in a little and run faster while she picks her day
@@ -903,7 +963,7 @@ function debugOpen() {
 
 initGL(); size();
 bakeVolume(loadVolume);
-window.__ob = { P, T, par: pan, parT: panT, get kick() { return kickT; }, get kicks() { return kicks; }, get gyro() { return gyro; } };
+window.__ob = { get bT() { return bT; }, get born() { return bSaid; }, P, T, par: pan, parT: panT, get kick() { return kickT; }, get kicks() { return kicks; }, get gyro() { return gyro; } };
 resume();
 if (Q.has('nopt')) T.pt = P.pt = 0;   // ?nopt=1: the opening without its points, to compare frame times
 if (Q.has('st')) { if (+Q.get('st') >= 0) debug(+Q.get('st')); else debugOpen(); document.body.dataset.scene = 'debug'; }
