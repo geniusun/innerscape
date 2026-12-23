@@ -28,7 +28,7 @@ function start() {
 let BP, BC, BS; // the ball has its own points; they never change place
 function cloud() { // the arrays: the world, empty so far, and the ball
   N = qf('n', TIERS[tier].n); P = new Float32Array(N * 4); C = new Uint8Array(N * 4); S = new Uint8Array(N * 4); BP = new Float32Array(N * 4); BC = new Uint8Array(N * 4);
-  for (let i = 0; i < N; i++) { S[i * 4] = W.h1(i, 60) * 255; S[i * 4 + 1] = W.h1(i, 61) * 255; S[i * 4 + 2] = W.role(i); P[i * 4 + 2] = -60; }
+  for (let i = 0; i < N; i++) { S[i * 4] = W.h1(i, 60) * 255; S[i * 4 + 1] = W.h1(i, 61) * 255; S[i * 4 + 2] = W.role(i); S[i * 4 + 3] = W.isBird(i) ? 1 + W.span(i) * 254 : 0; P[i * 4 + 2] = -60; }
   W.bakeEgg(N, BP, BC); fill();
 }
 const fill = () => { G.ball(N, BP, BC, S); G.cloud(N, P, C, S); };
@@ -40,10 +40,10 @@ function size() {
 }
 
 // ---------------------------------------------------------------- the state on screen
-const OPEN = [.62, .62, .80, .90, .95, 1.1, 3], AIR = [.78, .84, .94, 1, 1, 1, 1.02], LINE = [.10, .04, 0, 0, 0, 0, 0], EDGE = [.55, .6, .7, .8, .85, .95, 1.1];   // how much of the inside is lit, step by step
-const GOLD0 = { cZen: [0, 0, 0], cHor: [0, 0, 0], cSun: [1, .82, .5], uSun: [0, .1, .02, 0], uBeam: 0, cGround: [0, 0, 0], cSnow: [0, 0, 0], uFog: .004, uSea: 0, uDrift: [0, 0, 0], cLine: [1, .78, .42], cam: [0, W.EYE, 0], shift: 0, uSolid: 0, uOpen: 1, uAir: 0, uLine: 0, uEdge: 1 };
+const OPEN = [.80, .72, .80, .90, .95, 1.1, 3], AIR = [.96, .92, .96, 1, 1, 1, 1.02], LINE = [.10, .04, 0, 0, 0, 0, 0], EDGE = [.55, .6, .7, .8, .85, .95, 1.1];   // how much of the inside is lit, step by step
+const GOLD0 = { uMist: 1, cTurf: [0, 0, 0], cBloom: [0, 0, 0], uGl: 0, uNight: 0, uDustH: 6, uPatch: 0, uCl: [0, .6, .1], cRock: [0, 0, 0], cZen: [0, 0, 0], cHor: [0, 0, 0], cSun: [1, .82, .5], uSun: [0, .1, .02, 0], uBeam: 0, cGround: [0, 0, 0], cSnow: [0, 0, 0], uFog: .004, uSea: 0, uDrift: [0, 0, 0], cLine: [1, .78, .42], cam: [0, W.EYE, 0], shift: 0, uSolid: 0, uOpen: 1, uAir: 0, uLine: 0, uEdge: 1 };
 let from = GOLD0, to = GOLD0, st = null, field = null, seaA = 0, seaB = 0, windA = 0, windB = 0;
-const target = s => { const p = W.palette(s), k = s.step; return { ...p, uSolid: k ? 1 : 0, uOpen: OPEN[k], uAir: AIR[k], uLine: LINE[k], uEdge: EDGE[k] }; };
+const target = s => { const p = W.palette(s), k = s.step; return { ...p, uSolid: 1, uOpen: OPEN[k], uAir: AIR[k], uLine: LINE[k], uEdge: EDGE[k] }; };
 const lp = (a, b, t) => Array.isArray(a) ? a.map((v, i) => mix(v, b[i], t)) : mix(a, b, t);
 let rise = 0, form = 0, time = qf('t', 0), birth = CALM ? 90 : 0, M = 1, Mdur = 2.6, moving = false, pal = 1, kickT = 9, kickA = 0, flash = 0, sweep = -1, push = 0;
 // where the eye is: 'out' in front of the ball; 'in' in the world; way: 0 outside, 1 inside. The way in and the way back out are two different paths
@@ -72,12 +72,12 @@ function ball(U) {
   if (back) { const v = 1 - way; D = HEART * Math.pow(W.EGG_Z / HEART, v); rho = Math.exp(mix(Math.log(WHOLE), Math.log(FULL), v)); }
   else { D = (W.EGG_Z + 9 * form * (1 - way)) * Math.pow(HEART / W.EGG_Z, way); rho = D <= HEART * 1.02 ? 9 : Math.tan(Math.asin(HEART / D)); }
   D *= 1 - .22 * z * (back ? 0 : 1);
-  const L0 = D * Math.sin(Math.atan(rho)), far = clamp((D - .5) / 16), fy = 1 / L.tanV, fx = fy / L.asp, n = Math.min(N, TIERS[tier].n), on = st ? ss(.014, .05, rho) : 0;
+  const L0 = D * Math.sin(Math.atan(rho)), far = clamp((D - .5) / 16), fy = 1 / L.tanV, fx = fy / L.asp, n = Math.min(N, TIERS[tier].n), on = st ? ss(.022, .06, rho) : 0;
   const c = [(wide ? .43 * L.asp * L.tanV * 1.04 : 0) * far, (wide ? .0 : mix(-.030, .075, form * (back ? 0 : 1))) * far];
   const br = Math.min(birth, 90), seed = br < 1.6 ? 1.25 * Math.pow(clamp(br / 1.3), 1.6) * (1 + .08 * Math.sin(br * 9) * (br < 1.3 ? 0 : 1)) : Math.max(0, 1.25 - (br - 1.6) * .6);
   const T = Math.pow(Math.pow(rho, 6) + Math.pow(.44, 6), 1 / 6), warp = 1 - ss(.30, .8, rho), m = on && rho > .1 ? n * .5 | 0 : n;
   const B = { uF: [fx, fy], uC: c, uPar: [drag.x * .5, drag.y * .3], uD: D, uL: on ? L0 : 0, uRho: rho, uT: time, uBirth: br, uPx: H0 * .5, uBright: Math.sqrt(Math.min(2.6, 320000 / Math.max(m, 1))), uMinS: U.uMinS, uShow: 1, cTint: U.cSun,
-    uRes: [W0, H0], uTv: T, uWarp: warp, uIn: on, uGlow: (br < 9 ? ss(1.4, 5, br) : 1) * (back ? 0 : 1 - ss(.25, .9, rho)), uLd: back ? 0 : 1, uSeed: [seed, 9000 - 6000 * clamp(br / 1.6)], cLine: [1, .78, .42], cHor: U.cHor, cSun: U.cSun, uE: [1, 1], uUV: [1, 1] };
+    uRes: [W0, H0], uTv: T, uWarp: warp, uIn: on, uGlow: (br < 9 ? ss(1.4, 5, br) : 1) * (back ? 0 : 1 - ss(.02, .10, rho)), uLd: back ? 0 : 1 - ss(.05, .2, rho), uSeed: [seed, 9000 - 6000 * clamp(br / 1.6)], cLine: [1, .78, .42], cHor: U.cHor, cSun: U.cSun, uE: [1, 1], uUV: [1, 1] };
   let X = null;
   if (on) {
     const fw = wide ? Math.min(W0, Math.round(H0 * 1.25)) : W0, fh = wide ? H0 : Math.min(H0, Math.round(W0 * 1.25)), Ex = Math.min(T, (1.02 / fx + Math.abs(c[0])) * T / rho), Ey = Math.min(T, (1.02 / fy + Math.abs(c[1])) * T / rho), px = H0 / 2 * fy;
