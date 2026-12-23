@@ -1,0 +1,155 @@
+// one pass: the air (a full-screen triangle), the solids (dark, only there to hide what is behind them), the points.
+import { EYE, EGG_Z, EGG_R } from './world.js';
+const COMMON = `
+uniform vec3 uCam; uniform vec2 uF; uniform float uShift,uT,uSea,uAir,uOpen,uFog,uAsp;
+uniform vec3 cZen,cHor,cSun; uniform vec4 uSun;   // uSun: dir x (x/d), dir y (y/d), radius, on
+vec4 proj(vec3 p){ vec3 q=p-uCam; float w=-q.z; return vec4(q.x*uF.x, q.y*uF.y+uShift*w, (w*1.0012-1.0006)*1., w); }
+float wave(vec2 p){ float t=uT; return (sin(p.x*.11+p.y*.32+t*.9)*.55+sin(p.x*-.23+p.y*.21+t*.7)*.32+sin(p.x*.5+p.y*.83+t*1.6)*.14)*(.35+.65*smoothstep(8.,60.,-p.y)); }
+`;
+const AIR = `
+// colour of the air in a direction (dx = x/d, dy = y/d above the horizon)
+vec3 air(vec2 d){
+  float up=max(d.y,0.); vec2 s=d-uSun.xy; float r=length(s);
+  vec3 c=mix(cHor,cZen,1.-exp(-up*5.2));
+  c+=cSun*(.42*exp(-r*7.)+.30*exp(-r*r*3.2)*exp(-up*2.))*uSun.w;
+  return c;
+}`;
+const VS_BG = `#version 300 es
+in vec2 p; out vec2 v; void main(){ v=p; gl_Position=vec4(p,.9999,1.); }`;
+const FS_BG = `#version 300 es
+precision highp float; in vec2 v; out vec4 o; ${COMMON} ${AIR}
+uniform vec3 uSeed; uniform float uGlow,uLine,uRing,uFlash,uSweep; uniform vec2 uRes; uniform vec3 cLine;
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+void main(){
+  vec2 d=vec2(v.x/uF.x,(v.y-uShift)/uF.y);
+  vec3 c=vec3(0.);
+  float m=exp(-pow(abs(d.y)/max(uOpen,.001),2.2));                      // how far the dark has drawn back
+  c+=air(d)*uAir*m;
+  // the light itself: disc, ring or star
+  vec2 s=d-uSun.xy; float r=length(s), px=1.5/(uRes.y*uF.y)*2.;
+  float disc=smoothstep(uSun.z+px,uSun.z-px,r), hole=smoothstep(uSun.z*.86+px,uSun.z*.86-px,length(s-vec2(uSun.z*.05,0.)));
+  c+=(mix(vec3(1.),cSun,.35)*(disc-uRing*hole))*uSun.w; if(uRing>0.) c*=1.-.93*uRing*hole*uSun.w;
+  // the first light, inside the chaos
+  float e=length((d-vec2(0.,(EYE0-uCam.y)/30.))*vec2(1.,1.));
+  c+=cLine*(uSeed.x*exp(-e*e*uSeed.y)+uGlow*(.9*exp(-e*70.)+.45*exp(-e*26.)+.13*exp(-e*8.5)));
+  c+=vec3(1.,.96,.88)*max(uSeed.x*exp(-e*e*uSeed.y*2.5),uGlow*exp(-e*e*30000.));
+  // the line it breaks along
+  float l=abs(d.y); c+=cLine*uLine*(exp(-l*260.)*1.1+exp(-l*38.)*.42+exp(-l*9.)*.13)*exp(-d.x*d.x*uSeed.z);
+  c+=cLine*uFlash*exp(-l*5.)*.5;
+  c=c/(1.+max(max(c.r,max(c.g,c.b))-.82,0.)*.8);
+  c+=(hash(gl_FragCoord.xy)-.5)/200.*step(.0005,c.r+c.g+c.b);
+  o=vec4(c,1.);
+}`.replace(/EYE0/g, EYE.toFixed(1));
+const VS_PT = `#version 300 es
+precision highp float;
+layout(location=0) in vec4 aA; layout(location=1) in vec4 aB; layout(location=2) in vec4 cA; layout(location=3) in vec4 cB; layout(location=4) in vec4 aS;
+${COMMON} ${AIR}
+uniform float uM,uEgg,uCrack,uTilt,uBirth,uPx,uBright,uGrow,uSweep,uWind,uKick,uSwirl,uLitK; uniform vec3 uDrift; uniform float uMinS;
+out vec4 vC;
+mat2 R(float a){ float c=cos(a),s=sin(a); return mat2(c,-s,s,c); }
+void main(){
+  float g=floor(aS.z*255.+.5); float rnd=aS.x, r2=aS.y;
+  float del=rnd*.38+(uEgg>.5?.0:.32*smoothstep(260.,8.,-aB.z));
+  float e=clamp(uM*1.7-del,0.,1.); e=e*e*e*(e*(e*6.-15.)+10.);
+  vec3 a=aA.xyz; float al=mix(cA.a,cB.a,e)*2.; float extra=1.;
+  if(uEgg>.5){
+    float rr=length(a), lat=asin(clamp(a.y/rr,-1.,1.)), sh=rr/${EGG_R.toFixed(2)};
+    float sp=uT*(.055+.03*sin(lat*11.+sh*9.))*(sh<.78?-1.35:1.);
+    a.xz=R(sp)*a.xz;
+    a*=1.+.012*sin(uT*.6+lat*4.);
+    if(uBirth<8.){
+      // a point; it runs out into one turn of thread at the waist; the rest is wound on, up and down
+      float lon=fract(atan(a.z,a.x)/6.28318+.25+.45*fract(sin(floor(lat*14.+sh*31.)*12.9898)*43758.5));
+      float t0=1.5+2.6*pow(abs(lat)/1.571,.85)+lon*.9+rnd*.25+(sh<.78?.5:0.)+(sh>1.1?1.2:0.);
+      float b=clamp((uBirth-t0)/1.15,0.,1.); float q=1.-pow(1.-b,4.);
+      a.xz=R((1.-q)*1.1)*a.xz*mix(.03,1.,q); a.y*=mix(.0,1.,q*q);
+      extra=smoothstep(0.,.12,b)*(1.+2.2*exp(-pow((uBirth-t0-.45)*2.4,2.)));
+    }
+    a.yz=R(-.34*uTilt)*a.yz; a.xy=R(.24*uTilt)*a.xy;
+    float f=a.z/max(length(a),.01);
+    float rim=1.-abs(f);
+    extra*=mix(mix(.22,.62,smoothstep(-.35,.5,f))+pow(rim,4.)*.75,1.,e);
+    a.y+=sign(aA.y)*uCrack*(1.+.5*abs(aA.y)/7.);
+    a+=vec3(0.,${EYE.toFixed(1)},-${EGG_Z.toFixed(1)});
+  }
+  vec3 b=aB.xyz;
+  if(g==0.) b.y+=wave(b.xz)*uSea;
+  if(g==0.&&uWind>0.){ float hh=max(b.y-.3,0.); b.x+=uWind*hh*(.16+.16*sin(uT*1.1+b.x*.09-b.z*.13)+.03*sin(uT*3.+rnd*6.)); }
+  if(g==3.&&uM>=0.){ b.y+=uSea*wave(b.xz); }
+  if(g==5.&&uEgg<.5||g==5.&&e>0.){ vec3 bx=vec3(44.,26.,50.); b=mod(b+uDrift*uT*(.6+.8*r2)+vec3(sin(uT*.5+rnd*20.)*1.4,0.,0.),bx)-vec3(22.,1.,58.); }
+  vec3 p=mix(a,b,e);
+  float fl=sin(3.14159*e);
+  p.xy+=uSwirl*fl*vec2(sin(rnd*40.+p.y*.3),cos(r2*40.+p.x*.2))*(.4+.02*abs(p.z));
+  p.y+=uSwirl*fl*(g==0.?-.6:g==1.?2.5:1.);
+  vec4 c=proj(p); float d=c.w;
+  float s=mix(aA.w,aB.w,e)*uPx*uF.y/d;
+  vec3 col=mix(cA.rgb,cB.rgb,e);
+  float hz=(1.-exp(-d*uFog))*uAir*e; vec2 dir=vec2((p.x-uCam.x)/d,max((p.y-uCam.y)/d,0.));
+  float fo=(g<.5||g==2.||g==3.)?1.:.0;
+  col=mix(col,air(dir)*1.25,hz*fo*.8);
+  float dy=abs(p.y-uCam.y)/d; float m=exp(-pow(dy/max(uOpen,.001),2.2));
+  float ed=mix(1.,mix(.10,1.,m),e*(g==3.?.4:1.));                       // the ends of the world stay in the dark until the last answer
+  float sw=uSweep>=0.?exp(-pow((log(max(d,1.))-mix(6.2,1.6,uSweep))*2.6,2.)):0.;
+  float A=al*extra*uBright*ed*(1.+2.*fl*.35)*(1.+sw*2.5);
+  col+=cSun*sw*.35*fo;
+  // glitter on water: turns on and off, more of it under the light
+  if((g==0.&&uSea>.0)||g==3.){ float tw=pow(.5+.5*sin(uT*(1.2+2.6*r2)+rnd*60.),3.); float un=exp(-pow((dir.x-uSun.x)*9.,2.))*uSun.w*(g==0.?1.:.3); A*=.55+tw*(.7+2.6*un); col=mix(col,cSun,un*.7); }
+  if(s<uMinS){ A*=s*s/(uMinS*uMinS); s=uMinS; }
+  float mx=9.*uMinS; if(s>mx){ A*=mx/s; s=mx; }
+  if(A<.004||d<1.) { gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=1.; vC=vec4(0.); return; }
+  gl_Position=c; gl_PointSize=s*1.9; vC=vec4(col,A);
+}`;
+const FS_PT = `#version 300 es
+precision mediump float; in vec4 vC; out vec4 o; uniform float uCover;
+void main(){ vec2 q=gl_PointCoord*2.-1.; float r=dot(q,q); if(r>1.) discard; float a=(1.-r); a*=a*vC.a; o=vec4(vC.rgb*a,min(a,1.)*uCover); }`;
+const VS_SO = `#version 300 es
+precision highp float; layout(location=0) in vec4 aP; layout(location=1) in vec4 aN;   // aP: x, y before, y now, z. aN: normal xyz, tone
+${COMMON} uniform float uM; out vec3 vP; out vec4 vN;
+void main(){ float del=.19+.32*smoothstep(260.,8.,-aP.w); float e=clamp(uM*1.7-del,0.,1.); e=e*e*(3.-2.*e);
+  vec3 p=vec3(aP.x,mix(aP.y,aP.z,e),aP.w); if(aN.w<.5) p.y+=wave(p.xz)*uSea; vP=p; vN=aN; gl_Position=proj(p); }`;
+const FS_SO = `#version 300 es
+precision highp float; in vec3 vP; in vec4 vN; out vec4 o; ${COMMON} ${AIR}
+uniform vec3 cGround,cSnow; uniform float uSolid,uWet;
+void main(){ vec3 q=vP-uCam; float d=-q.z; vec2 dir=vec2(q.x/d,q.y/d); vec3 n=normalize(vN.xyz);
+  vec3 L=normalize(vec3(uSun.x,uSun.y+.12,-1.)); float li=max(dot(n,L),0.);
+  float side=max(n.x*sign(uSun.x-dir.x+.0001),0.);
+  vec3 c=cGround*(.35+.5*n.y*.6)+cSun*cGround*(li*1.3+side*.8)*uSun.w;
+  float sn=smoothstep(.45,.8,n.y)*smoothstep(8.,40.,vP.y); c=mix(c,cSnow*(.35+li*.9*uSun.w+.25*side),sn*step(.01,cSnow.r));
+  vec3 a=air(vec2(dir.x,max(dir.y,0.)));
+  vec3 refl=air(vec2(dir.x,abs(dir.y)*1.4))*.55; c=mix(c,refl,uSea*(.35+.6*exp(-abs(dir.y)*7.)));
+  c=mix(c,a,1.-exp(-d*uFog));
+  float m=exp(-pow(abs(dir.y)/max(uOpen,.001),2.2));
+  o=vec4(c*uAir*m*uSolid,1.); }`;
+
+export function makeGL(cv, onErr) {
+  const gl = cv.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: !!window.__keep });
+  if (!gl) return null;
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
+  const prog = (v, f) => { const p = gl.createProgram(), a = sh(gl.VERTEX_SHADER, v), b = sh(gl.FRAGMENT_SHADER, f); gl.attachShader(p, a); gl.attachShader(p, b); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('shader: ' + (gl.getShaderInfoLog(a) || '') + (gl.getShaderInfoLog(b) || '') + gl.getProgramInfoLog(p)); const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const w = gl.getActiveUniform(p, i); u[w.name] = [gl.getUniformLocation(p, w.name), w.type]; } return { p, u }; };
+  let bg, pt, so; try { bg = prog(VS_BG, FS_BG); pt = prog(VS_PT, FS_PT); so = prog(VS_SO, FS_SO); } catch (e) { onErr && onErr(e); return null; }
+  const set = (pr, U) => { gl.useProgram(pr.p); for (const k in pr.u) { const v = U[k]; if (v === undefined) continue; const [l, t] = pr.u[k]; if (t === gl.FLOAT) gl.uniform1f(l, v); else if (t === gl.FLOAT_VEC2) gl.uniform2f(l, v[0], v[1]); else if (t === gl.FLOAT_VEC3) gl.uniform3f(l, v[0], v[1], v[2]); else gl.uniform4f(l, v[0], v[1], v[2], v[3]); } };
+  const buf = (d, tgt = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(tgt, b); gl.bufferData(tgt, d, gl.DYNAMIC_DRAW); return b; };
+  const vb = gl.createVertexArray(); gl.bindVertexArray(vb); buf(new Float32Array([-1, -1, 3, -1, -1, 3])); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  let N = 0, B = null, vp = [null, null], flip = 0, sN = 0, sV = null, sB = null;
+  return {
+    gl,
+    cloud(n, P, C, S) {
+      N = n; B = { p: [buf(P), buf(P)], c: [buf(C), buf(C)], s: buf(S) };
+      for (let k = 0; k < 2; k++) {
+        const v = vp[k] = gl.createVertexArray(); gl.bindVertexArray(v);
+        const at = (loc, b, t, norm) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 4, t, norm, 0, 0); };
+        at(0, B.p[k], gl.FLOAT, false); at(1, B.p[1 - k], gl.FLOAT, false); at(2, B.c[k], gl.UNSIGNED_BYTE, true); at(3, B.c[1 - k], gl.UNSIGNED_BYTE, true); at(4, B.s, gl.UNSIGNED_BYTE, true);
+      }
+      gl.bindVertexArray(null);
+    },
+    // the state the points are going to; what they were going to before becomes where they come from
+    next(P, C, first) { if (!first) flip = 1 - flip; gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, B.p[1 - flip]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, P); gl.bindBuffer(gl.ARRAY_BUFFER, B.c[1 - flip]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, C); },
+    solid(V, I) { gl.bindVertexArray(null); if (sB) { gl.deleteBuffer(sB[0]); gl.deleteBuffer(sB[1]); gl.deleteVertexArray(sV); } sN = I ? I.length : 0; sB = null; if (!sN) return; sV = gl.createVertexArray(); gl.bindVertexArray(sV); const a = buf(V), b = buf(I, gl.ELEMENT_ARRAY_BUFFER); sB = [a, b]; gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 32, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 16); gl.bindVertexArray(null); },
+    draw(U, n, w, h) {
+      gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      if (sN && U.uSolid > .001) { set(so, U); gl.bindVertexArray(sV); gl.drawElements(gl.TRIANGLES, sN, gl.UNSIGNED_INT, 0); }
+      gl.depthMask(false); set(bg, U); gl.bindVertexArray(vb); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); set(pt, U); gl.bindVertexArray(vp[flip]); gl.drawArrays(gl.POINTS, 0, Math.min(n, N)); gl.bindVertexArray(null);
+    },
+  };
+}

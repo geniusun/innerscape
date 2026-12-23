@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Innerscape</title>
+<link rel="icon" href="data:,">
+<link rel="modulepreload" href="./almanac.js"><link rel="modulepreload" href="./world.js"><link rel="modulepreload" href="./gl.js">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#000;overscroll-behavior:none;-webkit-text-size-adjust:100%;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+body{position:fixed;inset:0;overflow:hidden;color:#fbf3e2;font-family:"Songti SC","STSongti-SC-Regular","STSong","Noto Serif CJK SC","Source Han Serif SC","SimSun",serif}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#ui{position:absolute;inset:0;height:100dvh;display:flex;flex-direction:column;justify-content:space-between;align-items:center;
+  padding:calc(env(safe-area-inset-top) + 7dvh) calc(env(safe-area-inset-right) + 24px) calc(env(safe-area-inset-bottom) + 4.5dvh) calc(env(safe-area-inset-left) + 24px);
+  transition:opacity .4s ease;pointer-events:none}
+#ui.out{opacity:0}
+#ui.out *{pointer-events:none!important}
+#top,#bot{width:100%;max-width:560px;text-align:center}
+#top{text-shadow:0 0 22px rgba(0,0,0,.75),0 0 6px rgba(0,0,0,.55),0 1px 2px rgba(0,0,0,.5)}
+#bot{pointer-events:auto;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+#top>*{opacity:0;animation:rise .9s ease forwards;animation-delay:calc(var(--i,0) * .35s)}
+#bot>*{opacity:0;animation:rise .8s ease forwards;animation-delay:.55s}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+body.fast #ui{transition-duration:.03s}
+body.fast #top>*,body.fast #bot>*{animation-duration:.03s;animation-delay:0s}
+h1{font-size:34px;font-weight:700;letter-spacing:.2em;text-indent:.2em;line-height:1.4;margin-bottom:12px}
+h2{font-size:25px;font-weight:700;letter-spacing:.1em;line-height:1.45;margin:4px 0 8px}
+p{font-size:16px;line-height:1.8;letter-spacing:.08em}
+p.q{font-size:22px;line-height:1.6;font-weight:700;margin-top:6px}
+p.date{font-size:15px;letter-spacing:.22em}
+button,select,input{font:inherit;color:inherit;letter-spacing:.08em}
+button{min-height:50px;padding:10px 18px;font-size:17px;background:rgba(0,0,0,.42);border:1px solid rgba(251,243,226,.38);border-radius:2px;cursor:pointer;touch-action:manipulation;transition:background .15s,border-color .15s,color .15s}
+button:active,button.on{background:rgba(251,243,226,.92);border-color:#fbf3e2;color:#0b0b0b}
+button.o{flex:1 1 40%;max-width:260px}
+button.w{flex:1 1 100%;max-width:520px;text-align:left;line-height:1.45;font-size:16px}
+button.go{min-width:230px;letter-spacing:.14em;border-color:rgba(251,243,226,.75);padding:12px 26px}
+button.plain{background:none;border-color:transparent}
+button:disabled{opacity:.35}
+.form{width:100%;display:flex;flex-direction:column;align-items:center;gap:12px}
+.row{display:flex;gap:10px;width:100%;justify-content:center}
+select,input[type=text]{-webkit-appearance:none;appearance:none;min-height:50px;background:rgba(0,0,0,.5);border:1px solid rgba(251,243,226,.38);border-radius:2px;padding:8px 8px;font-size:18px;text-align:center;text-align-last:center;flex:1 1 0;min-width:0;-webkit-user-select:text;user-select:text}
+select option{color:#111;background:#fff}
+.row.opt select{font-size:16px;letter-spacing:0}
+input[type=text]{flex:1 1 100%;max-width:340px;font-size:20px;letter-spacing:.12em}
+input::placeholder{color:rgba(251,243,226,.5)}
+select:focus,input:focus,button:focus-visible{outline:none;border-color:#fbf3e2}
+#veil{position:absolute;inset:0;background:#fff6e4;opacity:0;pointer-events:none;transition:opacity 1s ease-in}
+#veil.on{opacity:1}
+#hud{position:absolute;left:calc(env(safe-area-inset-left) + 8px);top:calc(env(safe-area-inset-top) + 6px);font:11px/1.4 ui-monospace,Menlo,monospace;color:#9fe;white-space:pre;pointer-events:none;text-shadow:0 0 3px #000}
+@media (max-height:440px){
+  #ui{padding-top:calc(env(safe-area-inset-top) + 14px);padding-bottom:calc(env(safe-area-inset-bottom) + 14px)}
+  #top,#bot{max-width:680px}
+  h1{font-size:26px;margin-bottom:2px}h2{font-size:20px;margin:0 0 2px}
+  p{font-size:15px;line-height:1.5}p.q{font-size:19px;margin-top:0;line-height:1.45}
+  br.pb{display:none}
+  #bot{gap:8px}
+  button{min-height:44px;padding:6px 14px;font-size:16px}
+  button.o{flex:0 1 auto}button.w{flex:1 1 46%;font-size:15px;padding:6px 10px;letter-spacing:.03em}
+  .form{flex-direction:row;flex-wrap:wrap;gap:8px}
+  .row{width:auto;flex:1 1 44%}select{min-height:44px;font-size:16px}
+}
+@media (max-width:350px){h1{font-size:28px}p.q{font-size:20px}button.w{font-size:15px;padding:8px 12px}}
+</style>
+</head>
+<body data-scene="load">
+<canvas id="c"></canvas>
+<main id="ui" class="out"><section id="top"></section><section id="bot"></section></main>
+<div id="veil"></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
