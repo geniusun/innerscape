@@ -2,7 +2,7 @@
 // BASE=url  ONLY=name  GL=1 (draw while testing, software GL, slower)
 const { chromium, devices } = require('/tmp/pw/node_modules/playwright');
 const BASE = process.env.BASE || 'http://127.0.0.1:8791/onboard-opus/', GL = process.env.GL;
-const BAN = ['等待', '回响', '微光', '灯火', '守候', '彼岸', '温柔', '治愈', '八卦', '太极', '天干', '地支', '星座', '塔罗', '五行', '命盘', '八字', '节气', '运势'];
+const BAN = ['等待', '回响', '微光', '灯火', '守候', '彼岸', '温柔', '治愈', '八卦', '太极', '天干', '地支', '星座', '塔罗', '五行', '命盘', '八字', '节气', '运势', '干支', '塔罗', '天地', '混沌', '开天辟地', '沉下去', '升上去', '归你', '天有了', '地有了', '分开了', '共鸣', '疗愈', '宿命', '命运', '注定'];
 const SETS = [
   { name: 'portrait', w: 393, h: 659, b: [1995, 3, 10, 6, '湖南'], no: [], nick: '小满', pick: 0 },
   { name: 'portrait-correct-skip', w: 393, h: 659, b: [2000, 2, 29, null, null], no: ['q2', 'q3'], nick: null, pick: 1 },
@@ -39,7 +39,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log(
       await scene('open'); await tap('#bot button'); await scene('birth');
       ok(await p.locator('#ok').isDisabled(), 'birth: closed until a day is chosen');
       await p.selectOption('#by', '' + s.b[0]); await p.selectOption('#bm', '' + s.b[1]); await p.selectOption('#bd', '' + s.b[2]); if (s.b[3] != null) await p.selectOption('#bh', '' + s.b[3]); if (s.b[4]) await p.selectOption('#bp', s.b[4]);
-      await tap('#ok'); await scene('seam'); await tap('#bot button');
+      await tap('#ok'); if (!draw || s.nogl) { await p.waitForSelector('body[data-scene=outside]', { timeout: T, state: 'attached' }); text += '\n' + await p.evaluate(() => document.getElementById('ui').innerText); } await scene('seam'); await tap('#bot button');
       for (const [q, key] of [['q1', 'land'], ['q2', 'sky'], ['q3', 'nature'], ['q4', 'outlet'], ['q5', 'way']]) {
         await scene(q);
         if (s.no.includes(q)) { await tap('#bot button', 1); await scene(q + 'b'); const l = p.locator('#bot button'), i = Math.min(s.pick, await l.count() - 1); exp[key] = await l.nth(i).getAttribute('data-v'); await l.nth(i).tap(); }

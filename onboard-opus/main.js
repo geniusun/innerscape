@@ -60,7 +60,7 @@ function world() {
   const cx = drag.x * 3.4 + sway * Math.sin(time * .23) * .6, cy = drag.y * 1.6 + sway * Math.sin(time * .17 + 1) * .25, foc = 90, tv = L.tanV, fx = 1 / tv / L.asp, fy = 1 / tv;
   Object.assign(U, {
     uCam: [U.cam[0] + cx, U.cam[1] + cy + RISE(st) * rise, U.cam[2] - z * 5 - push], uF: [fx, fy], uShift: U.shift + cy / foc * fy + (st && st.a.way === 'high' ? .03 : .10) * rise, uShiftX: cx / foc * fx, uT: time, uAsp: L.asp,
-    uSunK: 1 + .3 * rise, uLit: (to.uLitK || 0) * rise, uFlash: flash, uSweep: sweep, uRes: [W0, H0], uM: M, uPx: H0 * .5, uBright: Math.sqrt(Math.min(2.2, 320000 / Math.max(n, 1))), uSwirl: CALM ? 0 : .55, uMinS: Math.max(.9, .75 * W0 / innerWidth) * (n < 150000 ? 1.25 : 1), uCover: .7,
+    uFog: U.uFog * (1 - .45 * rise * ss(.003, .008, U.uFog)), uSunK: 1 + .3 * rise, uLit: (to.uLitK || 0) * rise, uFlash: flash, uSweep: sweep, uRes: [W0, H0], uM: M, uPx: H0 * .5, uBright: Math.sqrt(Math.min(2.2, 320000 / Math.max(n, 1))), uSwirl: CALM ? 0 : .55, uMinS: Math.max(.9, .75 * W0 / innerWidth) * (n < 150000 ? 1.25 : 1), uCover: .7,
     uSeaA: seaA, uSeaB: seaB, uWindA: windA, uWindB: windB,
   });
   return U;
@@ -91,8 +91,9 @@ function render(n = Math.min(N, TIERS[tier].n)) { const U = world(), b = ball(U)
 const breathe = () => new Promise(r => setTimeout(r, 0));
 async function bake(s, prev, morph = true) {
   if (!G) return;
-  const F = W.field(s); await breathe(); const T = W.treesOf(s, F); const [V, I] = W.solids(s, F, prev, T); F.hadTrees = T.length > 0; await breathe();
-  let t0 = performance.now(); for (const _ of W.bakeWorld(N, s, P, C, F, T)) if (performance.now() - t0 > 7) { await breathe(); t0 = performance.now(); }
+  let t0 = performance.now(); const work = async g => { let r; while (!(r = g.next()).done) if (performance.now() - t0 > 7) { await breathe(); t0 = performance.now(); } return r.value; };
+  const F = await work(W.field(s)), T = W.treesOf(s, F), [V, I] = await work(W.solids(s, F, prev, T)); F.hadTrees = T.length > 0; await breathe();
+  t0 = performance.now(); for (const _ of W.bakeWorld(N, s, P, C, F, T)) if (performance.now() - t0 > 7) { await breathe(); t0 = performance.now(); }
   G.solid(V, I); field = F; return F;
 }
 async function go(step, day, a) { // the world takes one more thing
@@ -166,7 +167,7 @@ const esc = s => s.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const LAND = [['forest', '一片林子', '你心里有一片林子。<br>累了，就进去走走。'], ['sea', '一片海', '你心里有一片海。<br>很多事，都装得下。'], ['mountain', '连绵的山', '你心里有连绵的山。<br>遇上事，稳得住。'], ['plain', '望不到边的平野', '你心里有一大片平野。<br>没什么放不开的。']];
 const skyName = (id, night) => ({ clear: night ? '满天星星的晴夜' : '通透的大晴天', rain: night ? '雨刚停的夜晚' : '雨刚停，挂着彩虹', mist: night ? '起着薄雾的夜晚' : '起着薄雾的天', cloud: night ? '月亮边上堆满云' : '大朵大朵的云' })[id];
 const SKYS = ['clear', 'rain', 'mist', 'cloud'], SKYSAY = { clear: '多半是晴的。<br>看得清，也想得开。', rain: '下过雨，也总会放晴。', mist: '不急着跟人说清楚，<br>你自己有数。', cloud: '想法一朵接一朵，<br>装满一整片天。' };
-const NATURE = [['grow', '认准的事，不用人推，自己就往前走。', (s, n) => `${s}升起来，光一直往上照。<br>你的那股劲，就是这样。`], ['warm', '人一到，场子就热了。', (s, n) => `又大又亮，人人都照得到。<br>难怪大家爱跟你待着。`], ['steady', '答应过的事，没有落空的。', (s, n) => `稳稳挂在那儿，天天都在。<br>难怪大家信得过你。`], ['sharp', '眼光准，下手快，该断就断。', (s, n) => `一道光，又亮又准。<br>难怪大家拿不定主意就找你。`], ['deep', '话不多，看得深，再绕的路也走得到。', (s, n) => `光从高处照下来，照到最远的地方。<br>你看见的，比说出来的多。`]];
+const NATURE = [['grow', '认准的事，不用人推，自己就往前走。', (s, n) => `${s}升起来，光一直往上照。<br>你的那股劲，就是这样。`], ['warm', '人一到，场子就热了。', (s, n) => `又大又亮，人人都照得到。<br>难怪大家爱跟你待着。`], ['steady', '答应过的事，没有落空的。', (s, n) => `稳稳挂在那儿，天天都在。<br>难怪大家信得过你。`], ['sharp', '眼光准，下手快，该断就断。', (s, n) => `一道光，又亮又准。<br>难怪大家拿不定主意就找你。`], ['deep', '话不多，看得深，再绕的路也走得到。', (s, n) => `光从高处，一直照到最远。<br>你看见的，比说出来的多。`]];
 const OUTLET = [['say', '说出来', '说出来，就通了。<br>一条大河，直直往前。'], ['write', '写下来', '写下来，就顺了。<br>一条细长的河，流到最远处。'], ['move', '动起来', '动起来，就松快了。<br>河水分开，又合上，一直往前。'], ['make', '做出点什么', '做出来，心里就踏实了。<br>一条河，一折一折往前。'], ['draw', '画下来、拍下来', '画下来，就留住了。<br>一条河，绕个大弯到你跟前。'], ['sing', '唱出来、弹出来', '唱出来，就痛快了。<br>五条水，并排往前流。']];
 const WAYS = [['high', '往高处去', '一座高峰，就在正前方。<br>你一抬头就看得见。'], ['far', '往远处去', '一道又一道山脊，排到天边。<br>后面还有很多地方。'], ['deep', '往深处去', '两面高崖，中间有一条路。<br>越往里走，看到的越多。'], ['root', '在一处扎下根', '一棵大树，站在正中间。<br>风再大，它也站得稳。']];
 
@@ -203,13 +204,13 @@ async function run() {
   born = true; if (FAST) birth = 90;
   await show('open', ['<h1>你心里，<br>有一整个世界</h1>', '<p>从外面看不出来，平时只有你自己知道。</p>'], '<button class="go" data-v="go">进去看看</button>');
   await pick(); birth = 90; kick(.7); anim(1.1, u => { form = u; });
-  await show('birth', ['<p class="q">你是哪天出生的？</p>', '<p>那天的季节和时辰，就是里面的光。</p>'], birthForm()); wireBirth();
+  await show('birth', ['<p class="q">你是哪天出生的？</p>', '<p>那天的季节和钟点，决定里面是什么光。</p>'], birthForm()); wireBirth();
   await pick();
   const v = id => bot.querySelector(id).value, b = { y: +v('#by'), m: +v('#bm'), d: +v('#bd'), slot: v('#bh') === '' ? null : +v('#bh'), place: v('#bp') || null };
   const day = readDay(b.y, b.m, b.d, b.slot), a = {}, hr = b.slot == null ? null : A.HOURS[b.slot], night = day.part === 3;
   // from outside it is only this big; then in, through one shell after another, until there is no edge any more
   ui.classList.add('out'); anim(.9, u => { form = 1 - u; });
-  await Promise.all([show('outside', ['<p class="q">从外面看，你就这么大。</p>'], ''), go(0, day, a)]); await wait(1500); await hide();
+  await Promise.all([show('outside', ['<p class="q">从外面看，你就这么大。</p>'], ''), go(0, day, a)]); await wait(2100); await hide();
   document.body.style.background = G ? '#000' : css(to); kick(-.5); await travel(0, 1, 5.6); where = 'in';
   await show('seam', ['<h2>里面，这么大。</h2>', `<p>${day.words}${hr ? '，' + hr[0] : ''}，<br class="pb">${hr ? hr[2] + '的时候，' : ''}你出生了。<br>你心里的光，就是那天的光。</p>`], '<button class="go" data-v="go">再往里走</button>');
   await pick();

@@ -168,7 +168,7 @@ void main(){ vec3 q=vP-uCam; float d=-q.z; vec2 dir=vec2(q.x/d,q.y/d); vec3 n=no
     float w=uSea>.5?1.-smoothstep(-.10,.06+.0012*d,vY):1.-vN.w, sh=vK.y; float t1=vn2(vP.xz*vec2(1.7,.9)), t2=vn2(vP.xz*vec2(.28,.16)+9.), nearT=exp(-d*.030);
     float steep=smoothstep(.80,.52,n.y); vec3 g=cTurf*(.75+.55*t2)*(1.+(t1-.5)*.8*nearT);
     float st=vn2(vec2(vP.y*.85+vn2(vP.xz*.12)*3.,vP.x*.05)), cr=vn2(vec2(vP.x*.55,vP.y*.13+vP.z*.4)); g=mix(g,cRock*(.72+.34*st+.55*(cr-.5)),steep);
-    float key=max(li,0.)*(1.-.80*sh)*sunny*on*hot;
+    float key=mix(max(li,0.),.16+.50*max(li,0.),steep)*(1.-.80*sh)*sunny*on*hot;
     c=g*sky*1.5+g*(.30+.25*n.y)*(1.-.35*sh)+g*(cSun*vec3(1.25,1.12,.80))*key*3.1;
     float sn=smoothstep(.42,.75,n.y+(t2-.5)*.25)*smoothstep(8.,34.,vP.y+t2*10.); c=mix(c,cSnow*(sky*.6+vec3(dot(cHor,vec3(.33)))*.34+cSun*(max(li,0.)*.95+.05)*hot*max(on,.35)),sn*step(.01,cSnow.r));
     if(cSnow.b>cSnow.r*1.2||cSnow.r>.35&&cGround.b>cGround.g){ float s2=smoothstep(.55,.85,n.y)*(.30+.55*t2); c=mix(c,cSnow*(sky*.8+cHor*.12+cSun*max(li,0.)*.55*(1.-.7*sh)*sunny*on*hot),s2*.75*step(vP.y,34.)); }

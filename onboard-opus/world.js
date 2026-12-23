@@ -95,7 +95,7 @@ export function palette(st) {
     uFog: st.step >= 2 ? { clear: .0026, rain: .0032, mist: .0085, cloud: .0028 }[sky] * (land === 'sea' ? .65 : 1) : .0036, uSea: land === 'sea' && st.step >= 1 ? 1 : 0, uWind: land === 'plain' && st.step >= 1 ? 1 : 0, uDrift: DRIFT[st.day.season],
     cLine: lerp3([1, .78, .42], L.sun, .7), night, uNight: night ? 1 : 0, uMist: st.step < 1 ? 1 : 0, uGl: on ? 1 : .62, uDustH: night ? 26 : 6.5, uPatch: st.step >= 1 ? (st.step >= 2 && sky === 'cloud' ? 1 : .75) : .4,
     uCl: st.step < 1 ? [.80, .47, .15] : st.step < 2 ? [.4, .55, .10] : { clear: [.42, .56, .10], rain: [.9, .45, .20], mist: [.38, .50, .12], cloud: [1, .385, .27] }[sky],   // clouds: how much, how sparse, how high they reach
-    cBloom: [[.95, .86, .80], [.16, .40, .10], [.86, .34, .07], [.8, .9, 1]][st.day.season].map(v => v * [.8, .95, .8, .5, .85][st.day.part]),
+    cBloom: [[.96, .79, .72], [.16, .40, .10], [.86, .34, .07], [.8, .9, 1]][st.day.season].map(v => v * [.8, .95, .8, .5, .85][st.day.part]),
     cTurf: land === 'sea' ? COVER.forest[st.day.season][1].map((v, i) => (v * .8 + [.02, .025, .02][i]) * [1.15, 1.45, 1, .5, 1.2][st.day.part]) : cov[1].map(v => v * [1.15, 1.45, 1, .5, 1.2][st.day.part]),
     cRock: lerp3(mul([.20, .19, .17], lerp3([1, 1, 1], L.sun, .5)), cov[1], .35).map(v => v * [1.1, 1.35, 1, .42, 1.1][st.day.part]),
     cam: st.step < 1 ? [0, EYE, 0] : st.step >= 5 ? { high: [0, 25, 0], far: [0, 7, 0], deep: [0, 5, -10], root: [0, 6.5, 0], none: [0, 8, 0] }[st.a.way] : [0, { forest: 8, sea: 7, mountain: 10, plain: 5.2 }[land], 0],
@@ -112,7 +112,7 @@ const RIV = { // c: the course, w: half its breadth, n: threads, b: how much the
 const course = (st, d) => { const c = RIV[st.a.outlet].c(d); return st.step >= 5 && st.a.way === 'deep' ? c * (1 - ss(40, 74, d)) : c; };
 function thread(st, k, d) { const r = RIV[st.a.outlet], c = course(st, d); if (r.p > 1) return c + (k - 2) * (1.25 + d * .012); const o = ((k + .5) / r.n * 2 - 1); return c + r.w * (Math.sign(o) * Math.pow(Math.abs(o), 1.5) + r.b * .55 * n2(d * .05 + k * .37, k * 1.9)) * (1 + .9 * n2(Math.log(d) * 3.3, 40)); }
 const RMAX = st => st.step >= 5 && st.a.way === 'high' ? 118 : 400;
-function riverAt(st, x, d) { if (st.step < 4 || d > RMAX(st)) return 0; const r = RIV[st.a.outlet]; return 1 - ss(r.w * .8, r.w * 1.5, Math.abs(x - course(st, d))); }
+function riverAt(st, x, d) { if (st.step < 4 || d > RMAX(st)) return 0; const r = RIV[st.a.outlet]; const e = 1 - .92 * ss(RMAX(st) * .5, RMAX(st) * .97, d); return 1 - ss(r.w * .8 * e, r.w * 1.5 * e, Math.abs(x - course(st, d))); }
 const ridge = (x, y) => 1 - Math.abs(n2(x, y)) * 1.7;
 const D0 = 7, D1 = 430, LD = Math.log(D1 / D0);
 const dist = v => D0 * Math.exp(v * LD), vOf = d => Math.log(d / D0) / LD;
@@ -133,7 +133,7 @@ function height(st, x, d) {
     for (const p of PEAKS) { const dx = wx - p[0] * p[2], dz = (wd - p[2]) * .72, q = Math.hypot(dx, dz) / (p[1] * p[2] * p[3]); if (q >= 1) continue; const a = Math.atan2(dz, dx), k = 1 - q; h = Math.max(h, p[1] * p[2] * Math.pow(k, 1.22) * (1 + .20 * Math.pow(q, .5) * (n2(a * 1.9 + p[0] * 50, 3 + q) * 1.6)) + k * q * 4 * p[1] * p[2] * .10 * (r2 - .4) + (1 - q) * q * 5 * (r3 - .3) * 2.2); }
     h *= ss(1 + d * .012, 5 + d * .055, ax); h += fbm(x * .03, d * .03, 2) * 1.2;
   }
-  if (w === 'high') { const px = x + .055 * 185, pd = d - 185, a = Math.atan2(pd, px), q = Math.hypot(px, pd * .8) * (1 + .10 * n2(x * .05, d * .05)), sl = SL(L), k = clamp(1 - q / (sl * (44 + 15 * n2(a * 1.6 + 5, 2) + 13 * n2(a * 3.7 + 2, 6)))); h = Math.max(h, 86 * (.4 + .6 * sl) * Math.pow(k, 1.28) * (1 + .5 * k * (1 - k) * n2(a * 2.6 + q * .03, q * .06)) + 26 * k * (1 - k) * (ridge(x * .06 + 3, d * .06) - .55) + 9 * k * (1 - k) * (ridge(x * .16, d * .16) - .5) - 1.5); }
+  if (w === 'high') { const px = x + .055 * 185, pd = d - 185, a = Math.atan2(pd, px), q = Math.hypot(px, pd * .8) * (1 + .10 * n2(x * .05, d * .05)), sl = SL(L), k = clamp(1 - q / (sl * (44 + 15 * n2(a * 1.3 + 5, 2) + 6 * n2(a * 3.7 + 2, 6)))); h = Math.max(h, 86 * (.4 + .6 * sl) * Math.pow(k, 1.28) * (1 + .5 * k * (1 - k) * n2(a * 2.6 + q * .03, q * .06)) + 26 * k * (1 - k) * (ridge(x * .06 + 3, d * .06) - .55) + 6 * k * (1 - k) * (ridge(x * .16, d * .16) - .5) - 1.5); }
   if (w === 'deep') { const gap = 8.5 + 3 * n2(d * .05, x > 0 ? 3 : 9), q = ss(gap, gap + 4.5, ax); const z = ss(82, 94, d + 6 * n2(x * .15, 4)) * (1 - ss(150, 200, d)); h = Math.max(h, q * z * (x > 0 ? 1 : .8) * (st.a.land === 'mountain' ? 1 : .82) * (38 + 26 * fbm(x * .06, d * .04 + (x > 0 ? 3 : 20), 3) + 7 * ridge(x * .16, d * .1)) * (1 - .45 * ss(12, 46, ax)) - 1); }
   if (w === 'far') for (let k = 0; k < 6; k++) { const sg = k % 2 ? -1 : 1, dk = 50 * Math.pow(1.46, k), e = (d - dk * (1 + .16 * n2(x / dk * 5 + k * 3, 7))) / (dk * .11); if (Math.abs(e) > 2.6) continue; const t = clamp((sg * x - (.012 - .03 * n2(k * 3.7, 2)) * dk) / (.44 * dk)); if (t <= 0) continue; h = Math.max(h, dk * .175 * Math.pow(t, .72) * Math.exp(-e * e * (e < 0 ? .7 : .5)) * (1 + .5 * fbm(x / dk * 9 + k * 9, d / dk * 9, 3)) - (L === 'sea' ? .5 : .1)); }
   if (w === 'root') { const q = Math.hypot(x - TREE.x, (d - TREE.d) * .8); h = mix(h, Math.max(0, h * .2) + (L === 'sea' ? 3 : 1.6) * (1 - ss(3, 15, q)), 1 - ss(12, 22, q)); }
@@ -141,12 +141,12 @@ function height(st, x, d) {
   if (st.step >= 4 && L !== 'sea') { const c0 = RIV[st.a.outlet], q = Math.abs(x - course(st, d)), k = ss(c0.w, c0.w * 1.4 + 9 + d * .06, q); h *= mix(w === 'high' ? ss(90, 130, d) : .12, 1, k); }
   return h;
 }
-const GX = 150, GD = 190;
-export function field(st) {
+const GX = 214, GD = 196;
+export function* field(st) {
   const kx = st.kx, H = new Float32Array(GX * GD), NX = new Float32Array(GX * GD), NZ = new Float32Array(GX * GD);
   const X = d => kx * d + 7;
-  for (let j = 0; j < GD; j++) { const d = dist(j / (GD - 1)), w = X(d); for (let i = 0; i < GX; i++) H[j * GX + i] = height(st, (i / (GX - 1) * 2 - 1) * w, d); }
-  for (let j = 0; j < GD; j++) { const d = dist(j / (GD - 1)), dx = X(d) * 2 / (GX - 1), dd = d * LD / (GD - 1); for (let i = 0; i < GX; i++) { const k = j * GX + i, a = H[k - (i > 0 ? 1 : 0)], b = H[k + (i < GX - 1 ? 1 : 0)], c = H[k - (j > 0 ? GX : 0)], e = H[k + (j < GD - 1 ? GX : 0)]; let nx = (a - b) / (2 * dx), nz = (e - c) / (2 * dd); const l = 1 / Math.hypot(nx, 1, nz); NX[k] = nx * l; NZ[k] = nz * l; } }
+  for (let j = 0; j < GD; j++) { if (j % 24 === 23) yield; const d = dist(j / (GD - 1)), w = X(d); for (let i = 0; i < GX; i++) H[j * GX + i] = height(st, (i / (GX - 1) * 2 - 1) * w, d); }
+  yield; for (let j = 0; j < GD; j++) { const d = dist(j / (GD - 1)), dx = X(d) * 2 / (GX - 1), dd = d * LD / (GD - 1); for (let i = 0; i < GX; i++) { const k = j * GX + i, a = H[k - (i > 0 ? 1 : 0)], b = H[k + (i < GX - 1 ? 1 : 0)], c = H[k - (j > 0 ? GX : 0)], e = H[k + (j < GD - 1 ? GX : 0)]; let nx = (a - b) / (2 * dx), nz = (e - c) / (2 * dd); const l = 1 / Math.hypot(nx, 1, nz); NX[k] = nx * l; NZ[k] = nz * l; } }
   return { H, NX, NZ, X, sh: null, st, things: [], at(s, v, o) { const x = clamp((s + 1) / 2) * (GX - 1), y = clamp(v) * (GD - 1), i = Math.min(GX - 2, x | 0), j = Math.min(GD - 2, y | 0), u = x - i, w = y - j, k = j * GX + i, f = A => (A[k] * (1 - u) + A[k + 1] * u) * (1 - w) + (A[k + GX] * (1 - u) + A[k + GX + 1] * u) * w; o[0] = f(H); o[1] = f(NX); o[2] = f(NZ); o[3] = this.sh ? f(this.sh) : 0; return o; } };
 }
 // ---- trees of the forest
@@ -189,7 +189,7 @@ const palSun = st => LIGHT[st.day.part].x + ((st.day.key || 0) - 2) * .008;
 export function things(st, F) {
   const O = [], o = [0, 0, 0, 0], L = st.step >= 1 ? st.a.land : null; if (!L) return O; const root = st.step >= 5 && st.a.way === 'root', deep = st.step >= 5 && st.a.way === 'deep';
   const free = (x, d, r) => !(st.step >= 4 && Math.abs(x - course(st, d)) < RIV[st.a.outlet].w * 1.25 + r) && !(root && Math.hypot(x - TREE.x, d - TREE.d) < 9 + r);
-  const add = (t, sx, d, r, h, s, extra = {}) => { const x = sx * d; F.at(x / F.X(d), vOf(d), o); if (Math.abs(x) < F.X(d) && !(s === 5 && t === 'round' && o[0] > 1.2)) O.push({ t, x, d, y: o[0], r, h, s, ...extra }); };
+  const add = (t, sx, d, r, h, s, extra = {}) => { const x = sx * d; F.at(x / F.X(d), vOf(d), o); if (Math.abs(x) < F.X(d) && !(t === 'rock' && L !== 'sea' && o[0] > 7)) O.push({ t, x, d, y: o[0], r, h, s, ...extra }); };
   if (L === 'sea') { // stacks and skerries, near ones low in a corner
     for (const [sx, d, r, h] of [[-.27, 19, .9, .8], [-.215, 21, .55, .45], [-.33, 24, 1.3, 1.6], [.30, 27, .7, .5], [-.25, 62, 2.0, 4.6], [-.20, 66, 1.0, 1.8], [-.34, 70, 2.6, 6.5], [.33, 92, 1.7, 2.6], [-.13, 128, 1.6, 2.4], [-.16, 134, 2.7, 6.2], [.02, 210, 3.2, 3.6]]) add('rock', sx, d, r, h, 1);
   } else {
@@ -198,35 +198,34 @@ export function things(st, F) {
   }
   if (st.step >= 4) for (let i = 0; i < 26; i++) { // stones along the bank, a few in the stream
     const d = 12 + 80 * Math.pow(h1(i, 120), 1.7), r = RIV[st.a.outlet], sg = h1(i, 121) < .5 ? -1 : 1, off = r.w * (i % 5 ? 1.15 + .5 * h1(i, 122) : .55), x = course(st, d) + sg * off, q = .22 + .55 * h1(i, 123) ** 2; if (Math.abs(x / d) < .5 && (L !== 'sea')) add('rock', x / d, d, q * (1 + d * .008), q * .7, 4); }
-  if (root) for (let i = 0; i < 7; i++) { const d = 34 + 60 * h1(i, 130), sx = (h1(i, 131) * 2 - 1) * .3, h = 2.2 + 2.4 * h1(i, 132); if (Math.abs(sx - TREE.x / TREE.d) > .07 && Math.abs(sx * d - course(st, d)) > RIV[st.a.outlet].w * 1.4 + 1.5 && L !== 'sea') add('round', sx, d, h * .44, h, 5, { bloom: 1 }); }
   if (deep) for (let i = 0; i < 14; i++) { const d = 70 + 26 * h1(i, 133), sg = i % 2 ? 1 : -1, r = .7 + 1.8 * h1(i, 134) ** 2; add('rock', sg * (8 + 9 * h1(i, 135)) / d, d, r, r * .9, 5); }
   return O;
 }
 // ---- bodies. Per corner: x, height before, height now, z | normal, tone | kind, aux.  kind 0 ground (aux: shade lying on it) 1 fir 2 stone 3 bark 4 far ridge 5 leaves
-export function solids(st, F, prevF, T) {
+export function* solids(st, F, prevF, T) {
   const V = [], I = []; let K = 0, X = 0; const v = (x, y0, y, d, nx, ny, nz, w) => { V.push(x, y0, y, -d, nx, ny, nz, w, K, X); return V.length / 10 - 1; };
   const lo = .12, pal = palette(st), sx = pal.uSun[0], on = pal.uSun[3], sh = F.sh = new Float32Array(GX * GD), long = [2.6, 1.25, 2.8, 1.5, 1.8][st.day.part], O = F.things = things(st, F);
   // shade thrown towards the eye, away from the light
   const cast = (x, d, h, r, base = .1) => { const len = h * long, j0 = Math.max(0, Math.floor(vOf(Math.max(D0, d - len)) * (GD - 1))), j1 = Math.min(GD - 1, Math.ceil(vOf(d + r) * (GD - 1))); for (let j = j0; j <= j1; j++) { const dd = dist(j / (GD - 1)), t = clamp((d - dd) / len), xc = x - sx * (d - dd), w = r * (base + (1 - base) * Math.pow(1 - t, .7)) + .12, W = F.X(dd), i0 = Math.max(0, Math.floor(((xc - w * 1.5) / W + 1) / 2 * (GX - 1))), i1 = Math.min(GX - 1, Math.ceil(((xc + w * 1.5) / W + 1) / 2 * (GX - 1))); for (let i = i0; i <= i1; i++) { const q = Math.abs((i / (GX - 1) * 2 - 1) * W - xc) / w, a = (1 - ss(.55, 1.4, q)) * (1 - .55 * t); const k = j * GX + i; if (a > sh[k]) sh[k] = a; } } };
   if (on) { for (const t of T) if (t.h && t.d < 170) cast(t.x, t.d, t.h, t.r * .62); for (const t of O) if (t.t === 'round') cast(t.x, t.d, t.h, t.r, .6); else if (st.a.land !== 'sea') cast(t.x, t.d, t.h, t.r); if (st.step >= 5 && st.a.way === 'root') { cast(TREE.x, TREE.d, 9, 1.0, .9); for (let k = 0; k < 9; k++) cast(TREE.x + (k - 4) * 2.6, TREE.d - 9 - 3 * Math.abs(Math.sin(k * 2.3)), 8, 2.1, 1); } }
-  for (let j = 0; j < GD; j++) { const d = dist(j / (GD - 1)), w = F.X(d); for (let i = 0; i < GX; i++) { const k = j * GX + i, nx = F.NX[k], nz = F.NZ[k], x = (i / (GX - 1) * 2 - 1) * w; X = sh[k]; v(x, (prevF ? prevF.H[k] : 0) - lo, F.H[k] - lo, d, nx, Math.sqrt(Math.max(.01, 1 - nx * nx - nz * nz)), nz, st.a.land === 'sea' && st.step >= 1 ? ss(-.05, .55, F.H[k]) : 1 - riverAt(st, x, d)); } }
-  for (let j = 0; j < GD - 1; j++) for (let i = 0; i < GX - 1; i++) { const k = j * GX + i; I.push(k, k + 1, k + GX, k + 1, k + GX + 1, k + GX); }
+  yield; for (let j = 0; j < GD; j++) { if (j % 49 === 48) yield; const d = dist(j / (GD - 1)), w = F.X(d); for (let i = 0; i < GX; i++) { const k = j * GX + i, nx = F.NX[k], nz = F.NZ[k], x = (i / (GX - 1) * 2 - 1) * w; X = sh[k]; v(x, (prevF ? prevF.H[k] : 0) - lo, F.H[k] - lo, d, nx, Math.sqrt(Math.max(.01, 1 - nx * nx - nz * nz)), nz, st.a.land === 'sea' && st.step >= 1 ? ss(-.05, .55, F.H[k]) : 1 - riverAt(st, x, d)); } }
+  yield; for (let j = 0; j < GD - 1; j++) for (let i = 0; i < GX - 1; i++) { const k = j * GX + i; I.push(k, k + 1, k + GX, k + 1, k + GX + 1, k + GX); }
   K = 4; const RN = 200, was0 = prevF && prevF.st, rw = st.kx + .06;
   RIDGES.forEach((d, k) => { X = k / 3; const a0 = V.length / 10; for (let i = 0; i <= RN; i++) { const dx = (i / RN * 2 - 1) * rw, h = ridgeAt(st, k, dx), h0 = was0 ? ridgeAt(prevF.st, k, dx) : h, e = .004, s = (ridgeAt(st, k, dx + e) - ridgeAt(st, k, dx - e)) / (2 * e), l = 1 / Math.hypot(s, 1), y = EYE + h * d, y0 = EYE + h0 * d; v(dx * d, -9, -9, d, -s * l, l, .3, 0); v(dx * d, y0, y, d, -s * l, l, .3, 1); } for (let i = 0; i < RN; i++) { const a = a0 + i * 2; I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } });
-  const grown = prevF && prevF.hadTrees; K = 1;
-  for (const t of T) if (t.h) {
+  yield; const grown = prevF && prevF.hadTrees; K = 1; let tk = 0;
+  for (const t of T) if (t.h) { if (++tk % 60 === 0) { yield; K = 1; }
     const near = t.d < 60, tiers = near ? 9 : 5, sd = near ? 11 : 6, b0 = t.y - .5, id = (t.x * 53) | 0; X = h1(id, 95);
     for (let q = 0; q < tiers; q++) { const y0 = t.y + t.h * (.07 + .88 * q / tiers), y1 = t.y + t.h * Math.min(1, .07 + .88 * (q + 1.75) / tiers), r = t.r * Math.pow(1 - q / tiers, .82) * .56, f0 = q / tiers, a = v(t.x, grown ? y1 : b0, y1, t.d, 0, .8, .6, f0 + .3), st0 = V.length / 10;
       for (let s = 0; s < sd; s++) { const g = s / sd * TAU + q * .7, j = .70 + .6 * h1(id + q * 31 + s * 7, 96), cx = Math.cos(g), sz = Math.sin(g), y = y0 - (j - 1) * t.r * .35; v(t.x + cx * r * j, grown ? y : b0, y, t.d - sz * r * j, cx * .95, .15, sz * .95, f0); }
       for (let s = 0; s < sd; s++) I.push(a, st0 + s, st0 + (s + 1) % sd); }
   }
   // lumps: stones, crowns of leaves
-  const lump = (x, y, d, rx, ry, seed, flat, was, A = 9, B = 5) => { const a0 = V.length / 10, b0 = y - ry * 1.4; for (let j = 0; j <= B; j++) for (let s = 0; s < A; s++) { const la = (j / B - .5) * Math.PI, lo = s / A * TAU, cl = Math.cos(la), nx = Math.cos(lo) * cl, nz = Math.sin(lo) * cl, ny = Math.sin(la), k = 1 + flat * (n3(nx * 1.4 + seed * 3.1, ny * 1.4 + seed, nz * 1.4) * 1.5), yy = y + ny * ry * k; v(x + nx * rx * k, was ? yy : b0, yy, d - nz * rx * k, nx, ny, nz, clamp(ny * .5 + .5)); } for (let j = 0; j < B; j++) for (let s = 0; s < A; s++) { const a = a0 + j * A + s, b = a0 + j * A + (s + 1) % A; I.push(a, b, a + A, b, b + A, a + A); } };
+  const lump = (x, y, d, rx, ry, seed, flat, was, A = 9, B = 5, base = null) => { const a0 = V.length / 10, b0 = base === null ? y - ry * 1.4 : base; for (let j = 0; j <= B; j++) for (let s = 0; s < A; s++) { const la = (j / B - .5) * Math.PI, lo = s / A * TAU, cl = Math.cos(la), nx = Math.cos(lo) * cl, nz = Math.sin(lo) * cl, ny = Math.sin(la), k = 1 + flat * (n3(nx * 1.4 + seed * 3.1, ny * 1.4 + seed, nz * 1.4) * 1.5), yy = y + ny * ry * k; v(x + nx * rx * k, was ? yy : b0, yy, d - nz * rx * k, nx, ny, nz, clamp(ny * .5 + .5)); } for (let j = 0; j < B; j++) for (let s = 0; s < A; s++) { const a = a0 + j * A + s, b = a0 + j * A + (s + 1) % A; I.push(a, b, a + A, b, b + A, a + A); } };
   const tube = (p, q, r0, r1, sd, was, base) => { const a0 = V.length / 10; for (const [c, r] of [[p, r0], [q, r1]]) for (let s = 0; s < sd; s++) { const g = s / sd * TAU, cx = Math.cos(g), sz = Math.sin(g); v(c[0] + cx * r, was ? c[1] : base, c[1], c[2] - sz * r, cx, .15, sz, .5); } for (let s = 0; s < sd; s++) { const n = (s + 1) % sd; I.push(a0 + s, a0 + n, a0 + sd + s, a0 + n, a0 + sd + n, a0 + sd + s); } };
-  O.forEach((t, i) => { const was = prevF && prevF.st.step >= t.s && prevF.st.a.land === st.a.land; X = h1(i, 97);
+  yield; O.forEach((t, i) => { const was = prevF && prevF.st.step >= t.s && prevF.st.a.land === st.a.land; X = h1(i, 97);
     if (t.t === 'rock') { K = 2; const near = t.d < 40; lump(t.x, t.y + t.h * .12, t.d, t.r, t.h, i, t.h > t.r * 1.4 ? .2 : .30, was, near ? 13 : 10, near || t.h > 3 ? 9 : 5); }
-    else { K = 3; tube([t.x, t.y - .3, t.d], [t.x, t.y + t.h * .5, t.d], t.h * .035, t.h * .022, 5, was, t.y - .5); K = t.bloom && st.day.season !== 3 ? 6 : 5; for (let k = 0; k < 4; k++) lump(t.x + (h1(i * 9 + k, 98) - .5) * t.r * 1.25, t.y + t.h * ((t.bloom ? .22 : .46) + .30 * h1(i * 9 + k, 99)), t.d + (k - 1.5) * .3, t.r * (.52 + .22 * h1(i * 9 + k, 94)), t.r * (.40 + .16 * h1(i * 9 + k, 93)), i * 5 + k, .22, was, 8, 5); } });
-  if (st.step >= 5 && st.a.way === 'root') { if (st.day.season !== 3) { K = 6; X = .5; LIMBS.forEach((l, i) => { if (l.lv === 4) { const g = h1(i, 175), r = .95 + .75 * g; lump(TREE.x + l.q[0], 1.2 + l.q[1] + .35, TREE.d + l.q[2], r * 1.25, r * .66, i * .7, .24, st.landed, 12, 7); } }); }
+    else { K = 3; tube([t.x, t.y - .3, t.d], [t.x, t.y + t.h * .5, t.d], t.h * .035, t.h * .022, 5, was, t.y - .5); K = t.bloom && st.day.season !== 3 ? 6 : 5; for (let k = 0; k < 4; k++) lump(t.x + (h1(i * 9 + k, 98) - .5) * t.r * 1.25, t.y + t.h * ((t.bloom ? .22 : .46) + .30 * h1(i * 9 + k, 99)), t.d + (k - 1.5) * .3, t.r * (.52 + .22 * h1(i * 9 + k, 94)), t.r * (.40 + .16 * h1(i * 9 + k, 93)), i * 5 + k, .22, was, 8, 5, t.y); } });
+  yield; if (st.step >= 5 && st.a.way === 'root') { if (st.day.season !== 3) { K = 6; X = .5; LIMBS.forEach((l, i) => { if (l.lv === 4) { const g = h1(i, 175), r = .95 + .75 * g; lump(TREE.x + l.q[0], 1.2 + l.q[1] + .35, TREE.d + l.q[2], r * 1.25, r * .66, i * .7, .24, st.landed, 12, 7, .3); } }); }
     K = 3; X = .5; const o = [TREE.x, 1.2, TREE.d]; for (const l of LIMBS) if (l.lv < 6) tube([l.p[0] + o[0], l.p[1] + o[1], l.p[2] + o[2]], [l.q[0] + o[0], l.q[1] + o[1], l.q[2] + o[2]], l.r * (l.lv ? .9 : 1.25), l.r2 * .9, l.lv < 2 ? 9 : l.lv < 4 ? 5 : 3, st.landed, 0); }
   return [new Float32Array(V), new Uint32Array(I)];
 }
@@ -247,7 +246,7 @@ export function* bakeWorld(N, st, P, C, F, T) {
   const day = !night, sea = land === 'sea', rocks = F.things.filter(t => t.t === 'rock'), rounds = F.things.filter(t => t.t === 'round'), S4 = st.day.season;
   const BLOOM = [[[1, .97, .88], [1, .80, .30], [1, .62, .46]], [[1, .98, .92], [1, .84, .26], [1, .46, .26]], [[1, .80, .36], [.95, .62, .22], [.98, .90, .70]], [[.95, .98, 1], [.86, .92, .98], [1, .96, .88]]][S4], LEAF = [[.62, .95, .40], [.30, .80, .36], [1, .58, .16], [.82, .92, 1]][S4], DARK = night ? [.55, .72, .85] : mul(lerp3(pal.cZen, [.05, .08, .1], .6), [.5, .55, .5]);
   for (let i = 0; i < N; i++) {
-    if ((i & 8191) === 8191) yield i;
+    if ((i & 2047) === 2047) yield i;
     const g = role(i), u = h1(i, 1), v = h1(i, 2), w = h1(i, 3), q = h1(i, 4);
     if (g === 0) {
       if (land === 'forest' && w < .62 || land === 'mountain' && w < .30) { // a tree
@@ -313,7 +312,7 @@ export function* bakeWorld(N, st, P, C, F, T) {
         if (w < .24) { const l = pickC(LIMBS, h1(i, 21)), t = u, a = v * Math.PI, r = mix(l.r, l.r2, t) * (l.lv ? .95 : 1.25 + 1.6 * Math.pow(1 - t, 6)), cx = Math.cos(a), li = clamp(cx * Math.sign(sn[0] - X / D)); put(X + mix(l.p[0], l.q[0], t) + cx * r, Y + mix(l.p[1], l.q[1], t), -(D + mix(l.p[2], l.q[2], t)) + Math.sin(a) * r, .05, lerp3([.62, .44, .28], sun, .3 + .6 * li), .35 + li, .5 + .3 * li); }
         else if (w < .29) { const id = Math.floor(v * 13), a = id / 13 * TAU + .3, r = 1.2 + 12 * Math.pow(u, 1.2), b = a + .5 * n2(r * .3, id * 3) ; const x = X + Math.cos(b) * r, d = D - Math.sin(b) * r * .8; put(x + gauss(i, 5) * .06, F.at(x / F.X(d), vOf(d), o)[0] + .25 * (1 - u), -d, .055, lerp3(sun, PALE, .3), 1, .8 * (1 - u * .8)); }
         else if (w < .37) { const a = v * TAU, r = 3 + 13 * Math.sqrt(u), x = X + Math.cos(a) * r, d = D - Math.sin(a) * r, fall = h1(i, 6) < .12; F.at(x / F.X(d), vOf(d), o); put(x, fall ? 3 + 10 * h1(i, 7) : Math.max(o[0], -.2) + .15, -d, .062, lerp3([[1, .97, .9], [.5, .9, .4], [1, .55, .14], [.9, .96, 1]][S4], sun, .2), 1, .7 * (1 - .5 * u)); } // what has come down
-        else { const l = TIPS[Math.floor(h1(i, 22) * TIPS.length)], R = 1.55 * Math.pow(u, .4), a = v * TAU, z = h1(i, 5) * 2 - 1, m = Math.sqrt(1 - z * z), nx = Math.cos(a) * m, tt = h1(i, 6), x = mix(l.p[0], l.q[0], tt) + nx * R, y = mix(l.p[1], l.q[1], tt) + z * R * .75, zz = mix(l.p[2], l.q[2], tt) + Math.sin(a) * m * R; const LF = [[.98, .93, .86], [.45, .95, .42], [1, .52, .12], [.86, .95, 1]][st.day.season], li = clamp(.45 + (x / 13) * Math.sign(sn[0] - X / D) * .5 + (y - 16) / 22); put(X + x, Y + y, -(D + zz), .105, lerp3(LF, sun, li * .35), (winter ? .4 : .5) + .85 * li, winter ? .34 : .55 + .4 * li); }
+        else { const l = TIPS[Math.floor(h1(i, 22) * TIPS.length)], R = 1.55 * Math.pow(u, .4), a = v * TAU, z = h1(i, 5) * 2 - 1, m = Math.sqrt(1 - z * z), nx = Math.cos(a) * m, tt = h1(i, 6), x = mix(l.p[0], l.q[0], tt) + nx * R, y = mix(l.p[1], l.q[1], tt) + z * R * .75, zz = mix(l.p[2], l.q[2], tt) + Math.sin(a) * m * R; const LF = [[.98, .93, .86], [.45, .95, .42], [1, .52, .12], [.86, .95, 1]][st.day.season], li = clamp(.45 + (x / 13) * Math.sign(sn[0] - X / D) * .5 + (y - 16) / 22); put(X + x, Y + y, -(D + zz), .105, lerp3(S4 === 0 ? lerp3(LF, [1, .80, .72], h1(i, 8) * h1(i, 9) * 1.6) : lerp3(LF, mul(LF, [.6, .75, .6]), h1(i, 8) * .8), sun, li * .25), (winter ? .4 : .72) + .55 * li, winter ? .34 : .9); }
       }
     } else if (g === 3) { // the river
       if (step < 4) seam(i);
@@ -332,7 +331,7 @@ export function* bakeWorld(N, st, P, C, F, T) {
       const k = h1(i, 20), sg = q < .5 ? -1 : 1; const off = () => { seam(i); ca = 0; };
       if (k < .34) { if (!land) off();
         else if (sea) { const t = rocks[Math.floor(h1(i, 21) * rocks.length)], a = v * TAU, r = t.r * (1.02 + .55 * u * u) + .1 + .25 * Math.abs(gauss(i, 5)); put(t.x + Math.cos(a) * r * (1 + .2 * n2(a * 2, t.x)), .06, -t.d + Math.sin(a) * r * 1.3, .03 + .0006 * t.d, lerp3(hor, [1, 1, .97], .7), 1, .62 * (1 - .7 * u)); } // white water round the stones
-        else { const id = Math.floor(h1(i, 21) * 64), cd = 8.5 + 34 * Math.pow(h1(id, 150), 1.5), cs = (h1(id, 151) * 2 - 1) * .50, m = Math.floor(h1(i, 22) * 7), n = id * 7 + m, d = Math.max(7.2, cd + (h1(n, 152) - .5) * 3), x = cs * cd + (h1(n, 153) - .5) * 2.6; F.at(x / F.X(d), vOf(d), o); const h = .45 + 1.15 * h1(n, 154), le = (h1(n, 155) - .5) * .7, bad = riverAt(st, x, d) > .3 || Math.abs(cs) < .05 || winter && h1(n, 158) < .6, tn = BLOOM[Math.floor(h1(id, 156) * 3)], hd = q < .60;
+        else { const id = Math.floor(h1(i, 21) * 64), cd = (8.5 + 34 * Math.pow(h1(id, 150), 1.5)) * (step >= 5 && A.way === 'high' ? 2.3 : 1), cs = (h1(id, 151) * 2 - 1) * .50, m = Math.floor(h1(i, 22) * 7), n = id * 7 + m, d = Math.max(7.2, cd + (h1(n, 152) - .5) * 3), x = cs * cd + (h1(n, 153) - .5) * 2.6; F.at(x / F.X(d), vOf(d), o); const h = (.45 + 1.15 * h1(n, 154)) * (step >= 5 && A.way === 'high' ? 1.7 : 1), le = (h1(n, 155) - .5) * .7, bad = riverAt(st, x, d) > .3 || Math.abs(cs) < .05 || winter && h1(n, 158) < .6, tn = BLOOM[Math.floor(h1(id, 156) * 3)], hd = q < .60;
           if (hd) { const a = v * TAU, r = .12 * Math.sqrt(u) * (.6 + .8 * h1(n, 157)); put(x + le * h + Math.cos(a) * r, o[0] + h + Math.sin(a) * r * .7, -d, .032 + .0006 * d, lerp3(tn, sun, .2 * on), (.55 + .45 * h1(i, 7)) * (1 - .4 * o[3]), bad ? 0 : .95); }
           else put(x + le * h * u * u, o[0] + h * u, -d, .020 + .0005 * d, mul(lc, [.8, .9, .8]), .3 + .6 * u, bad ? 0 : .6); }
       } else if (k < .46) { const r = Math.floor(v * 4), dx = (u * 2 - 1) * (kx + .05), h = ridgeAt(st, r, dx), sl = ridgeAt(st, r, dx + .006) - h, D = RIDGES[r]; put(dx * D, EYE + h * D + gauss(i, 5) * .10 - Math.abs(gauss(i, 8)) * .25, -D + .5, .10 + .0003 * D, lerp3(hor, sun, .5), .9, (sea && h < 0 ? 0 : 1) * (.16 + .8 * on * clamp(.35 + sl * 40 * Math.sign(dx - sn[0]) * -1))); }
