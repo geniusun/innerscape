@@ -93,7 +93,7 @@ export function palette(st) {
   return {
     cZen: zen, cHor: hor, cSun: L.sun, uSun: [L.x + ((st.day.key || 0) - 2) * .008, Math.max(.012, L.y + n.dy), L.r * n.r, on], uBeam: on * n.beam, land: cov[0], uLitK: land === 'forest' ? .45 : 1.1, cGround: cov[1].map(v => v * [1.15, 1.45, 1, .5, 1.2][st.day.part]), cSnow: snow.map(v => v * (night ? .5 : 1)),
     uFog: st.step >= 2 ? { clear: .0026, rain: .0032, mist: .0085, cloud: .0028 }[sky] * (land === 'sea' ? .65 : 1) : .0036, uSea: land === 'sea' && st.step >= 1 ? 1 : 0, uWind: land === 'plain' && st.step >= 1 ? 1 : 0, uDrift: DRIFT[st.day.season],
-    cLine: lerp3([1, .78, .42], L.sun, .7), night, uNight: night ? 1 : 0, uMist: st.step < 1 ? 1 : 0, uGl: on ? 1 : .62, uDustH: night ? 26 : 6.5, uPatch: st.step >= 1 ? (st.step >= 2 && sky === 'cloud' ? 1 : .75) : .4,
+    cLine: lerp3([1, .78, .42], L.sun, .7), night, uNight: night ? 1 : 0, uMist: st.step < 1 ? 1 : 0, uGl: on ? 1 : st.step === 2 && sky === 'clear' ? .95 : .66, uDustH: night ? 26 : 6.5, uPatch: st.step >= 1 ? (st.step >= 2 && sky === 'cloud' ? 1 : .75) : .4,
     uCl: st.step < 1 ? [.80, .47, .15] : st.step < 2 ? [.4, .55, .10] : { clear: [.42, .56, .10], rain: [.9, .45, .20], mist: [.38, .50, .12], cloud: [1, .385, .27] }[sky],   // clouds: how much, how sparse, how high they reach
     cBloom: [[.96, .79, .72], [.16, .40, .10], [.86, .34, .07], [.8, .9, 1]][st.day.season].map(v => v * [.8, .95, .8, .5, .85][st.day.part]),
     cTurf: land === 'sea' ? COVER.forest[st.day.season][1].map((v, i) => (v * .8 + [.02, .025, .02][i]) * [1.15, 1.45, 1, .5, 1.2][st.day.part]) : cov[1].map(v => v * [1.15, 1.45, 1, .5, 1.2][st.day.part]),
@@ -189,7 +189,7 @@ const palSun = st => LIGHT[st.day.part].x + ((st.day.key || 0) - 2) * .008;
 export function things(st, F) {
   const O = [], o = [0, 0, 0, 0], L = st.step >= 1 ? st.a.land : null; if (!L) return O; const root = st.step >= 5 && st.a.way === 'root', deep = st.step >= 5 && st.a.way === 'deep';
   const free = (x, d, r) => !(st.step >= 4 && Math.abs(x - course(st, d)) < RIV[st.a.outlet].w * 1.25 + r) && !(root && Math.hypot(x - TREE.x, d - TREE.d) < 9 + r);
-  const add = (t, sx, d, r, h, s, extra = {}) => { const x = sx * d; F.at(x / F.X(d), vOf(d), o); if (Math.abs(x) < F.X(d) && !(t === 'rock' && L !== 'sea' && o[0] > 7)) O.push({ t, x, d, y: o[0], r, h, s, ...extra }); };
+  const add = (t, sx, d, r, h, s, extra = {}) => { const x = sx * d; F.at(x / F.X(d), vOf(d), o); if (Math.abs(x) < F.X(d) && !(t === 'rock' && o[0] > (L === 'sea' ? 1.2 : 7))) O.push({ t, x, d, y: o[0], r, h, s, ...extra }); };
   if (L === 'sea') { // stacks and skerries, near ones low in a corner
     for (const [sx, d, r, h] of [[-.27, 19, .9, .8], [-.215, 21, .55, .45], [-.33, 24, 1.3, 1.6], [.30, 27, .7, .5], [-.25, 62, 2.0, 4.6], [-.20, 66, 1.0, 1.8], [-.34, 70, 2.6, 6.5], [.33, 92, 1.7, 2.6], [-.13, 128, 1.6, 2.4], [-.16, 134, 2.7, 6.2], [.02, 210, 3.2, 3.6]]) add('rock', sx, d, r, h, 1);
   } else {
@@ -303,7 +303,7 @@ export function* bakeWorld(N, st, P, C, F, T) {
         if (w > .80) { const a = v * TAU, r = (30 + 34 * h1(i, 5)) * SL(land), y = 34 * (.4 + .6 * SL(land)) + 5 * n2(a * 2.2, 3) + gauss(i, 8) * 2.2 * (.4 + n2(a * 3, 8) + .5), px = -.055 * 185 + Math.cos(a) * r, d = 185 - Math.sin(a) * r * .9; put(px, y, -d + (Math.sin(a) > 0 ? 0 : 0), .22, lerp3(hor, [1, .99, .95], .5), 1, .30 * ss(-.35, .4, n2(a * 2.5 + 4, 1))); } // a belt of cloud round its waist
       } else if (A.way === 'far') { // light on the edge of each long spur, and mist lying between them
         const k = Math.floor(v * 6), sg = k % 2 ? -1 : 1, dk = 50 * Math.pow(1.46, k), t = Math.pow(h1(i, 5), .8); let x = sg * dk * (.02 + .44 * t), d = dk * (1 + .16 * n2(x / dk * 5 + k * 3, 7)) + gauss(i, 8) * dk * (w < .4 ? .02 : .10); if (w < .75) { F.at(x / F.X(d), vOf(d), o); put(x, o[0] + .1, -d, .03 + .00055 * d, lerp3(lc, sun, w < .4 ? .8 : .45), w < .4 ? 1 : .55, (w < .4 ? .75 : .38) * ss(.0, .1, t)); }
-        else { x = (u * 2 - 1) * dk * kx; d = dk * 1.22; put(x, 1.2 + dk * .012 * (1 + 2 * n2(x / dk * 8, k * 3)) + gauss(i, 8) * dk * .010, -d, .05 + .0011 * d, lerp3(hor, [1, 1, .97], .4), 1, .26 * ss(-.3, .4, n2(x / dk * 6 + k * 7, 4))); }
+        else { x = (u * 2 - 1) * dk * kx; d = dk * 1.22; put(x, 1.2 + dk * .012 * (1 + 2 * n2(x / dk * 8, k * 3)) + gauss(i, 8) * dk * .010, -d, .05 + .0011 * d, lerp3(hor, [1, 1, .97], .4), 1, .13 * ss(-.3, .4, n2(x / dk * 6 + k * 7, 4))); }
       } else if (A.way === 'deep') { // light runs down both walls, and water off one of them
         if (w < .22) { const x0 = -11.5, d = 84.5, t = Math.pow(h1(i, 5), .8), top = 27, y = top * (1 - t) + .3, sp = (.35 + 1.5 * t * t) * gauss(i, 8) * .8; put(x0 + sp + .4 * n2(t * 4, 2), y, -d + 2.5 * t + .9, .055, lerp3(hor, [1, 1, 1], .75), 1, .62 * (.5 + .5 * h1(Math.floor((sp + 3) * 9), 77))); wr(i, P, C); continue; }
         const sg = v < .5 ? -1 : 1, d = 84 + 70 * Math.pow(u, 1.3), ax = 7 + 26 * Math.pow(h1(i, 5), 1.6); const x = sg * ax, h = F.at(x / F.X(d), vOf(d), o)[0], nn = n2(x * .5, h * .06 + d * .2); put(x, h + .2, -d, .06 + .0004 * d, lerp3(lc, sun, .35 + .5 * on * clamp(.5 - sg * (sn[0] * 3))), .35 + .8 * ss(.1, .5, nn + .15), .34 * ss(3, 9, h) + .5 * ss(.0, .5, nn + .1) * ss(3, 9, h));
