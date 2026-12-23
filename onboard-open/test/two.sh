@@ -1,0 +1,1 @@
+cd ~/innerscape; W=${W:-springNoon}; for s in end open; do timeout 150 node onboard-open/test/look.cjs /tmp/$s.png "st=$s&q=${Q:-2}&w=$W&$X" | grep -v "^C\|^ok"; done; cd /tmp && node ~/innerscape/onboard-open/test/sheet.cjs /tmp/s.jpg 2 780 end.png open.png
