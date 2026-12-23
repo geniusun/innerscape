@@ -30,6 +30,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log(
         for (const e of q('#ui select,#ui input')) if (parseFloat(getComputedStyle(e).fontSize) < 16) bad.push('input font<16');
         const t = document.getElementById('top').getBoundingClientRect(), b = document.getElementById('bot').getBoundingClientRect(); if (b.height && t.bottom > b.top + 1) bad.push(`words over buttons ${t.bottom | 0}>${b.top | 0}`);
         return { bad, text: document.getElementById('ui').innerText }; });
+      if (draw && !s.nogl) { const l = await p.evaluate(() => window.__ob.lit()); ok(l > .02, `${k}: the picture is not black (${(l * 100).toFixed(1)}% lit)`); }
       text += '\n' + r.text; ok(!r.bad.length, `${k}: layout${r.bad.length ? ' — ' + r.bad.join('; ') : ''}  «${r.text.replace(/\s+/g, ' ').slice(0, 60)}»`);
     };
     const tap = async (sel, i = 0) => { const l = p.locator(sel); await l.nth(Math.min(i, await l.count() - 1)).tap(); };

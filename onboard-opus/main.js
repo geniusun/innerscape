@@ -37,7 +37,7 @@ function size() {
 }
 
 // ---------------------------------------------------------------- the state on screen
-const OPEN = [.13, .24, .52, .74, .76, .80, 3], AIR = [.42, .62, .84, 1, 1, 1, 1.06], LINE = [.75, .24, .14, .05, .03, .02, 0], EDGE = [.62, .55, .60, .55, .55, .55, 1.12];
+const OPEN = [.13, .24, .52, .74, .76, .80, 3], AIR = [.42, .62, .84, 1, 1, 1, 1.02], LINE = [.75, .24, .14, .05, .03, .02, 0], EDGE = [.62, .55, .60, .55, .55, .55, 1.12];
 const GOLD0 = { cZen: [0, 0, 0], cHor: [0, 0, 0], cSun: [1, .82, .5], uSun: [0, .1, .02, 0], uRing: 0, cGround: [0, 0, 0], cSnow: [0, 0, 0], uFog: .004, uSea: 0, uDrift: [0, 0, 0], cLine: [1, .78, .42], cam: [0, W.EYE, 0], shift: 0, uSolid: 0, uOpen: 1, uAir: 0, uLine: 0, uEdge: 1 };
 let from = GOLD0, to = GOLD0, st = null, field = null, seaA = 0, seaB = 0, windA = 0, windB = 0;
 const target = s => { const p = W.palette(s), k = s.step; return { ...p, uSolid: k ? 1 : 0, uOpen: OPEN[k], uAir: AIR[k], uLine: LINE[k], uEdge: EDGE[k] }; };
@@ -47,17 +47,18 @@ const kickZ = t => { if (t < .16) { const k = t / .16; return k * k * k; } if (t
 const kick = a => { if (CALM) return; kickT = 0; kickA = a; };
 const drag = { x: 0, y: 0, tx: 0, ty: 0, on: false, sx: 0, sy: 0, bx: 0, by: 0 };
 
+const RISE = s => !s || !s.a.land ? 0 : s.a.way === 'high' ? 6 : { forest: 9.5, sea: 8, mountain: 10, plain: 7 }[s.a.land];   // how far the eye lifts when everything opens
 function uniforms() {
   const k = pal >= 1 ? 1 : pal * pal * (3 - 2 * pal), U = {}; for (const n in to) if (n !== 'night' && n !== 'land') U[n] = lp(from[n] ?? to[n], to[n], k);
   const sway = CALM ? 0 : 1, z = kickZ(kickT) * kickA, wide = egg && M < 1 ? 1 : egg ? 1 : 0;
   const cx = (drag.x * (wide ? 5 : 3.4) + sway * Math.sin(time * .23) * (wide ? .8 : .6)), cy = drag.y * (wide ? 3 : 1.6) + sway * Math.sin(time * .17 + 1) * .25, foc = wide && M < .5 ? 30 : 90;
-  const tv = L.tanV * (1 + .13 * rise), cam = [U.cam[0] + cx, U.cam[1] + cy + 5.5 * rise, U.cam[2] - z * (wide ? 9 : 5) - push + form * 9 * (wide ? 1 - ss(0, .3, M) : 0)], fx = 1 / tv / L.asp, fy = 1 / tv;
+  const tv = L.tanV * (1 + .17 * rise), cam = [U.cam[0] + cx, U.cam[1] + cy + RISE(st) * rise, U.cam[2] - z * (wide ? 9 : 5) - push + form * 9 * (wide ? 1 - ss(0, .3, M) : 0)], fx = 1 / tv / L.asp, fy = 1 / tv;
   const br = Math.min(birth, 90), seed = br < 1.6 ? 1.25 * Math.pow(clamp(br / 1.3), 1.6) * (1 + .08 * Math.sin(br * 9) * (br < 1.3 ? 0 : 1)) : Math.max(0, 1.25 - (br - 1.6) * .6);
   const n = Math.min(N, TIERS[tier].n), eggOn = egg ? 1 - (crack > 1.4 ? ss(0, .5, M) : 0) : 0;
   Object.assign(U, {
-    uCam: cam, uF: [fx, fy], uShift: U.shift + cy / foc * fy + .055 * rise + (L.asp < 1 ? .15 : .1) * form * (wide ? 1 - ss(0, .3, M) : 0), uShiftX: cx / foc * fx, uT: time, uAsp: L.asp, uSeed: [egg && crack < 0 ? seed : 0, 9000 - 6000 * clamp(br / 1.6), mix(26, 2.2, crack < 0 ? 1 : ss(0, .9, crack))],
-    uGlow: eggOn * (br < 9 ? ss(1.4, 5, br) : 1), uSunK: 1 + .45 * rise, uLit: (to.uLitK || 0) * rise, uLine: U.uLine * (crack >= 0 && egg ? 1 : 1) + (crack >= 0 && egg ? 1.5 * ss(.45, .8, crack) * (1 - ss(1.6, 3.4, crack)) : 0), uFlash: flash, uSweep: sweep, uRes: [W0, H0],
-    uM: M, uEgg: egg, uCrack: crack < 0 ? 0 : 1.5 * ss(.55, 1.7, crack), uTilt: tilt, uBirth: br, uPx: H0 * .5, uBright: held * Math.sqrt(Math.min(2.2, 320000 / Math.max(n, 1))) * (.0 + 1), uSwirl: CALM ? 0 : .55, uMinS: Math.max(.9, .75 * W0 / innerWidth) * (n < 150000 ? 1.25 : 1), uCover: .7,
+    uCam: cam, uF: [fx, fy], uShift: U.shift + cy / foc * fy + (st && st.a.way === 'high' ? .03 : .13) * rise + (L.asp < 1 ? .15 : .1) * form * (wide ? 1 - ss(0, .3, M) : 0), uShiftX: cx / foc * fx, uT: time, uAsp: L.asp, uSeed: [egg && crack < 0 ? seed : 0, 9000 - 6000 * clamp(br / 1.6), mix(26, 2.2, crack < 0 ? 1 : ss(0, .9, crack))],
+    uGlow: eggOn * (br < 9 ? ss(1.4, 5, br) : 1), uSunK: 1 + .5 * rise, uLit: (to.uLitK || 0) * rise, uLine: U.uLine * (crack >= 0 && egg ? 1 : 1) + (crack >= 0 && egg ? 1.5 * ss(.45, .8, crack) * (1 - ss(1.6, 3.4, crack)) : 0), uFlash: flash, uSweep: sweep, uRes: [W0, H0],
+    uM: M, uEgg: egg, uCrack: crack < 0 ? 0 : 1.5 * ss(.55, 1.7, crack), uTilt: tilt * ss(4.2, 8.5, br), uBirth: br, uPx: H0 * .5, uBright: held * Math.sqrt(Math.min(2.2, 320000 / Math.max(n, 1))) * (.0 + 1), uSwirl: CALM ? 0 : .55, uMinS: Math.max(.9, .75 * W0 / innerWidth) * (n < 150000 ? 1.25 : 1), uCover: .7,
     uSeaA: seaA, uSeaB: seaB, uWindA: windA, uWindB: windB,
   });
   U.uAir *= held; if (dip) { U.uAir *= 1 - .75 * dip; U.uOpen = mix(U.uOpen, .05, dip); U.uLine += dip * .8; }
@@ -234,6 +235,8 @@ async function pinned() {
   }
   G.draw(uniforms(), Math.min(N, TIERS[3].n), W0, H0); window.__shot = true;
 }
-window.__ob = { get tier() { return tier; }, get slow() { return slow; }, get M() { return M; }, get birth() { return birth; }, get st() { return st; }, get gl() { return !!G; }, get N() { return N; }, get avg() { return avg; }, get raf() { return raf; }, drag };
+window.__ob = { get tier() { return tier; }, get slow() { return slow; }, get M() { return M; }, get birth() { return birth; }, get st() { return st; }, get gl() { return !!G; }, get N() { return N; }, get avg() { return avg; }, get raf() { return raf; }, drag,
+  // share of the picture that is lit, drawn now and read back: a black screen must not pass a test
+  lit() { if (!G) return -1; const gl = G.gl, w = W0, h = H0, d = new Uint8Array(w * h * 4); G.draw(uniforms(), Math.min(N, TIERS[tier].n), w, h); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 36) n++; return n / (w * h); } };
 if (start()) { if (PIN) tier = 3; best = Math.min(3, tier + 1); cloud(); size(); W.bakeEgg(N, P, C); G.cloud(N, P, C, S); if (PIN && !STILL) pinned(); else { resume(); run(); } }
 else { G = null; document.body.style.background = 'radial-gradient(circle at 50% 50%,#ffe9b8 0,#b9822f 2%,#3a2508 16%,#000 52%)'; cv.style.display = 'none'; resume(); run(); }

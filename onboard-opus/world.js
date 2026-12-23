@@ -59,12 +59,12 @@ const lerp3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[
 // light by the hour: dawn, midday, dusk, night, not given
 const LIGHT = [
   { zen: [.04, .19, .30], hor: [.98, .56, .38], sun: [1, .72, .46], x: -.10, y: .055, r: .030 },
-  { zen: [.03, .30, .62], hor: [.55, .88, .96], sun: [1, .95, .80], x: .035, y: .205, r: .022 },
+  { zen: [.03, .30, .62], hor: [.46, .82, .94], sun: [1, .95, .80], x: .035, y: .205, r: .022 },
   { zen: [.02, .13, .22], hor: [1, .44, .13], sun: [1, .60, .24], x: .095, y: .046, r: .034 },
   { zen: [.006, .026, .066], hor: [.06, .20, .31], sun: [.80, .92, 1], x: .075, y: .200, r: .026 },
   { zen: [.03, .13, .19], hor: [.90, .60, .28], sun: [1, .82, .50], x: -.03, y: .100, r: .030 },
 ];
-const SEAS = [{ z: [1, 1.06, .95], h: [.96, 1.03, .92] }, { z: [.8, 1.1, 1.08], h: [.95, 1.06, 1.02] }, { z: [1.15, .92, .82], h: [1.1, .92, .76] }, { z: [1.05, 1.1, 1.2], h: [.82, 1, 1.18] }];
+const SEAS = [{ z: [1, 1.06, .95], h: [.96, 1.03, .92] }, { z: [.8, 1.1, 1.08], h: [.95, 1.06, 1.02] }, { z: [1.15, .92, .82], h: [1.1, .92, .76] }, { z: [1.05, 1.1, 1.2], h: [.90, 1.02, 1.04] }];
 const COVER = { // what the land wears: [points, body] by season
   forest: [[[.62, 1, .42], [.05, .13, .06]], [[.22, .86, .46], [.015, .10, .05]], [[1, .50, .14], [.075, .045, .03]], [[.78, .92, 1], [.07, .11, .14]]],
   sea: [[[.36, .92, .80], [.02, .12, .12]], [[.16, .82, .92], [.01, .11, .16]], [[.30, .74, .74], [.02, .10, .12]], [[.62, .86, 1], [.03, .08, .13]]],
@@ -80,14 +80,14 @@ export function palette(st) {
   let zen = mul(L.zen, S.z), hor = mul(L.hor, S.h);
   if (st.step >= 2) {
     if (sky === 'rain') { zen = mul(zen, [.55, .7, .75]); hor = mul(hor, [.95, .98, 1]); }
-    if (sky === 'mist') { const g = (hor[0] + hor[1] + hor[2]) / 3; hor = lerp3(hor, [g, g * 1.02, g * 1.03], .25); zen = lerp3(zen, hor, .22); }
+    if (sky === 'mist') { const g = (hor[0] + hor[1] + hor[2]) / 3; hor = lerp3(hor, [g * .97, g * 1.03, g], .25); zen = lerp3(zen, hor, .22); }
     if (sky === 'cloud') zen = mul(zen, [.95, .95, .95]);
   }
   const n = NAT[st.a.nature] || NAT.steady, on = st.step >= 3 ? 1 : 0;
   const snow = st.day.season === 3 ? [.8, .92, 1] : land === 'mountain' && st.day.season !== 1 ? [.75, .82, .86] : [0, 0, 0];
   return {
     cZen: zen, cHor: hor, cSun: L.sun, uSun: [L.x + ((st.day.key || 0) - 2) * .008, Math.max(.012, L.y + n.dy), L.r * n.r, on], uRing: on * n.ring, land: cov[0], uLitK: land === 'forest' ? .45 : 1.1, cGround: cov[1].map(v => v * [1.15, 1.45, 1, .5, 1.2][st.day.part]), cSnow: snow.map(v => v * (night ? .5 : 1)),
-    uFog: st.step >= 2 ? { clear: .0028, rain: .0042, mist: .012, cloud: .0034 }[sky] : .0036, uSea: land === 'sea' && st.step >= 1 ? 1 : 0, uWind: land === 'plain' && st.step >= 1 ? 1 : 0, uDrift: DRIFT[st.day.season],
+    uFog: st.step >= 2 ? { clear: .0023, rain: .0028, mist: .0085, cloud: .0026 }[sky] * (land === 'sea' ? .65 : 1) : .0036, uSea: land === 'sea' && st.step >= 1 ? 1 : 0, uWind: land === 'plain' && st.step >= 1 ? 1 : 0, uDrift: DRIFT[st.day.season],
     cLine: lerp3([1, .78, .42], L.sun, .7), night,
     cam: st.step < 1 ? [0, EYE, 0] : st.step >= 5 ? { high: [0, 25, 0], far: [0, 7, 0], deep: [0, 5, -10], root: [0, 6.5, 0], none: [0, 8, 0] }[st.a.way] : [0, { forest: 8, sea: 7, mountain: 10, plain: 5.2 }[land], 0],
     shift: st.step >= 5 ? { high: .17, far: .02, deep: -.10, root: -.08, none: 0 }[st.a.way] : st.step >= 1 ? { forest: .0, sea: .04, mountain: -.08, plain: -.06 }[land] : 0,
@@ -112,6 +112,7 @@ const PEAKS = [ // where it stands (x/d), how high (h/d), how far, how wide it s
   [-.42, .16, 62, 1.5], [.46, .13, 58, 1.6],
 ];
 export const STONES = [...Array(8).keys()].map(k => ({ d: 26 * Math.pow(1.42, k), k }));
+const SL = L => L === 'mountain' ? 1 : .66;      // the summit stands alone in a plain or a sea: it is slimmer there
 function height(st, x, d) {
   const L = st.step >= 1 ? st.a.land : null, w = st.step >= 5 ? st.a.way : null; let h;
   const ax = Math.abs(x);
@@ -124,7 +125,7 @@ function height(st, x, d) {
     for (const p of PEAKS) { const dx = wx - p[0] * p[2], dz = (wd - p[2]) * .72, q = Math.hypot(dx, dz) / (p[1] * p[2] * p[3]); if (q >= 1) continue; const a = Math.atan2(dz, dx), k = 1 - q; h = Math.max(h, p[1] * p[2] * Math.pow(k, 1.22) * (1 + .20 * Math.pow(q, .5) * (n2(a * 1.9 + p[0] * 50, 3 + q) * 1.6)) + k * q * 4 * p[1] * p[2] * .10 * (r2 - .4) + (1 - q) * q * 5 * (r3 - .3) * 2.2); }
     h *= ss(1 + d * .012, 5 + d * .055, ax); h += fbm(x * .03, d * .03, 2) * 1.2;
   }
-  if (w === 'high') { const px = x + .055 * 185, pd = d - 185, a = Math.atan2(pd, px), q = Math.hypot(px, pd * .8) * (1 + .10 * n2(x * .05, d * .05)), k = clamp(1 - q / (44 + 15 * n2(a * 1.6 + 5, 2) + 13 * n2(a * 3.7 + 2, 6))); h = Math.max(h, 86 * Math.pow(k, 1.28) * (1 + .5 * k * (1 - k) * n2(a * 2.6 + q * .03, q * .06)) + 26 * k * (1 - k) * (ridge(x * .06 + 3, d * .06) - .55) + 9 * k * (1 - k) * (ridge(x * .16, d * .16) - .5) - 1.5); }
+  if (w === 'high') { const px = x + .055 * 185, pd = d - 185, a = Math.atan2(pd, px), q = Math.hypot(px, pd * .8) * (1 + .10 * n2(x * .05, d * .05)), sl = SL(L), k = clamp(1 - q / (sl * (44 + 15 * n2(a * 1.6 + 5, 2) + 13 * n2(a * 3.7 + 2, 6)))); h = Math.max(h, 86 * (.4 + .6 * sl) * Math.pow(k, 1.28) * (1 + .5 * k * (1 - k) * n2(a * 2.6 + q * .03, q * .06)) + 26 * k * (1 - k) * (ridge(x * .06 + 3, d * .06) - .55) + 9 * k * (1 - k) * (ridge(x * .16, d * .16) - .5) - 1.5); }
   if (w === 'deep') { const gap = 8.5 + 3 * n2(d * .05, x > 0 ? 3 : 9), q = ss(gap, gap + 4.5, ax); const z = ss(82, 94, d + 6 * n2(x * .15, 4)) * (1 - ss(150, 200, d)); h = Math.max(h, q * z * (x > 0 ? 1 : .8) * (st.a.land === 'mountain' ? 1 : .82) * (38 + 26 * fbm(x * .06, d * .04 + (x > 0 ? 3 : 20), 3) + 7 * ridge(x * .16, d * .1)) * (1 - .45 * ss(12, 46, ax)) - 1); }
   if (w === 'root') { const q = Math.hypot(x - TREE.x, (d - TREE.d) * .8); h = mix(h, Math.max(0, h * .2) + (L === 'sea' ? 3 : 1.6) * (1 - ss(3, 15, q)), 1 - ss(12, 22, q)); }
   const r = riverAt(st, x, d); if (r) h = mix(h, L === 'sea' ? 0 : Math.min(h, .1) - .25, r);
@@ -199,8 +200,8 @@ export const cloudsIn = kx => { const L = CLOUDS.filter(p => Math.abs(p.x) - p.r
 const RAINBOW = [[1, .30, .10], [1, .62, .16], [.98, .92, .40], [.40, .95, .50], [.16, .80, .78], [.10, .62, .74]];
 
 // switchbacks on the near face, tighter as they rise: for each height, the first ground that high
-function trail(F, id) {
-  const T = F.trail || (F.trail = new Map()); let r = T.get(id); if (r) return r; const o = [0, 0, 0], t = .06 + .94 * id / 1500, n = 13, z = Math.pow(t, .9) * n, tri = Math.sin((z - .5) * Math.PI), w = 7.5 * Math.pow(1 - t, .9), px = -.055 * 185 + tri * w * .8 + 1.5 * n2(t * 6, 4) * (1 - t), H = 78 * t + 1; let d = 138, a = 0, b = 0;
+function trail(F, id, sl) {
+  const T = F.trail || (F.trail = new Map()); let r = T.get(id); if (r) return r; const o = [0, 0, 0], t = .06 + .94 * id / 1500, n = 9, z = Math.pow(t, .9) * n, tri = Math.sin((z - .5) * Math.PI), w = 5 * sl * Math.pow(1 - t, .9), px = -.055 * 185 + tri * w * .8 + 1.5 * n2(t * 6, 4) * (1 - t), H = 78 * (.4 + .6 * sl) * t + 1; let d = 185 - 47 * sl, a = 0, b = 0;
   for (; d < 184; d += .5) { a = b; b = F.at(px / F.X(d), vOf(d), o)[0]; if (b >= H) break; } if (b > a && b >= H) d -= .5 * (b - H) / (b - a); r = [px, Math.min(b, H), d - .3]; T.set(id, r); return r;
 }
 export function* bakeWorld(N, st, P, C, F, T) {
@@ -252,7 +253,7 @@ export function* bakeWorld(N, st, P, C, F, T) {
         else { const x = (u * 2 - 1), d = 30 + 200 * v, n = 7; put(x * d * kx, .0 + 75 * Math.pow(h1(i, 5), 1.2), -d, .025 + .0004 * d, hor, 1, w > .93 ? .34 : 0); }
       } else if (sky === 'mist') {
         const n = 9, id = Math.floor(v * n), d = 34 * Math.pow(1.31, id), dx = (u * 2 - 1) * (kx + .12), x = dx * d, y = 1.2 + id * .75 + (1.2 + .012 * d) * (n2(x * 9 / d + id * 7, id * 3.1) * 1.6) + gauss(i, 5) * (.35 + .008 * d), run = ss(-.35, .45, n2(dx * 5 + id * 11, id * 1.7));
-        put(x, y, -d - gauss(i, 8) * 3, .050 + .0011 * d, lerp3(hor, [.94, .97, .98], .5), 1, .34 * run * (.35 + .65 * q));
+        put(x, y, -d - gauss(i, 8) * 3, .050 + .0011 * d, lerp3(hor, [.94, .97, .98], .5), 1, .46 * run * (.35 + .65 * q));
       } else {
         const b = pickC(CL, h1(i, 21)), a = u * TAU, z = v, m = Math.sqrt(1 - z * z), nx = Math.cos(a) * m, ny = Math.sin(a) * m, bump = 1 + .10 * n2(nx * 3 + b.x * 40, ny * 3 + b.y * 40); const x = b.x + nx * b.r * bump, zz = b.z + z * b.r; let y = b.y + ny * b.r * bump, hid = 0;
         for (let k = b.c0 * 26, e = k + 26; k < e; k++) { const o2 = CLOUDS[k]; if (o2 === b) continue; const dx = x - o2.x, dy = y - o2.y, q2 = dx * dx + dy * dy, r2 = o2.r * o2.r; if (q2 < r2 && o2.z + Math.sqrt(r2 - q2) > zz + .003) { hid = 1; break; } }
@@ -263,8 +264,8 @@ export function* bakeWorld(N, st, P, C, F, T) {
     } else if (g === 2) { // what stands at the end of the way
       if (step < 5) seam(i);
       else if (A.way === 'high') { // a path of light up the one summit
-        if (w < .42) { const id = Math.floor(u * 1500), [px, py, pd] = trail(F, id); put(px + gauss(i, 5) * .20, py + .5 + gauss(i, 8) * .14, -pd, .066, lerp3(sun, PALE, .55), 1, .55 * ss(0, .12, u)); }
-        else { const a = v * TAU, rad = 50 * Math.pow(u, 1.4), px = -.055 * 185 + Math.cos(a) * rad, pd = 185 - Math.sin(a) * rad * 1.2, h = F.at(px / F.X(pd), vOf(pd), o)[0]; const li = Math.max(0, o[1] * Math.sign(sn[0] + .055)); put(px, h + .15, -pd, .12, lerp3(pal.land, sun, li), .4 + li, .55 + .4 * li); }
+        if (w < .42) { const id = Math.floor(u * 1500), [px, py, pd] = trail(F, id, SL(land)); put(px + gauss(i, 5) * .20, py + .5 + gauss(i, 8) * .14, -pd, .066, lerp3(sun, PALE, .55), 1, .55 * ss(0, .12, u)); }
+        else { const a = v * TAU, rad = 50 * SL(land) * Math.pow(u, 1.4), px = -.055 * 185 + Math.cos(a) * rad, pd = 185 - Math.sin(a) * rad * 1.2, h = F.at(px / F.X(pd), vOf(pd), o)[0]; const li = Math.max(0, o[1] * Math.sign(sn[0] + .055)); put(px, h + .15, -pd, .12, lerp3(pal.land, sun, li), .4 + li, .55 + .4 * li); }
       } else if (A.way === 'far') { const s = STONES[Math.min(7, Math.floor(Math.pow(u, 1.5) * 8))], sg = v < .5 ? -1 : 1, x0 = sg * stoneX(s.d), h = stoneH(s, sg), gy = Math.max(-.2, F.at(x0 / F.X(s.d), vOf(s.d), o)[0]), t = q, k = 1 - .26 * t, e = h1(i, 5), f = h1(i, 6); let a, b, br;
         if (e < .5) { a = (f < .5 ? -1 : 1); b = -1; br = a * Math.sign(sn[0] - x0 / s.d) > 0 ? 1 : .35; } else if (e < .62) { a = f * 2 - 1; b = -1; br = .5; put(x0 + a * .62 * .74, gy + h + a * sg * .35, -s.d + .4, .045 + .0006 * s.d, sun, 1, .8); wr(i, P, C); continue; } else { const c = Math.floor(f * 6); a = (c + .5) / 3 - 1; b = -1; br = .20 * h1(s.k * 9 + c, 72); }
         put(x0 + a * .64 * k, gy + h * t + t * a * sg * .35, -s.d + .43 * k, .036 + .0006 * s.d, lerp3(lc, sun, .4 + .5 * br), .5 + br, .25 + .6 * br);

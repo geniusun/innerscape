@@ -7,15 +7,17 @@ vec4 proj(vec3 p){ vec3 q=p-uCam; float w=-q.z; return vec4(q.x*uF.x+uShiftX*w, 
 float wave(vec2 p){ float t=uT; return (sin(p.x*.11+p.y*.32+t*.9)*.55+sin(p.x*-.23+p.y*.21+t*.7)*.32+sin(p.x*.5+p.y*.83+t*1.6)*.14)*(.35+.65*smoothstep(8.,60.,-p.y)); }
 `;
 const AIR = `
+// green never falls under both red and blue: whatever the season and the hour mix to, it cannot turn violet
+vec3 clean(vec3 c){ c.g=max(c.g,min(c.r,c.b)*.98); return c; }
 // colour of the air in a direction (dx = x/d, dy = y/d above the horizon)
 vec3 air(vec2 d){
   float up=max(d.y,0.); vec2 s=d-uSun.xy; float r=length(s);
   vec3 c=cHor*(.88*exp(-up*7.6)+.12*exp(-up*2.2))+cZen*(1.-exp(-up*3.4));
-  return c+cSun*(.50*exp(-max(r-uSun.z,0.)*16.)+.30*exp(-r*5.)+.17*exp(-r*r*3.2)*exp(-up*2.))*uSun.w*uSunK;
+  return clean(c+cSun*(.50*exp(-max(r-uSun.z,0.)*16.)+.30*exp(-r*5.)+.17*exp(-r*r*3.2)*exp(-up*2.))*uSun.w*uSunK);
 }
 // what lies in front of far things: the same air, without the glare of the disc
 vec3 veil(vec2 d){ float up=max(d.y,0.); vec2 s=d-uSun.xy; float r=length(s);
-  return cHor*(.88*exp(-up*7.6)+.12*exp(-up*2.2))+cZen*(1.-exp(-up*3.4))+cSun*(.09*exp(-r*6.)+.035*exp(-r*r*3.2))*uSun.w; }`;
+  return clean(cHor*(.88*exp(-up*7.6)+.12*exp(-up*2.2))+cZen*(1.-exp(-up*3.4))+cSun*(.09*exp(-r*6.)+.035*exp(-r*r*3.2))*uSun.w); }`;
 const VS_BG = `#version 300 es
 in vec2 p; out vec2 v; void main(){ v=p; gl_Position=vec4(p,.9999,1.); }`;
 const FS_BG = `#version 300 es
@@ -68,8 +70,8 @@ void main(){
       // a point; it runs out into one turn of thread at the waist; the rest is wound on, up and down
       float lon=fract(atan(a.z,a.x)/6.28318+.25+.45*fract(sin(floor(lat*14.+sh*31.)*12.9898)*43758.5));
       float t0=1.5+2.6*pow(abs(lat)/1.571,.85)+lon*.9+rnd*.25+(sh<.78?.5:0.)+(sh>1.1?1.2:0.);
-      float b=clamp((uBirth-t0)/1.15,0.,1.); float q=1.-pow(1.-b,4.);
-      a.xz=R((1.-q)*1.1)*a.xz*mix(.03,1.,q); a.y*=mix(.0,1.,q*q);
+      float b=clamp((uBirth-t0)/1.05,0.,1.); float q=1.-pow(1.-b,4.);
+      a.xz=R((1.-q)*.8)*a.xz*mix(.03,1.,q); a.y*=mix(.55,1.,q);
       extra=smoothstep(0.,.12,b)*(1.+2.2*exp(-pow((uBirth-t0-.45)*2.4,2.)));
     }
     a.yz=R(-.34*uTilt)*a.yz; a.xy=R(.24*uTilt)*a.xy;
@@ -95,7 +97,7 @@ void main(){
   float ed=mix(1.,mix(uEdge,1.,m),e*(g==3.?.4:1.));                       // the ends of the world stay in the dark until the last answer
   float sw=uSweep>=0.?exp(-pow((log(max(d,1.))-mix(6.2,1.6,uSweep))*2.6,2.)):0.;
   float A=al*extra*uBright*ed*(1.+2.*fl*.35)*(1.+sw*2.5);
-  if(g<.5||g==2.){ A*=1.+uLit; col=mix(col,min(col*1.35+cSun*.10,vec3(1.)),uLit*.6); }
+  if(g<.5||g==2.){ A*=1.+uLit; col=clean(col); col=mix(col,min(col*1.35+cSun*.10,vec3(1.)),uLit*.6); }
   col+=cSun*sw*.35*fo;
   // glitter on water: turns on and off, more of it under the light
   if(g==3.){ float k=fract(rnd*7.+log(max(d,1.))*1.5+uT*(.16+.14*r2)); A*=.35+1.5*smoothstep(.0,.25,k)*smoothstep(1.,.45,k); }
