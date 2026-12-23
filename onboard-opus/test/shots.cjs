@@ -6,7 +6,7 @@ const { chromium, devices } = require('/tmp/pw/node_modules/playwright');
   const ctx = await br.newContext({ ...devices['iPhone 15 Pro'], viewport: { width: +W, height: +H } }), p = await ctx.newPage(); p.setDefaultTimeout(120000);
   p.on('console', m => console.log('C', m.text().slice(0, 300))); p.on('pageerror', e => { console.log('E', e.message); });
   await p.goto(`http://127.0.0.1:${process.env.PORT || 8791}/onboard-opus/index.html?still=1&fresh=1&stay=1${process.env.Q ? '&' + process.env.Q : ''}`);
-  const names = { open: 'a01-open', birth: 'a02-birth', seam: 'a03-split', q1: 'q1', said1: 'a04-land', said2: 'a05-sky', said3: 'a06-light', said4: 'a07-river', said5: 'a08-way', nick: 'a09-name', end: 'a10-world' }; let n = 0;
+  const names = { open: 'c01-open', birth: 'c02-birth', outside: 'c02b-outside', seam: 'c04-inside', q1: 'q1', said1: 'c05-land', said2: 'c06-weather', said3: 'c07-light', said4: 'c08-river', said5: 'c09-way', nick: 'c10-name', end: 'c12-end' }; let n = 0;
   const scene = async (k, tag = k) => { await p.waitForSelector(`body[data-scene="${k}"] #ui:not(.out)`); if (on && !on.includes(tag)) return; await p.waitForTimeout(150); const f = process.env.NAME ? `${pre}${process.env.NAME}.png` : `${pre}${names[tag] || tag}.png`; await p.screenshot({ path: f }); console.log(f, Date.now() - t0); };
   const val = async v => { const l = p.locator(`#bot button[data-v="${v}"]`); if (await l.count()) { await l.tap(); return true; } return false; };
   await scene('open'); await p.locator('#bot button').tap(); await scene('birth', 'x'); await p.selectOption('#by', '' + b[0]); await p.selectOption('#bm', '' + b[1]); await p.selectOption('#bd', '' + b[2]); if (!isNaN(b[3])) await p.selectOption('#bh', '' + b[3]); await scene('birth');

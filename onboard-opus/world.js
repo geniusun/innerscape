@@ -1,6 +1,6 @@
 // where every point of light stands, for each state of the world. One cloud of points; bake() only moves and recolours it.
 // eye level is y = EYE, the ground is around y = 0, depth runs to -z.
-export const EYE = 8, EGG_Z = 30, EGG_R = 7.3;
+export const EYE = 8, EGG_Z = 30, EGG_R = 7.3;   // the ball: EGG_R across, seen from EGG_Z away
 const TAU = Math.PI * 2;
 export const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
 export const mix = (a, b, t) => a + (b - a) * t;
@@ -23,11 +23,12 @@ const GOLD = [1, .74, .36], PALE = [1, .9, .66], DEEP = [.86, .46, .16];
 let ox, oy, oz, os, cr, cg, cb, ca;           // one point being written
 const put = (x, y, z, s, c, k, a) => { ox = x; oy = y; oz = z; os = s; cr = c[0] * k; cg = c[1] * k; cb = c[2] * k; ca = a; };
 
-// ---- the chaos: thread wound round and round, three shells deep. Positions are about its own centre
+// ---- the ball: thread wound round and round, shell inside shell. Four are seen from outside; three more, deep in, only on the way through
 function egg(i, g) {
   const u = h1(i, 1), v = h1(i, 2), w = h1(i, 3);
   let R = 1, bands = 120, br = 1;
   if (g === 2 || g === 3) { R = .66; bands = 60; br = .9; } else if (g === 4) { R = .34; bands = 34; br = 1.3; } else if (g === 0 && w < .2) { R = .82; bands = 84; br = .55; } else if (g === 5) { R = 1.25 + 2.2 * w * w; bands = 30; br = .3; }
+  if (i % 13 === 5) { const k = (i / 13 | 0) % 3; R = [.17, .085, .043][k]; bands = 36; br = 1.1; g = 6; }
   let s = 2 * u - 1; if (g === 0) s = -Math.abs(s); if (g === 1) s = Math.abs(s);
   const lon = v * TAU;
   let lat = Math.asin(s);
@@ -43,7 +44,7 @@ function egg(i, g) {
   const th = on ? (.16 + .84 * tone) * (.25 + .75 * run) : .14;
   const hot = h1(i, 9) > .992 ? 2.4 : 1;
   const c = th > .55 ? PALE : w > .45 ? GOLD : DEEP;
-  put(Math.cos(l2) * cx * r, Math.sin(l2) * r, Math.cos(l2) * sx * r, (g === 5 ? .02 : .024) * (.8 + .5 * h1(i, 10)) * (hot > 1 ? 2 : 1), c, 1, br * th * 1.05 * hot);
+  put(Math.cos(l2) * cx * r, Math.sin(l2) * r, Math.cos(l2) * sx * r, (g === 5 ? .02 : g === 6 ? .03 * R : .024) * (.8 + .5 * h1(i, 10)) * (hot > 1 ? 2 : 1), c, 1, br * th * 1.05 * hot);
 }
 export function bakeEgg(N, P, C, from = 0, to = N) {
   for (let i = from; i < to; i++) { egg(i, role(i)); wr(i, P, C); }
@@ -73,7 +74,7 @@ const COVER = { // what the land wears: [points, body] by season
 };
 const DRIFT = [[.55, -.38, .1], [.18, .22, .05], [.75, -.85, .1], [.35, -1.5, .1]];
 const NAT = { // the light, five tempers: how high, how large, ring or disc
-  grow: { dy: -.030, r: 1.15, ring: 0 }, warm: { dy: 0, r: 2.3, ring: 0 }, steady: { dy: .02, r: 1.25, ring: 0 }, sharp: { dy: .03, r: .5, ring: 0 }, deep: { dy: .02, r: 2.0, ring: 1 },
+  grow: { dy: -.030, r: 1.15, beam: 0 }, warm: { dy: 0, r: 2.3, beam: 0 }, steady: { dy: .02, r: 1.25, beam: 0 }, sharp: { dy: .03, r: .5, beam: 0 }, deep: { dy: .02, r: 2.0, beam: 1 },
 };
 export function palette(st) {
   const L = LIGHT[st.day.part], S = SEAS[st.day.season], sky = st.a.sky, land = st.a.land || 'plain', cov = COVER[land][st.day.season], night = st.day.part === 3;
@@ -86,7 +87,7 @@ export function palette(st) {
   const n = NAT[st.a.nature] || NAT.steady, on = st.step >= 3 ? 1 : 0;
   const snow = st.day.season === 3 ? [.8, .92, 1] : land === 'mountain' && st.day.season !== 1 ? [.75, .82, .86] : [0, 0, 0];
   return {
-    cZen: zen, cHor: hor, cSun: L.sun, uSun: [L.x + ((st.day.key || 0) - 2) * .008, Math.max(.012, L.y + n.dy), L.r * n.r, on], uRing: on * n.ring, land: cov[0], uLitK: land === 'forest' ? .45 : 1.1, cGround: cov[1].map(v => v * [1.15, 1.45, 1, .5, 1.2][st.day.part]), cSnow: snow.map(v => v * (night ? .5 : 1)),
+    cZen: zen, cHor: hor, cSun: L.sun, uSun: [L.x + ((st.day.key || 0) - 2) * .008, Math.max(.012, L.y + n.dy), L.r * n.r, on], uBeam: on * n.beam, land: cov[0], uLitK: land === 'forest' ? .45 : 1.1, cGround: cov[1].map(v => v * [1.15, 1.45, 1, .5, 1.2][st.day.part]), cSnow: snow.map(v => v * (night ? .5 : 1)),
     uFog: st.step >= 2 ? { clear: .0023, rain: .0028, mist: .0085, cloud: .0026 }[sky] * (land === 'sea' ? .65 : 1) : .0036, uSea: land === 'sea' && st.step >= 1 ? 1 : 0, uWind: land === 'plain' && st.step >= 1 ? 1 : 0, uDrift: DRIFT[st.day.season],
     cLine: lerp3([1, .78, .42], L.sun, .7), night,
     cam: st.step < 1 ? [0, EYE, 0] : st.step >= 5 ? { high: [0, 25, 0], far: [0, 7, 0], deep: [0, 5, -10], root: [0, 6.5, 0], none: [0, 8, 0] }[st.a.way] : [0, { forest: 8, sea: 7, mountain: 10, plain: 5.2 }[land], 0],
