@@ -59,7 +59,7 @@ const lerp3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[
 // light by the hour: dawn, midday, dusk, night, not given
 const LIGHT = [
   { zen: [.04, .19, .30], hor: [.98, .56, .38], sun: [1, .72, .46], x: -.10, y: .055, r: .030 },
-  { zen: [.03, .25, .52], hor: [.46, .82, .92], sun: [1, .95, .80], x: .035, y: .205, r: .022 },
+  { zen: [.03, .30, .62], hor: [.55, .88, .96], sun: [1, .95, .80], x: .035, y: .205, r: .022 },
   { zen: [.02, .13, .22], hor: [1, .44, .13], sun: [1, .60, .24], x: .095, y: .046, r: .034 },
   { zen: [.006, .026, .066], hor: [.06, .20, .31], sun: [.80, .92, 1], x: .075, y: .200, r: .026 },
   { zen: [.03, .13, .19], hor: [.90, .60, .28], sun: [1, .82, .50], x: -.03, y: .100, r: .030 },
@@ -67,7 +67,7 @@ const LIGHT = [
 const SEAS = [{ z: [1, 1.06, .95], h: [.96, 1.03, .92] }, { z: [.8, 1.1, 1.08], h: [.95, 1.06, 1.02] }, { z: [1.15, .92, .82], h: [1.1, .92, .76] }, { z: [1.05, 1.1, 1.2], h: [.82, 1, 1.18] }];
 const COVER = { // what the land wears: [points, body] by season
   forest: [[[.62, 1, .42], [.05, .13, .06]], [[.22, .86, .46], [.015, .10, .05]], [[1, .50, .14], [.075, .045, .03]], [[.78, .92, 1], [.07, .11, .14]]],
-  sea: [[[.36, .92, .80], [.02, .12, .12]], [[.16, .82, .92], [.01, .11, .16]], [[.62, .78, .70], [.04, .09, .10]], [[.62, .86, 1], [.03, .08, .13]]],
+  sea: [[[.36, .92, .80], [.02, .12, .12]], [[.16, .82, .92], [.01, .11, .16]], [[.30, .74, .74], [.02, .10, .12]], [[.62, .86, 1], [.03, .08, .13]]],
   mountain: [[[.62, .86, .62], [.06, .10, .08]], [[.42, .80, .66], [.04, .09, .08]], [[1, .62, .30], [.085, .06, .05]], [[.80, .92, 1], [.10, .14, .18]]],
   plain: [[[.66, 1, .38], [.08, .14, .04]], [[.36, .92, .38], [.03, .12, .04]], [[1, .74, .28], [.10, .065, .03]], [[.86, .94, 1], [.13, .16, .19]]],
 };
@@ -86,7 +86,7 @@ export function palette(st) {
   const n = NAT[st.a.nature] || NAT.steady, on = st.step >= 3 ? 1 : 0;
   const snow = st.day.season === 3 ? [.8, .92, 1] : land === 'mountain' && st.day.season !== 1 ? [.75, .82, .86] : [0, 0, 0];
   return {
-    cZen: zen, cHor: hor, cSun: L.sun, uSun: [L.x + ((st.day.key || 0) - 2) * .008, Math.max(.012, L.y + n.dy), L.r * n.r, on], uRing: on * n.ring, land: cov[0], cGround: cov[1].map(v => v * (night ? .5 : 1)), cSnow: snow.map(v => v * (night ? .5 : 1)),
+    cZen: zen, cHor: hor, cSun: L.sun, uSun: [L.x + ((st.day.key || 0) - 2) * .008, Math.max(.012, L.y + n.dy), L.r * n.r, on], uRing: on * n.ring, land: cov[0], uLitK: land === 'forest' ? .45 : 1.1, cGround: cov[1].map(v => v * [1.15, 1.45, 1, .5, 1.2][st.day.part]), cSnow: snow.map(v => v * (night ? .5 : 1)),
     uFog: st.step >= 2 ? { clear: .0028, rain: .0042, mist: .012, cloud: .0034 }[sky] : .0036, uSea: land === 'sea' && st.step >= 1 ? 1 : 0, uWind: land === 'plain' && st.step >= 1 ? 1 : 0, uDrift: DRIFT[st.day.season],
     cLine: lerp3([1, .78, .42], L.sun, .7), night,
     cam: st.step < 1 ? [0, EYE, 0] : st.step >= 5 ? { high: [0, 25, 0], far: [0, 7, 0], deep: [0, 5, -10], root: [0, 6.5, 0], none: [0, 8, 0] }[st.a.way] : [0, { forest: 8, sea: 7, mountain: 10, plain: 5.2 }[land], 0],
@@ -96,13 +96,14 @@ export function palette(st) {
 
 // ---- the river: x at distance d, for each strand
 const RIV = { // c: the course, w: half its breadth, n: threads, b: how much they braid, p: how many separate streams
-  say: { w: 3.4, n: 34, b: .5, p: 1, c: d => 1.6 * Math.sin(d * .016 + .4) }, write: { w: .9, n: 9, b: .5, p: 1, c: d => 7.5 * Math.sin(Math.log(d) * 4.4 + .6) * Math.min(1, d / 34) },
-  move: { w: 3.6, n: 24, b: 2.6, p: 1, c: d => 2.4 * Math.sin(Math.log(d) * 3 + 1) }, make: { w: 1.5, n: 16, b: .2, p: 1, c: d => { const t = Math.log(d) * 2.1, f = t - Math.floor(t), k = Math.floor(t) % 2 ? 1 - 2 * f : 2 * f - 1; return (d * .075 + 1.6) * Math.sign(k) * Math.pow(Math.abs(k), .8); } },
-  draw: { w: 2.2, n: 26, b: .3, p: 1, c: d => (d * .28 + 2) * Math.cos(Math.min(3.0, Math.log(d / 8) * .95)) * .6 }, sing: { w: 4.6, n: 5, b: 0, p: 5, c: d => 2.4 * Math.sin(Math.log(d) * 7) },
+  say: { w: 3.2, n: 34, b: .8, p: 1, c: d => 1.6 * Math.sin(d * .016 + .4) }, write: { w: 1.0, n: 11, b: 1.5, p: 1, c: d => 7.5 * Math.sin(Math.log(d) * 4.4 + .6) * Math.min(1, d / 34) },
+  move: { w: 3.6, n: 24, b: 2.6, p: 1, c: d => 2.4 * Math.sin(Math.log(d) * 3 + 1) }, make: { w: 1.3, n: 16, b: .7, p: 1, c: d => { const t = Math.log(d) * 2.1, f = t - Math.floor(t), k = Math.floor(t) % 2 ? 1 - 2 * f : 2 * f - 1; return (d * .075 + 1.6) * Math.sign(k) * Math.pow(Math.abs(k), .8); } },
+  draw: { w: 2.0, n: 26, b: .8, p: 1, c: d => (d * .28 + 2) * Math.cos(Math.min(3.0, Math.log(d / 8) * .95)) * .6 }, sing: { w: 4.6, n: 5, b: 0, p: 5, c: d => 2.4 * Math.sin(Math.log(d) * 7) },
 };
-function thread(st, k, d) { const r = RIV[st.a.outlet], c = r.c(d); if (r.p > 1) return c + (k - 2) * (1.25 + d * .012); const o = ((k + .5) / r.n * 2 - 1); return c + r.w * (Math.sign(o) * Math.pow(Math.abs(o), 1.5) + r.b * .55 * n2(d * .05 + k * .37, k * 1.9)) * (1 + .5 * n2(d * .03, 40)); }
+const course = (st, d) => { const c = RIV[st.a.outlet].c(d); return st.step >= 5 && st.a.way === 'deep' ? c * (1 - ss(40, 74, d)) : c; };
+function thread(st, k, d) { const r = RIV[st.a.outlet], c = course(st, d); if (r.p > 1) return c + (k - 2) * (1.25 + d * .012); const o = ((k + .5) / r.n * 2 - 1); return c + r.w * (Math.sign(o) * Math.pow(Math.abs(o), 1.5) + r.b * .55 * n2(d * .05 + k * .37, k * 1.9)) * (1 + .9 * n2(Math.log(d) * 3.3, 40)); }
 const RMAX = st => st.step >= 5 && st.a.way === 'high' ? 118 : 400;
-function riverAt(st, x, d) { if (st.step < 4 || d > RMAX(st)) return 0; const r = RIV[st.a.outlet]; return 1 - ss(r.w * .8, r.w * 1.5, Math.abs(x - r.c(d))); }
+function riverAt(st, x, d) { if (st.step < 4 || d > RMAX(st)) return 0; const r = RIV[st.a.outlet]; return 1 - ss(r.w * .8, r.w * 1.5, Math.abs(x - course(st, d))); }
 const ridge = (x, y) => 1 - Math.abs(n2(x, y)) * 1.7;
 const D0 = 7, D1 = 430, LD = Math.log(D1 / D0);
 const dist = v => D0 * Math.exp(v * LD), vOf = d => Math.log(d / D0) / LD;
@@ -124,10 +125,10 @@ function height(st, x, d) {
     h *= ss(1 + d * .012, 5 + d * .055, ax); h += fbm(x * .03, d * .03, 2) * 1.2;
   }
   if (w === 'high') { const px = x + .055 * 185, pd = d - 185, a = Math.atan2(pd, px), q = Math.hypot(px, pd * .8) * (1 + .10 * n2(x * .05, d * .05)), k = clamp(1 - q / (44 + 15 * n2(a * 1.6 + 5, 2) + 13 * n2(a * 3.7 + 2, 6))); h = Math.max(h, 86 * Math.pow(k, 1.28) * (1 + .5 * k * (1 - k) * n2(a * 2.6 + q * .03, q * .06)) + 26 * k * (1 - k) * (ridge(x * .06 + 3, d * .06) - .55) + 9 * k * (1 - k) * (ridge(x * .16, d * .16) - .5) - 1.5); }
-  if (w === 'deep') { const gap = 8.5 + 3 * n2(d * .05, x > 0 ? 3 : 9), q = ss(gap, gap + 4.5, ax); const z = ss(82, 94, d + 6 * n2(x * .15, 4)) * (1 - ss(150, 200, d)); h = Math.max(h, q * z * (x > 0 ? 1 : .8) * (38 + 26 * fbm(x * .06, d * .04 + (x > 0 ? 3 : 20), 3) + 7 * ridge(x * .16, d * .1)) * (1 - .45 * ss(12, 46, ax)) - 1); }
-  if (w === 'root') { const q = Math.hypot(x - TREE.x, (d - TREE.d) * .8); h = mix(h, Math.max(0, h * .2) + 1.6 * (1 - ss(3, 15, q)), 1 - ss(12, 22, q)); }
+  if (w === 'deep') { const gap = 8.5 + 3 * n2(d * .05, x > 0 ? 3 : 9), q = ss(gap, gap + 4.5, ax); const z = ss(82, 94, d + 6 * n2(x * .15, 4)) * (1 - ss(150, 200, d)); h = Math.max(h, q * z * (x > 0 ? 1 : .8) * (st.a.land === 'mountain' ? 1 : .82) * (38 + 26 * fbm(x * .06, d * .04 + (x > 0 ? 3 : 20), 3) + 7 * ridge(x * .16, d * .1)) * (1 - .45 * ss(12, 46, ax)) - 1); }
+  if (w === 'root') { const q = Math.hypot(x - TREE.x, (d - TREE.d) * .8); h = mix(h, Math.max(0, h * .2) + (L === 'sea' ? 3 : 1.6) * (1 - ss(3, 15, q)), 1 - ss(12, 22, q)); }
   const r = riverAt(st, x, d); if (r) h = mix(h, L === 'sea' ? 0 : Math.min(h, .1) - .25, r);
-  if (st.step >= 4 && L !== 'sea') { const c0 = RIV[st.a.outlet], q = Math.abs(x - c0.c(d)), k = ss(c0.w, c0.w * 1.4 + 9 + d * .06, q); h *= mix(w === 'high' ? ss(90, 130, d) : .12, 1, k); }
+  if (st.step >= 4 && L !== 'sea') { const c0 = RIV[st.a.outlet], q = Math.abs(x - course(st, d)), k = ss(c0.w, c0.w * 1.4 + 9 + d * .06, q); h *= mix(w === 'high' ? ss(90, 130, d) : .12, 1, k); }
   return h;
 }
 const GX = 150, GD = 190;
@@ -146,17 +147,17 @@ export function treesOf(st, F) {
     const v = .27 + .66 * h1(i, 30), d = dist(v), s = (h1(i, 31) * 2 - 1) * (i % 3 ? .82 : 1), x = s * F.X(d) * .98, cl = (2.2 + d * .05 + 2.4 * n2(d * .04, i % 2 ? 5 : 9)) * (1 - ss(120, 190, d));
     let h = (9 + 9 * h1(i, 32) * h1(i, 33) + 4 * h1(i, 34)) * (1 + .25 * ss(80, 20, d));
     if (Math.abs(x) - h * .16 < cl) continue;
-    if (h && st.step >= 4) { const r = RIV[st.a.outlet]; if (Math.abs(x - r.c(d)) < r.w * 1.3 + h * .16) h = 0; }
+    if (h && st.step >= 4) { const r = RIV[st.a.outlet]; if (Math.abs(x - course(st, d)) < r.w * 1.3 + h * .16) h = 0; }
     if (h && far && Math.abs(Math.abs(x) - stoneX(d)) < 3.4) h = 0;
     if (h && root && (Math.hypot(x - TREE.x, d - TREE.d) < 17 || d < TREE.d && Math.abs(x / d - TREE.x / TREE.d) < .17)) h = 0;
     F.at(s, v, o); if (deep && d > 78 && d < 200) h *= o[0] > 8 ? 0 : 1; if (o[0] > 45) h = 0;
-    T.push({ x, y: o[0], d, h, r: h * (.17 + .05 * h1(i, 35)), w: (Math.min(.32, Math.pow((h || 12) / d, 1.7)) + .012) * (Math.abs(x) - h * .2 > (st.kx - .06) * .80 * d ? .02 : 1) });
+    T.push({ x, y: o[0], d, h, r: h * (.17 + .05 * h1(i, 35)), w: (Math.min(.55, Math.pow((h || 12) / d, 1.9)) + .010) * (Math.abs(x) - h * .2 > (st.kx - .06) * .80 * d ? .02 : 1) });
   }
   let c = 0; for (const t of T) { c += t.w; t.c = c; } T.total = c; return T;
 }
 const stoneX = d => 4.9 + d * .022;
 // ---- the one tree
-export const TREE = { x: -4.6, d: 58, h: 27 };
+export const TREE = { x: -6.4, d: 58, h: 27 };
 const LIMBS = (() => { const L = []; const grow = (p, a, len, r, lv, id) => {
   const q = [p[0] + a[0] * len, p[1] + a[1] * len, p[2] + a[2] * len]; L.push({ p, q, r, r2: r * .66, lv, len });
   if (lv >= 6) return; const n = lv === 0 ? 5 : lv < 3 ? 3 : 2;
@@ -170,7 +171,7 @@ export function solids(st, F, prevF, T) {
   if (st.step < 1) return [null, null];
   const V = [], I = []; const v = (x, y0, y, d, nx, ny, nz, w) => { V.push(x, y0, y, -d, nx, ny, nz, w); return V.length / 8 - 1; };
   const lo = .12;
-  for (let j = 0; j < GD; j++) { const d = dist(j / (GD - 1)), w = F.X(d); for (let i = 0; i < GX; i++) { const k = j * GX + i, nx = F.NX[k], nz = F.NZ[k]; v((i / (GX - 1) * 2 - 1) * w, (prevF ? prevF.H[k] : 0) - lo, F.H[k] - lo, d, nx, Math.sqrt(Math.max(.01, 1 - nx * nx - nz * nz)), nz, F.H[k] > 1.5 ? 1 : 0); } }
+  for (let j = 0; j < GD; j++) { const d = dist(j / (GD - 1)), w = F.X(d); for (let i = 0; i < GX; i++) { const k = j * GX + i, nx = F.NX[k], nz = F.NZ[k]; v((i / (GX - 1) * 2 - 1) * w, (prevF ? prevF.H[k] : 0) - lo, F.H[k] - lo, d, nx, Math.sqrt(Math.max(.01, 1 - nx * nx - nz * nz)), nz, ss(.2, 5, F.H[k])); } }
   for (let j = 0; j < GD - 1; j++) for (let i = 0; i < GX - 1; i++) { const k = j * GX + i; I.push(k, k + 1, k + GX, k + 1, k + GX + 1, k + GX); }
   const grown = prevF && prevF.hadTrees;
   for (const t of T) if (t.h) {
@@ -197,6 +198,11 @@ const CLOUDS = (() => { const C = [], O = [[-.185, .185, .15], [.20, .265, .17],
 export const cloudsIn = kx => { const L = CLOUDS.filter(p => Math.abs(p.x) - p.r < kx + .04); let c = 0; for (const p of L) { c += p.r * p.r; p.c = c; } L.total = c; return L; };
 const RAINBOW = [[1, .30, .10], [1, .62, .16], [.98, .92, .40], [.40, .95, .50], [.16, .80, .78], [.10, .62, .74]];
 
+// switchbacks on the near face, tighter as they rise: for each height, the first ground that high
+function trail(F, id) {
+  const T = F.trail || (F.trail = new Map()); let r = T.get(id); if (r) return r; const o = [0, 0, 0], t = .06 + .94 * id / 1500, n = 13, z = Math.pow(t, .9) * n, tri = Math.sin((z - .5) * Math.PI), w = 7.5 * Math.pow(1 - t, .9), px = -.055 * 185 + tri * w * .8 + 1.5 * n2(t * 6, 4) * (1 - t), H = 78 * t + 1; let d = 138, a = 0, b = 0;
+  for (; d < 184; d += .5) { a = b; b = F.at(px / F.X(d), vOf(d), o)[0]; if (b >= H) break; } if (b > a && b >= H) d -= .5 * (b - H) / (b - a); r = [px, Math.min(b, H), d - .3]; T.set(id, r); return r;
+}
 export function* bakeWorld(N, st, P, C, F, T) {
   const pal = palette(st), o = [0, 0, 0], step = st.step, A = st.a, sn = pal.uSun, land = step >= 1 ? A.land : null, lc = land ? pal.land : lerp3(GOLD, mul(pal.land, [1, 1, 1]), .55), winter = st.day.season === 3, night = pal.night, kx = st.kx;
   const LX = sn[0] * 2.2, LY = sn[1] * .8 + .16, LN = 1 / Math.hypot(LX, LY, 1), sun = pal.cSun, on = sn[3], EY = pal.cam[1], hor = lerp3(pal.cHor, [1, .95, .85], .35);
@@ -207,29 +213,29 @@ export function* bakeWorld(N, st, P, C, F, T) {
     if (g === 0) {
       if (land === 'forest' && w < .70) { // a tree
         const t = pickC(T, h1(i, 21)); if (!t.h) { put(t.x, t.y - 1, -t.d, .02, lc, 0, 0); wr(i, P, C); continue; }
-        const nb = t.d < 45 ? 150 : t.d < 90 ? 80 : 40, id = Math.floor(Math.pow(u, .8) * nb), up = 1 - (id + .3) / nb, e = Math.pow(q, .62), a = (id & 1 ? Math.PI : 0) + (h1(id + ((t.x * 53) | 0), 91) - .42) * (id & 1 ? -1 : 1) * 1.9, cx = Math.cos(a), sz = Math.sin(a), R = t.r * Math.pow(1 - up, .82) * (.86 + .3 * h1(id + ((t.x * 97) | 0), 90)) * 1.08, r = R * e;
+        const nb = t.d < 50 ? 84 : t.d < 90 ? 62 : 40, id = Math.floor(Math.pow(u, .8) * nb), up = 1 - (id + .3) / nb, e = Math.pow(q, .62), a = (id & 1 ? Math.PI : 0) + (h1(id + ((t.x * 53) | 0), 91) - .42) * (id & 1 ? -1 : 1) * 1.9, cx = Math.cos(a), sz = Math.sin(a), R = t.r * Math.pow(1 - up, .82) * (.86 + .3 * h1(id + ((t.x * 97) | 0), 90)) * 1.08, r = R * e;
         if (sz < -.55 || w < .05) { const y = h1(i, 5); put(t.x + gauss(i, 8) * .05 * t.r * (1 - y), t.y + t.h * (.55 + .47 * y), -t.d + t.r * .3, .03 + .0004 * t.d, lc, .6, sz < -.55 && w >= .05 ? 0 : .4); wr(i, P, C); continue; }
-        const li = on * clamp(cx * Math.sign(sn[0] - t.x / t.d) * .75 + up * .25 + .1), y = t.y + t.h * (.15 + .85 * up) - r * .40 - Math.abs(gauss(i, 5)) * .10 * R + .10 * R * e * e;
-        const c = winter ? lerp3(lc, [.94, .98, 1], e * .8) : lerp3([lc[0] * .45, lc[1] * .6, lc[2] * .62], lerp3(lc, PALE, .25), e);
-        put(t.x + cx * r, y, -(t.d - sz * r), .026 + .00042 * t.d, lerp3(c, sun, li * .55), (.30 + 1.25 * e * e + 1.3 * li * e) * (.85 + .35 * sz), .34 + .60 * e + .4 * li);
+        const li = on * clamp(cx * clamp((sn[0] - t.x / t.d) * 7, -1, 1) * .75 + up * .25 + .1), y = t.y + t.h * (.15 + .85 * up) - r * .40 - Math.abs(gauss(i, 5)) * .05 * R + .14 * R * e * e;
+        const c = winter ? lerp3(lc, [.94, .98, 1], e * .8) : lerp3([lc[0] * .45, lc[1] * .6, lc[2] * .62], lerp3(lc, PALE, .12), e);
+        put(t.x + cx * r, y, -(t.d - sz * r), .017 + .00050 * t.d, lerp3(c, sun, li * .34), (.24 + .72 * e * e + .55 * li * e) * (.85 + .3 * sz), .40 + .60 * e + .3 * li);
       } else {
         let rw = 0; const row = land === 'forest' ? 104 : land === 'plain' ? 120 : 220, on1 = q < .92, blade = land === 'plain' && w < .5;
         let vv = blade ? Math.pow(v, 1.15) * .52 : v; if (land === 'mountain') vv = Math.pow(v, .50); if (land === 'sea') vv = Math.pow(v, 1.15); if (on1 && !blade) vv = ((rw = Math.round(vv * row)) + gauss(i, 5) * .05 + 1.7 * n2(u * 4, rw * .06) + .5 * n2(u * 11, rw * .17)) / row;
         const d = dist(clamp(vv, .02, 1)), s = u * 2 - 1, x = s * F.X(d); F.at(s, clamp(vv, .02, 1), o); let y = o[0]; const nx = o[1], nz = o[2], ny = Math.sqrt(Math.max(.02, 1 - nx * nx - nz * nz));
         const riv = riverAt(st, x, d);
         if (blade) { // thirty points to a blade of grass
-          const B = Math.floor(i / 64 / 1.6) + (i % 7) * 7001, bv = .02 + .46 * Math.pow(h1(B, 1), .8), bd = dist(bv), bs = h1(B, 2) * 2 - 1, bx = bs * F.X(bd), rv = riverAt(st, bx, bd); F.at(bs, bv, o); const patch = ss(-.35, .5, n2(bx * .10, bd * .07));
+          const B = Math.floor(h1(i, 21) * 1900), bv = .03 + .44 * Math.pow(h1(B, 1), .8), bd = dist(bv), bs = h1(B, 2) * 2 - 1, bx = bs * F.X(bd), rv = riverAt(st, bx, bd); F.at(bs, bv, o); const patch = ss(-.35, .5, n2(bx * .10, bd * .07));
           const bh = (1.3 + 2.6 * h1(B, 3)) * (.45 + .9 * patch) * (1 - rv), t = h1(i, 9), lean = (h1(B, 4) - .3) * .9; const c = lerp3(mul(lc, [.35, .5, .42]), lc, t), bk = on * Math.exp(-Math.pow((bx / bd - sn[0]) * 4, 2));
-          put(bx + lean * t * t * bh * .6, o[0] + bh * t, -bd, .017 + .0006 * bd, lerp3(c, sun, t * bk * .8 + .15 * on), .10 + .75 * Math.pow(t, 1.6) + .7 * bk * t, rv > .5 ? 0 : .62);
+          put(bx + lean * t * t * bh * .7 + gauss(i, 12) * .012, o[0] + bh * t, -bd, .017 + .0006 * bd, lerp3(c, sun, t * bk * .8 + .15 * on), .10 + .75 * Math.pow(t, 1.6) + .7 * bk * t, rv > .5 ? 0 : .62);
         } else {
-          let li = Math.max(0, (nx * LX + ny * LY + nz * -1 * -.25) * LN) * on; const side = Math.max(0, nx * Math.sign(sn[0] - x / d)) * on, crest = clamp(Math.abs(nx) * .6 + ny * .15);
+          let li = Math.max(0, (nx * LX + ny * LY + nz * -1 * -.25) * LN) * on; const side = Math.max(0, nx * clamp((sn[0] - x / d) * 7, -1, 1)) * on, crest = clamp(Math.abs(nx) * .6 + ny * .15);
           let c = lc, k = (.20 + .26 * crest + .55 * li + .75 * side) * (on1 ? .35 + 1.25 * Math.pow(h1(rw, 78), 1.8) : .8), al = on1 ? .66 : .3;
           const tex = .18 + 1.25 * ss(-.45, .55, n2(x * .10 + 9, d * .05) + .4 * n2(x * .4, d * .12)); k *= tex;
           if (land === 'mountain' && pal.cSnow[0] > .05 || winter && land !== 'sea') { const cap = winter && land !== 'mountain' ? .6 : ss(14, 42, y) * ss(.30, .62, ny); c = lerp3(c, [.95, .98, 1], cap); k *= 1 + cap * .5; }
           if (!land) { k = (.30 + .9 * Math.pow(h1(rw, 78), 1.6)) * (.4 + .6 * tex) + .5 * Math.exp(-Math.pow(x / d / kx * 1.6, 2)) * ss(20, 300, d); al = on1 ? .75 : .25; }
           if (land === 'sea') { k = (.30 + .5 * tex * h1(i, 6)) * (y > 1 ? .8 : 1); al = .5; c = lerp3(lc, hor, .35 * ss(20, 260, d)); }
           if (riv > .2 && land) { k *= 1 - .75 * riv; }
-          c = lerp3(c, sun, clamp((li + side) * .45));
+          c = lerp3(c, sun, clamp((li + side) * (land === 'sea' ? .12 : .45)));
           const lf = y > 4 ? 1.25 : 1; put(x, y, -d, (.026 + .00052 * d) * (h1(i, 7) > .985 ? 2 : 1), c, k * lf, al);
         }
       }
@@ -240,7 +246,7 @@ export function* bakeWorld(N, st, P, C, F, T) {
         put(dx * D, EY + el * D, -D, .20, lerp3(hor, GOLD, clamp(.6 - e0)), 1, (.22 + .85 * Math.pow(h1(id, 77), 1.6)) * (.25 + .75 * run) * (sky ? .3 : step ? .6 : 1));
       } else if (sky === 'clear') {
         if (night) { const m = h1(i, 5), big = Math.pow(h1(i, 6), 40), dx = (u * 2 - 1) * (kx + .1), el = .01 + 1.05 * v; const band = Math.exp(-Math.pow((el - .62 - dx * .9) * 4.5, 2)) * (.5 + .5 * fbm(dx * 6, el * 6, 3) * 2); const keep = w < .16 + .5 * band; put(dx * D, EY + el * D, -D, .20 + .75 * big, m < .2 ? [1, .86, .66] : [.80, .92, 1], 1, keep ? .16 + .9 * big + .3 * Math.pow(m, 6) : 0); }
-        else { const n = 46, id = Math.floor(v * n), th = (id + .5 + .6 * h1(id, 41)) / n * TAU, r = .07 + 1.25 * Math.pow(u, .9), b = th + .10 * n2(r * 2.2, id * .9) + gauss(i, 5) * .0022 / r * (.4 + h1(id, 44)); const el = sn[1] + Math.sin(b) * r, dx = sn[0] + Math.cos(b) * r; const run = ss(-.05, .5, n2(id * 3.7, r * 3.4)); put(dx * D, EY + el * D, -D, .21, lerp3(sun, [.85, .97, 1], clamp(r * 1.6)), 1, el < .012 ? 0 : (.16 + .80 * Math.pow(h1(id, 43), 1.6)) * run * ss(.05, .2, r) * ss(1.4, .5, r)); }
+        else { const n = 46, id = Math.floor(v * n), th = (id + .5 + .6 * h1(id, 41)) / n * TAU, r = .07 + 1.25 * Math.pow(u, .9), b = th + .10 * n2(r * 2.2, id * .9) + gauss(i, 5) * .0022 / r * (.4 + h1(id, 44)); const el = sn[1] + Math.sin(b) * r, dx = sn[0] + Math.cos(b) * r; const run = ss(-.05, .5, n2(id * 3.7, r * 3.4)); put(dx * D, EY + el * D, -D, .21, lerp3(sun, [.85, .97, 1], clamp(r * 1.6)), 1, el < .012 ? 0 : (.30 + 1.1 * Math.pow(h1(id, 43), 1.5)) * run * ss(.05, .2, r) * ss(1.4, .5, r)); }
       } else if (sky === 'rain') {
         if (w < .74) { const t = v, R = (kx < .7 ? .262 : .36) + (1 - t) * .052, a = u * Math.PI, z = t * 5.999, k = z | 0, f = z - k, c = lerp3(RAINBOW[k], RAINBOW[Math.min(5, k + 1)], f), jt = gauss(i, 5) * .0022; const cx = .0; put((cx + Math.cos(a) * (R + jt)) * D, EY + (-.012 + Math.sin(a) * (R + jt) * 1.16) * D, -D, .23, night ? lerp3(c, [.8, .92, 1], .62) : c, 1, .50 * (.4 + .6 * h1(i, 6)) * ss(0, .35, Math.sin(a) + .2)); }
         else { const x = (u * 2 - 1), d = 30 + 200 * v, n = 7; put(x * d * kx, .0 + 75 * Math.pow(h1(i, 5), 1.2), -d, .025 + .0004 * d, hor, 1, w > .93 ? .34 : 0); }
@@ -257,13 +263,13 @@ export function* bakeWorld(N, st, P, C, F, T) {
     } else if (g === 2) { // what stands at the end of the way
       if (step < 5) seam(i);
       else if (A.way === 'high') { // a path of light up the one summit
-        if (w < .42) { const t = u, z = t * 8.5, f = z - Math.floor(z), tri = Math.floor(z) % 2 ? 1 - 2 * f : 2 * f - 1, r1 = 1 - t, px = -.055 * 185 + tri * (3 + 15 * r1) * Math.min(1, r1 * 6) + 2 * n2(t * 9, 4), pd = 185 - r1 * 44; put(px + gauss(i, 5) * .16, F.at(px / F.X(pd), vOf(pd), o)[0] + .7 + gauss(i, 8) * .12, -pd, .13, lerp3(sun, PALE, .5), 1.1, .9); }
+        if (w < .42) { const id = Math.floor(u * 1500), [px, py, pd] = trail(F, id); put(px + gauss(i, 5) * .20, py + .5 + gauss(i, 8) * .14, -pd, .066, lerp3(sun, PALE, .55), 1, .55 * ss(0, .12, u)); }
         else { const a = v * TAU, rad = 50 * Math.pow(u, 1.4), px = -.055 * 185 + Math.cos(a) * rad, pd = 185 - Math.sin(a) * rad * 1.2, h = F.at(px / F.X(pd), vOf(pd), o)[0]; const li = Math.max(0, o[1] * Math.sign(sn[0] + .055)); put(px, h + .15, -pd, .12, lerp3(pal.land, sun, li), .4 + li, .55 + .4 * li); }
       } else if (A.way === 'far') { const s = STONES[Math.min(7, Math.floor(Math.pow(u, 1.5) * 8))], sg = v < .5 ? -1 : 1, x0 = sg * stoneX(s.d), h = stoneH(s, sg), gy = Math.max(-.2, F.at(x0 / F.X(s.d), vOf(s.d), o)[0]), t = q, k = 1 - .26 * t, e = h1(i, 5), f = h1(i, 6); let a, b, br;
         if (e < .5) { a = (f < .5 ? -1 : 1); b = -1; br = a * Math.sign(sn[0] - x0 / s.d) > 0 ? 1 : .35; } else if (e < .62) { a = f * 2 - 1; b = -1; br = .5; put(x0 + a * .62 * .74, gy + h + a * sg * .35, -s.d + .4, .045 + .0006 * s.d, sun, 1, .8); wr(i, P, C); continue; } else { const c = Math.floor(f * 6); a = (c + .5) / 3 - 1; b = -1; br = .20 * h1(s.k * 9 + c, 72); }
         put(x0 + a * .64 * k, gy + h * t + t * a * sg * .35, -s.d + .43 * k, .036 + .0006 * s.d, lerp3(lc, sun, .4 + .5 * br), .5 + br, .25 + .6 * br);
       } else if (A.way === 'deep') { // light runs down both walls
-        const sg = v < .5 ? -1 : 1, d = 84 + 70 * Math.pow(u, 1.3), ax = 7 + 26 * Math.pow(h1(i, 5), 1.6); const x = sg * ax, h = F.at(x / F.X(d), vOf(d), o)[0], t = 1, nn = n2(x * .5, h * .06 + d * .2); put(x, h + .2, -d, .06 + .0004 * d, lerp3(lc, sun, .35 + .5 * on * clamp(.5 - sg * (sn[0] * 3))), .35 + .8 * ss(.1, .5, nn + .15), .30 + .5 * ss(.0, .5, nn + .1));
+        const sg = v < .5 ? -1 : 1, d = 84 + 70 * Math.pow(u, 1.3), ax = 7 + 26 * Math.pow(h1(i, 5), 1.6); const x = sg * ax, h = F.at(x / F.X(d), vOf(d), o)[0], t = 1, nn = n2(x * .5, h * .06 + d * .2); put(x, h + .2, -d, .06 + .0004 * d, lerp3(lc, sun, .35 + .5 * on * clamp(.5 - sg * (sn[0] * 3))), .35 + .8 * ss(.1, .5, nn + .15), .34 * ss(3, 9, h) + .5 * ss(.0, .5, nn + .1) * ss(3, 9, h));
       } else { // one great tree
         const X = TREE.x, Y = 1.2, D = TREE.d;
         if (w < .24) { const l = pickC(LIMBS, h1(i, 21)), t = u, a = v * Math.PI, r = mix(l.r, l.r2, t) * (l.lv ? .95 : 1.25 + 1.6 * Math.pow(1 - t, 6)), cx = Math.cos(a), li = clamp(cx * Math.sign(sn[0] - X / D)); put(X + mix(l.p[0], l.q[0], t) + cx * r, Y + mix(l.p[1], l.q[1], t), -(D + mix(l.p[2], l.q[2], t)) + Math.sin(a) * r, .05, lerp3([.62, .44, .28], sun, .3 + .6 * li), .35 + li, .5 + .3 * li); }
@@ -272,7 +278,7 @@ export function* bakeWorld(N, st, P, C, F, T) {
       }
     } else if (g === 3) { // the river
       if (step < 4) seam(i);
-      else { const r = RIV[A.outlet], k = Math.floor(v * r.n), d = dist(.01 + (vOf(RMAX(st)) - .015) * Math.pow(u, 1.3)), x = thread(st, k, d) + gauss(i, 5) * (.018 + .0009 * d), tn = Math.pow(h1(k, 66), 1.6), y = Math.max(-.2, F.at(clamp(x / F.X(d), -1, 1), vOf(d), o)[0]) + .12;
+      else { const r = RIV[A.outlet], k = Math.floor(v * r.n), d = dist(.01 + (vOf(RMAX(st)) - .015) * Math.pow(u, 1.3)), x = thread(st, k, d) + gauss(i, 5) * (.018 + .0009 * d), tn = r.p > 1 ? .8 : Math.pow(h1(k, 66), 1.3) * (1 - .75 * Math.abs((k + .5) / r.n * 2 - 1)), y = Math.max(-.2, F.at(clamp(x / F.X(d), -1, 1), vOf(d), o)[0]) + .12;
         put(x, y, -d, (.026 + .0006 * d) * (h1(i, 7) > .975 ? 1.9 : 1), lerp3(lerp3(hor, sun, .55), PALE, tn), 1, (.30 + .70 * tn) * (r.p > 1 ? 1 : .85)); }
     } else if (g === 4) { // the light
       if (step < 3) seam(i);
@@ -284,7 +290,7 @@ export function* bakeWorld(N, st, P, C, F, T) {
         else { const a = v * TAU, r = R * (1.0 + (.16 + .9 * ss(.0, .5, n2(Math.cos(a) * 2.2 + 4, Math.sin(a) * 2.2))) * Math.pow(u, 1.8)); dx = Math.cos(a + u * .25) * r; dy = Math.sin(a + u * .25) * r; al = .8 * Math.pow(1 - u, 1.2); }
         const el = Y + dy; put((X + dx) * D, EY + el * D, -D, sz, wv, 1, el < .002 ? 0 : al); }
     } else { // what drifts in the air of the season
-      const c = [[1, .95, .88], [1, .9, .55], [1, .55, .16], [.95, .98, 1]][st.day.season]; put(u * 44, v * 26, -w * 50, [.055, .035, .07, .05][st.day.season] * (.7 + .6 * q), c, 1, h1(i, 5) < [.05, .03, .05, .12][st.day.season] * (step >= 1 ? 1 : 0) ? .7 : 0);
+      const c = [[1, .95, .88], [1, .9, .55], [1, .55, .16], [.95, .98, 1]][st.day.season]; put(u * 44, v * 26, -w * 50, [.055, .035, .07, .05][st.day.season] * (.7 + .6 * q), c, 1, h1(i, 5) < [.05, .03, .05, .12][st.day.season] * (st.day.part === 1 ? .45 : 1) * (step >= 1 ? 1 : 0) ? .7 : 0);
     }
     wr(i, P, C);
   }

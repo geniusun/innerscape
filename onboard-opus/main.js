@@ -37,12 +37,12 @@ function size() {
 }
 
 // ---------------------------------------------------------------- the state on screen
-const OPEN = [.13, .19, .29, .35, .40, .48, 3], AIR = [.42, .52, .66, .76, .80, .84, 1], LINE = [.75, .22, .14, .06, .03, .02, 0], EDGE = [.62, .34, .22, .18, .18, .2, 1];
+const OPEN = [.13, .24, .52, .74, .76, .80, 3], AIR = [.42, .62, .84, 1, 1, 1, 1.06], LINE = [.75, .24, .14, .05, .03, .02, 0], EDGE = [.62, .55, .60, .55, .55, .55, 1.12];
 const GOLD0 = { cZen: [0, 0, 0], cHor: [0, 0, 0], cSun: [1, .82, .5], uSun: [0, .1, .02, 0], uRing: 0, cGround: [0, 0, 0], cSnow: [0, 0, 0], uFog: .004, uSea: 0, uDrift: [0, 0, 0], cLine: [1, .78, .42], cam: [0, W.EYE, 0], shift: 0, uSolid: 0, uOpen: 1, uAir: 0, uLine: 0, uEdge: 1 };
 let from = GOLD0, to = GOLD0, st = null, field = null, seaA = 0, seaB = 0, windA = 0, windB = 0;
 const target = s => { const p = W.palette(s), k = s.step; return { ...p, uSolid: k ? 1 : 0, uOpen: OPEN[k], uAir: AIR[k], uLine: LINE[k], uEdge: EDGE[k] }; };
 const lp = (a, b, t) => Array.isArray(a) ? a.map((v, i) => mix(v, b[i], t)) : mix(a, b, t);
-let time = qf('t', 0), birth = CALM ? 90 : 0, egg = 1, M = 0, Mdur = 2.6, moving = false, pal = 1, crack = -1, tilt = 1, kickT = 9, kickA = 0, flash = 0, sweep = -1, push = 0, held = 1, dip = 0;
+let rise = 0, form = 0, time = qf('t', 0), birth = CALM ? 90 : 0, egg = 1, M = 0, Mdur = 2.6, moving = false, pal = 1, crack = -1, tilt = 1, kickT = 9, kickA = 0, flash = 0, sweep = -1, push = 0, held = 1, dip = 0;
 const kickZ = t => { if (t < .16) { const k = t / .16; return k * k * k; } if (t > 1.5) return 0; const u = t - .16; return Math.exp(-u * 4.2) * Math.cos(u * 7.5); };
 const kick = a => { if (CALM) return; kickT = 0; kickA = a; };
 const drag = { x: 0, y: 0, tx: 0, ty: 0, on: false, sx: 0, sy: 0, bx: 0, by: 0 };
@@ -51,12 +51,12 @@ function uniforms() {
   const k = pal >= 1 ? 1 : pal * pal * (3 - 2 * pal), U = {}; for (const n in to) if (n !== 'night' && n !== 'land') U[n] = lp(from[n] ?? to[n], to[n], k);
   const sway = CALM ? 0 : 1, z = kickZ(kickT) * kickA, wide = egg && M < 1 ? 1 : egg ? 1 : 0;
   const cx = (drag.x * (wide ? 5 : 3.4) + sway * Math.sin(time * .23) * (wide ? .8 : .6)), cy = drag.y * (wide ? 3 : 1.6) + sway * Math.sin(time * .17 + 1) * .25, foc = wide && M < .5 ? 30 : 90;
-  const cam = [U.cam[0] + cx, U.cam[1] + cy, U.cam[2] - z * (wide ? 9 : 5) - push], fx = 1 / L.tanV / L.asp, fy = 1 / L.tanV;
+  const tv = L.tanV * (1 + .13 * rise), cam = [U.cam[0] + cx, U.cam[1] + cy + 5.5 * rise, U.cam[2] - z * (wide ? 9 : 5) - push + form * 9 * (wide ? 1 - ss(0, .3, M) : 0)], fx = 1 / tv / L.asp, fy = 1 / tv;
   const br = Math.min(birth, 90), seed = br < 1.6 ? 1.25 * Math.pow(clamp(br / 1.3), 1.6) * (1 + .08 * Math.sin(br * 9) * (br < 1.3 ? 0 : 1)) : Math.max(0, 1.25 - (br - 1.6) * .6);
   const n = Math.min(N, TIERS[tier].n), eggOn = egg ? 1 - (crack > 1.4 ? ss(0, .5, M) : 0) : 0;
   Object.assign(U, {
-    uCam: cam, uF: [fx, fy], uShift: U.shift + cy / foc * fy, uShiftX: cx / foc * fx, uT: time, uAsp: L.asp, uSeed: [egg && crack < 0 ? seed : 0, 9000 - 6000 * clamp(br / 1.6), mix(26, 2.2, crack < 0 ? 1 : ss(0, .9, crack))],
-    uGlow: eggOn * (br < 9 ? ss(1.4, 5, br) : 1), uLine: U.uLine * (crack >= 0 && egg ? 1 : 1) + (crack >= 0 && egg ? 1.5 * ss(.45, .8, crack) * (1 - ss(1.6, 3.4, crack)) : 0), uFlash: flash, uSweep: sweep, uRes: [W0, H0],
+    uCam: cam, uF: [fx, fy], uShift: U.shift + cy / foc * fy + .055 * rise + (L.asp < 1 ? .15 : .1) * form * (wide ? 1 - ss(0, .3, M) : 0), uShiftX: cx / foc * fx, uT: time, uAsp: L.asp, uSeed: [egg && crack < 0 ? seed : 0, 9000 - 6000 * clamp(br / 1.6), mix(26, 2.2, crack < 0 ? 1 : ss(0, .9, crack))],
+    uGlow: eggOn * (br < 9 ? ss(1.4, 5, br) : 1), uSunK: 1 + .45 * rise, uLit: (to.uLitK || 0) * rise, uLine: U.uLine * (crack >= 0 && egg ? 1 : 1) + (crack >= 0 && egg ? 1.5 * ss(.45, .8, crack) * (1 - ss(1.6, 3.4, crack)) : 0), uFlash: flash, uSweep: sweep, uRes: [W0, H0],
     uM: M, uEgg: egg, uCrack: crack < 0 ? 0 : 1.5 * ss(.55, 1.7, crack), uTilt: tilt, uBirth: br, uPx: H0 * .5, uBright: held * Math.sqrt(Math.min(2.2, 320000 / Math.max(n, 1))) * (.0 + 1), uSwirl: CALM ? 0 : .55, uMinS: Math.max(.9, .75 * W0 / innerWidth) * (n < 150000 ? 1.25 : 1), uCover: .7,
     uSeaA: seaA, uSeaB: seaB, uWindA: windA, uWindB: windB,
   });
@@ -87,7 +87,7 @@ let settle = null, draw1 = true;
 const css = p => { const c = (v, k) => `rgb(${v.map(x => Math.round(clamp(x * k) * 255))})`, k = Math.min(1, p.uAir + .1); return `linear-gradient(${c(p.cZen, k)},${c(p.cHor, k)} 50%,${c(p.cGround, 1)} 51%,#000)`; };
 
 // ---------------------------------------------------------------- the clock, and the ladder
-let raf = 0, last = 0, fc = 0, acc = 0, cnt = 0, bad = 0, best = 3, grace = 1.5, tryUp = 1, avg = 0, lastDraw = 0, saver = false;
+let fences = [], gpuMs = 16, raf = 0, last = 0, fc = 0, acc = 0, cnt = 0, bad = 0, best = 3, grace = 1.5, tryUp = 1, avg = 0, lastDraw = 0, saver = false;
 const hud = Q.has('perf') ? document.body.appendChild(Object.assign(document.createElement('div'), { id: 'hud' })) : null;
 function ladder(dt) { // dt in ms. Slides down a rung when frames run long; four very long ones in a row, two rungs
   if (grace > 0) { grace -= dt / 1000; return; }
@@ -96,9 +96,9 @@ function ladder(dt) { // dt in ms. Slides down a rung when frames run long; four
   if (avg > 31 && avg < 35.5 && tier <= 2) { saver = true; return; }            // a phone in power-saving mode is locked to 30: going lower buys nothing
   if (avg > 21.5) drop(1); else if (avg < 17.6 && tryUp && tier < best && !Q.has('tier')) { tryUp = 0; tier++; size(); grace = 1; }
 }
-function drop(k) { if (Q.has('tier')) return; if (tier === 0) { if (avg > 120 || k > 1) slow = true; return; } tier = Math.max(0, tier - k); best = tier; size(); grace = .8; }
+function drop(k) { if (Q.has('tier')) return; if (tier === 0) { if (avg > 60) slow = true; return; } tier = Math.max(0, tier - k); best = tier; size(); grace = .8; }
 function tick(dt) { // seconds
-  time += dt; if (birth < 90) birth += dt; kickT += dt; flash *= Math.exp(-dt * 2.6); if (flash < .003) flash = 0;
+  time += CALM ? dt * .3 : dt; if (birth < 90) birth += dt; kickT += dt; flash *= Math.exp(-dt * 2.6); if (flash < .003) flash = 0;
   if (crack >= 0) { crack += dt; tilt = 1 - ss(0, .9, crack); }
   if (M < 1 && !(egg && crack < 1.35)) { M = Math.min(1, M + dt / Mdur); if (M >= 1 && settle) { const r = settle; settle = null; moving = null; r(); } }
   if (pal < 1 && !(egg && crack < 1.0)) pal = Math.min(1, pal + dt / 2.4);
@@ -110,17 +110,21 @@ const anims = new Set(); const anim = (d, f) => new Promise(r => { if (CALM || S
 function frame(now) {
   raf = requestAnimationFrame(frame); if (!last) { last = now; return; }
   let dt = now - last; if (dt < 12) return;                                       // 60 a second is enough on a 120 Hz screen
-  if (slow && now - lastDraw < 450) return;
+  // never more than two frames in the GPU's hands: a queue is what freezes a page
+  if (G && !lost) while (fences.length) { const gl = G.gl, f = fences[0]; if (gl.clientWaitSync(f.s, 0, 0) === gl.TIMEOUT_EXPIRED && now - f.t < 3000) { if (fences.length > 1 || slow) return; break; } gl.deleteSync(f.s); fences.shift(); gpuMs = now - f.t; }
+  if (slow && now - lastDraw < clamp(gpuMs * 1.6, 60, 600)) return;
+  // once the world has settled it only breathes: half the frames are enough, and the phone stays cool
+  const idle = !egg && M >= 1 && pal >= 1 && !anims.size && !drag.on && sweep < 0 && flash === 0; if ((idle || CALM && !draw1) && dt < (CALM ? 90 : 30)) return;
   last = now; tick(Math.min(dt / 1000, slow ? .5 : .1)); if (!G || lost) return;
-  if (CALM && !draw1 && pal >= 1 && !anims.size && drag.x === drag.tx) { } 
-  G.draw(uniforms(), Math.min(N, TIERS[tier].n), W0, H0); lastDraw = now; draw1 = false; fc++; window.__frames = fc;
-  if (!slow) ladder(dt);
+  if (!slow && !idle && !CALM) ladder(dt);
+  G.draw(uniforms(), Math.min(N, TIERS[tier].n), W0, H0); lastDraw = now; draw1 = false; fc++; window.__frames = fc; fences.push({ s: G.gl.fenceSync(G.gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t: now }); G.gl.flush();
+  if (slow && fc % 8 === 0 && gpuMs < 45) { slow = false; grace = 1; }
   if (hud && fc % 15 === 0) hud.textContent = `${(1000 / (avg || dt)).toFixed(0)} fps  ${(avg || dt).toFixed(1)} ms\ntier ${tier}${slow ? ' slow' : ''}${saver ? ' 30hz' : ''}  ${(Math.min(N, TIERS[tier].n) / 1000) | 0}k pts\n${W0}x${H0}\n${gpu.slice(0, 40)}`;
 }
 const pause = () => { cancelAnimationFrame(raf); raf = 0; }, resume = () => { if (raf || document.hidden || PIN) return; last = 0; grace = Math.max(grace, .6); raf = requestAnimationFrame(frame); };
 document.addEventListener('visibilitychange', () => document.hidden ? pause() : resume()); addEventListener('pagehide', pause); addEventListener('pageshow', resume);
 let lost = false;
-cv.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; if (settle) { M = pal = 1; settle(); settle = null; moving = null; } });
+cv.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; fences = []; if (settle) { M = pal = 1; settle(); settle = null; moving = null; } });
 cv.addEventListener('webglcontextrestored', async () => { G = makeGL(cv); if (!G) return; await refill(); lost = false; });
 async function refill() { if (egg && !st) { W.bakeEgg(N, P, C); G.cloud(N, P, C, S); return; } const s = st; if (!s) return; if (lost) { W.bakeEgg(N, P, C); G.cloud(N, P, C, S); } await bake({ ...s, landed: true }, null); if (G) { G.next(P, C); egg = 0; M = 1; pal = 1; } }
 let rz = 0; const onSize = () => { clearTimeout(rz); rz = setTimeout(async () => { const k0 = L.kx; size(); draw1 = true; if (st && G && !lost && Math.abs(L.kx - k0) > .04) { if (moving) await moving; st = { ...st, kx: L.kx }; await refill(); } }, 60); };
@@ -149,7 +153,7 @@ const pick = () => new Promise(r => { pending = r; });
 bot.addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b || b.disabled || !pending || ui.classList.contains('out')) return; b.classList.add('on'); const r = pending; pending = null; r(b.dataset.v); });
 const lines = a => a.map((h, i) => h.replace(/^<(\w+)/, `<$1 style="--i:${i}"`)).join('');
 async function hide() { ui.classList.add('out'); await wait(400); }
-async function show(scene, a, b) { await hide(); document.body.dataset.scene = scene; top.innerHTML = lines(a); bot.innerHTML = b; void ui.offsetWidth; ui.classList.remove('out'); if (STILL && G) { if (scene === 'end') { pal = 1; flash = 0; sweep = -1; kickA = 0; push = 3; } if (!st) birth = 90; time = 20; G.draw(uniforms(), N, W0, H0); window.__still = (window.__still || 0) + 1; } }
+async function show(scene, a, b) { await hide(); document.body.dataset.scene = scene; top.innerHTML = lines(a); bot.innerHTML = b; void ui.offsetWidth; ui.classList.remove('out'); if (STILL && G) { if (scene === 'end') { rise = 1; pal = 1; flash = 0; sweep = -1; kickA = 0; push = 3; } if (!st) birth = 90; time = 20; G.draw(uniforms(), N, W0, H0); window.__still = (window.__still || 0) + 1; } }
 const opts = (l, c = 'o') => l.map(([v, t]) => `<button class="${c}" data-v="${v}">${t}</button>`).join('');
 // the answer goes into the world: the screen is left to the picture, then one line says what came of it
 async function answer(step, day, a, html) { ui.classList.add('out'); await Promise.all([go(step, day, a), wait(260)]); await wait(1150); await show('said', [`<p class="q">${html}</p>`], ''); await wait(2100); if (moving) await moving; }
@@ -171,13 +175,13 @@ async function run() {
   if (!CALM && G && !FAST) await Promise.race([wait(6100), new Promise(r => { skip = () => { birth = Math.max(birth, 7.2); r(); }; })]);
   born = true; if (FAST) birth = 90;
   await show('open', ['<h1>一切还没分开</h1>', '<p>没有天，没有地，也还没有你。</p>'], '<button class="go" data-v="go">从我出生那天说起</button>');
-  await pick(); birth = 90; kick(.7);
+  await pick(); birth = 90; kick(.7); anim(1.1, u => { form = u; });
   await show('birth', ['<p class="q">你是哪一天来的？</p>', '<p>天地从这一天开。</p>'], birthForm()); wireBirth();
   await pick();
   const v = id => bot.querySelector(id).value, b = { y: +v('#by'), m: +v('#bm'), d: +v('#bd'), slot: v('#bh') === '' ? null : +v('#bh'), place: v('#bp') || null };
   const day = readDay(b.y, b.m, b.d, b.slot), a = {}, hr = b.slot == null ? null : A.HOURS[b.slot], night = day.part === 3;
   // the waist of the chaos opens: one hard push in, and as the eye springs back the light breaks through
-  ui.classList.add('out'); await go(0, day, a); crack = CALM || STILL ? 9 : 0; if (CALM || STILL) tilt = 0; kick(1); setTimeout(() => { if (!CALM) flash = 1; }, 520);
+  ui.classList.add('out'); await go(0, day, a); crack = CALM || STILL ? 9 : 0; if (CALM || STILL) tilt = 0; kick(1); setTimeout(() => { if (!CALM && !STILL) flash = 1; }, 520);
   await wait(3300);
   await show('seam', [`<p class="date">${b.y} 年 ${b.m} 月 ${b.d} 日</p>`, `<h2>${day.words}${hr ? '，' + hr[0] : ''}</h2>`, `<p>${hr ? hr[2] + '的时候，' : ''}你来了。<br>混沌从这里分开，有了上，有了下。</p>`], '<button class="go" data-v="go">看它开出什么</button>');
   await pick();
@@ -211,7 +215,7 @@ async function run() {
 
   // everything draws back into the line for one beat, and then all of it opens
   await hide(); await anim(.75, u => { dip = u; }); await wait(220);
-  st = { ...st, step: 6 }; from = to; to = target(st); if (CALM) pal = 1; else { pal = 0; kick(1.15); flash = 1.3; sweep = 0; } anim(.5, u => { dip = 1 - u; }); anim(16, u => { push = 9 * u; });
+  st = { ...st, step: 6 }; from = to; to = target(st); if (CALM) pal = 1; else { pal = 0; kick(1.15); flash = 1.3; sweep = 0; } anim(.5, u => { dip = 1 - u; }); anim(3.4, u => { rise = u; }); anim(18, u => { push = 10 * u; });
   document.body.style.background = G ? '#000' : css(to);
   await wait(3400);
   await show('end', [`<h1>${nick ? esc(nick) : '你'}的天地，开了</h1>`, `<p>${day.words}，就定下的样子。</p>`], '<button class="go" data-v="go">走进去</button>');
@@ -226,10 +230,10 @@ async function pinned() {
   if (Q.has('st')) {
     const n = +Q.get('st'), b = (Q.get('b') || '1995-3-10-6').split('-').map(Number), q = (Q.get('a') || 'forest,clear,grow,say,root').split(','), day = readDay(b[0], b[1], b[2], isNaN(b[3]) ? null : b[3]), a = { land: q[0], sky: q[1], nature: q[2], outlet: q[3], way: q[4] };
     for (let k = Q.has('m') ? Math.max(0, n - 1) : n; k <= n; k++) { moving = null; settle = null; await go(k, day, a); M = pal = 1; if (!k) { crack = 9; tilt = 0; } }
-    M = qf('m', 1); pal = qf('pal', ss(0, 1, M)); egg = n ? 0 : 1; crack = qf('crack', 9); tilt = qf('tilt', crack > 1 ? 0 : 1); flash = qf('flash', 0); sweep = qf('sweep', -1); push = qf('push', 0); if (Q.has('kick')) { kickT = .16; kickA = +Q.get('kick'); } if (Q.has('par')) [drag.x, drag.y] = Q.get('par').split(',').map(Number); dip = qf('dip', 0);
+    M = qf('m', 1); pal = qf('pal', ss(0, 1, M)); egg = n ? 0 : 1; crack = qf('crack', 9); tilt = qf('tilt', crack > 1 ? 0 : 1); flash = qf('flash', 0); sweep = qf('sweep', -1); push = qf('push', n === 6 ? 3 : 0); rise = qf('rise', n === 6 ? 1 : 0); if (Q.has('kick')) { kickT = .16; kickA = +Q.get('kick'); } if (Q.has('par')) [drag.x, drag.y] = Q.get('par').split(',').map(Number); dip = qf('dip', 0);
   }
   G.draw(uniforms(), Math.min(N, TIERS[3].n), W0, H0); window.__shot = true;
 }
-window.__ob = { get tier() { return tier; }, get slow() { return slow; }, get M() { return M; }, get birth() { return birth; }, get st() { return st; }, get gl() { return !!G; }, get N() { return N; }, get avg() { return avg; }, drag };
+window.__ob = { get tier() { return tier; }, get slow() { return slow; }, get M() { return M; }, get birth() { return birth; }, get st() { return st; }, get gl() { return !!G; }, get N() { return N; }, get avg() { return avg; }, get raf() { return raf; }, drag };
 if (start()) { if (PIN) tier = 3; best = Math.min(3, tier + 1); cloud(); size(); W.bakeEgg(N, P, C); G.cloud(N, P, C, S); if (PIN && !STILL) pinned(); else { resume(); run(); } }
 else { G = null; document.body.style.background = 'radial-gradient(circle at 50% 50%,#ffe9b8 0,#b9822f 2%,#3a2508 16%,#000 52%)'; cv.style.display = 'none'; resume(); run(); }

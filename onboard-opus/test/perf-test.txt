@@ -1,0 +1,42 @@
+
+== software renderer as it is
+  start {"tier":0,"slow":false,"fr":2,"avg":0,"N":60000,"w":491}
+  3.5s {"tier":0,"slow":true,"fr":14,"avg":250,"N":60000,"w":491} answers in 5 ms
+  7s {"tier":0,"slow":true,"fr":22,"avg":250,"N":60000,"w":491} answers in 3 ms
+  10.5s {"tier":0,"slow":true,"fr":29,"avg":250,"N":60000,"w":491} answers in 6 ms
+  14s {"tier":0,"slow":true,"fr":40,"avg":250,"N":60000,"w":491} answers in 2 ms
+  ok   slides down when it cannot keep up: tier 0 -> 0, then 2 frames a second
+  ok   ?perf=1 shows 4 fps  250.0 ms | tier 0 slow  60k pts | 491x824 | ANGLE (Google, Vulkan 1.3.0 (SwiftShader
+  ok   a tap still works: 873 ms to the next screen
+  ok   no errors 
+
+== same machine claiming to be an iPhone 15 Pro (Apple GPU)
+  start {"tier":3,"slow":false,"fr":2,"avg":0,"N":320000,"w":1179}
+  ok   starts on the top rung, 1179 pixels wide, 320k points
+  3.5s {"tier":0,"slow":false,"fr":13,"avg":325,"N":320000,"w":491} answers in 7 ms
+  7s {"tier":0,"slow":true,"fr":45,"avg":69,"N":320000,"w":491} answers in 4 ms
+  10.5s {"tier":0,"slow":true,"fr":59,"avg":69,"N":320000,"w":491} answers in 4 ms
+  14s {"tier":0,"slow":true,"fr":69,"avg":69,"N":320000,"w":491} answers in 4 ms
+  ok   slides down when it cannot keep up: tier 3 -> 0, then 2 frames a second
+  ok   ?perf=1 shows 14 fps  69.4 ms | tier 0 slow  60k pts | 491x824 | Apple GPU
+  ok   a tap still works: 909 ms to the next screen
+  ok   no errors 
+
+== claiming to be a mid Android (Adreno 619)
+  start {"tier":2,"slow":false,"fr":2,"avg":0,"N":200000,"w":983}
+  3.5s {"tier":0,"slow":false,"fr":26,"avg":0,"N":200000,"w":491} answers in 5 ms
+  7s {"tier":0,"slow":true,"fr":40,"avg":156,"N":200000,"w":491} answers in 2 ms
+  10.5s {"tier":0,"slow":true,"fr":54,"avg":156,"N":200000,"w":491} answers in 2 ms
+  14s {"tier":0,"slow":true,"fr":65,"avg":156,"N":200000,"w":491} answers in 3 ms
+  ok   slides down when it cannot keep up: tier 2 -> 0, then 2 frames a second
+  ok   ?perf=1 shows 6 fps  156.2 ms | tier 0 slow  60k pts | 491x824 | Adreno (TM) 619
+  ok   a tap still works: 855 ms to the next screen
+  ok   no errors 
+
+== background, context loss
+  ok   no frames while hidden (4 -> 4)
+  ok   drawing again when it comes back (36)
+  ok   context lost and restored, drawing again (75 -> 87)
+  ok   no errors 
+
+17 / 17 passed

@@ -1,7 +1,7 @@
 // one pass: the air (a full-screen triangle), the solids (dark, only there to hide what is behind them), the points.
 import { EYE, EGG_Z, EGG_R } from './world.js';
 const COMMON = `
-uniform vec3 uCam; uniform vec2 uF; uniform float uShift,uShiftX,uT,uSea,uAir,uOpen,uFog,uAsp;
+uniform vec3 uCam; uniform vec2 uF; uniform float uShift,uShiftX,uT,uSea,uAir,uOpen,uFog,uAsp,uSunK;
 uniform vec3 cZen,cHor,cSun; uniform vec4 uSun;   // uSun: dir x (x/d), dir y (y/d), radius, on
 vec4 proj(vec3 p){ vec3 q=p-uCam; float w=-q.z; return vec4(q.x*uF.x+uShiftX*w, q.y*uF.y+uShift*w, (w*1.0012-1.0006)*1., w); }
 float wave(vec2 p){ float t=uT; return (sin(p.x*.11+p.y*.32+t*.9)*.55+sin(p.x*-.23+p.y*.21+t*.7)*.32+sin(p.x*.5+p.y*.83+t*1.6)*.14)*(.35+.65*smoothstep(8.,60.,-p.y)); }
@@ -10,10 +10,12 @@ const AIR = `
 // colour of the air in a direction (dx = x/d, dy = y/d above the horizon)
 vec3 air(vec2 d){
   float up=max(d.y,0.); vec2 s=d-uSun.xy; float r=length(s);
-  vec3 c=cHor*(.80*exp(-up*8.5)+.20*exp(-up*2.6))+cZen*(1.-exp(-up*4.2));
-  c+=cSun*(.50*exp(-max(r-uSun.z,0.)*16.)+.30*exp(-r*5.)+.22*exp(-r*r*3.2)*exp(-up*2.))*uSun.w;
-  return c;
-}`;
+  vec3 c=cHor*(.88*exp(-up*7.6)+.12*exp(-up*2.2))+cZen*(1.-exp(-up*3.4));
+  return c+cSun*(.50*exp(-max(r-uSun.z,0.)*16.)+.30*exp(-r*5.)+.17*exp(-r*r*3.2)*exp(-up*2.))*uSun.w*uSunK;
+}
+// what lies in front of far things: the same air, without the glare of the disc
+vec3 veil(vec2 d){ float up=max(d.y,0.); vec2 s=d-uSun.xy; float r=length(s);
+  return cHor*(.88*exp(-up*7.6)+.12*exp(-up*2.2))+cZen*(1.-exp(-up*3.4))+cSun*(.09*exp(-r*6.)+.035*exp(-r*r*3.2))*uSun.w; }`;
 const VS_BG = `#version 300 es
 in vec2 p; out vec2 v; void main(){ v=p; gl_Position=vec4(p,.9999,1.); }`;
 const FS_BG = `#version 300 es
@@ -44,11 +46,11 @@ const VS_PT = `#version 300 es
 precision highp float;
 layout(location=0) in vec4 aA; layout(location=1) in vec4 aB; layout(location=2) in vec4 cA; layout(location=3) in vec4 cB; layout(location=4) in vec4 aS;
 ${COMMON} ${AIR}
-uniform float uM,uEgg,uCrack,uTilt,uBirth,uPx,uBright,uGrow,uSweep,uSwirl,uEdge,uSeaA,uSeaB,uWindA,uWindB; uniform vec3 uDrift; uniform float uMinS;
+uniform float uLit,uM,uEgg,uCrack,uTilt,uBirth,uPx,uBright,uGrow,uSweep,uSwirl,uEdge,uSeaA,uSeaB,uWindA,uWindB; uniform vec3 uDrift; uniform float uMinS;
 out vec4 vC;
 mat2 R(float a){ float c=cos(a),s=sin(a); return mat2(c,-s,s,c); }
 vec3 live(vec3 b,float g,float rnd,float r2,float sea,float wind){
-  if(g==0.||g==3.) b.y+=wave(b.xz)*sea;
+  if(g==0.||g==3.) b.y+=wave(b.xz)*sea*(1.-smoothstep(.2,5.,b.y));
   if(g==0.&&wind>0.){ float hh=clamp(b.y-.3,0.,4.); b.x+=wind*hh*(.16+.16*sin(uT*1.1+b.x*.09-b.z*.13)+.03*sin(uT*3.+rnd*6.)); }
   if(g==5.){ vec3 bx=vec3(44.,26.,50.); b=mod(b+uDrift*uT*(.6+.8*r2)+vec3(sin(uT*.5+rnd*20.)*1.4,0.,0.),bx)-vec3(22.,1.,58.); }
   return b; }
@@ -88,11 +90,12 @@ void main(){
   vec3 col=mix(cA.rgb,cB.rgb,e);
   float hz=(1.-exp(-d*uFog))*uAir*e; vec2 dir=vec2((p.x-uCam.x)/d,max((p.y-uCam.y)/d,0.));
   float fo=(g<.5||g==2.||g==3.)?1.:.0;
-  col=mix(col,air(dir)*1.25,hz*fo*.8);
+  col=mix(col,veil(dir)*1.25,hz*fo*.8);
   float dy=abs(p.y-uCam.y)/d; float m=exp(-pow(dy/max(uOpen,.001),2.2));
   float ed=mix(1.,mix(uEdge,1.,m),e*(g==3.?.4:1.));                       // the ends of the world stay in the dark until the last answer
   float sw=uSweep>=0.?exp(-pow((log(max(d,1.))-mix(6.2,1.6,uSweep))*2.6,2.)):0.;
   float A=al*extra*uBright*ed*(1.+2.*fl*.35)*(1.+sw*2.5);
+  if(g<.5||g==2.){ A*=1.+uLit; col=mix(col,min(col*1.35+cSun*.10,vec3(1.)),uLit*.6); }
   col+=cSun*sw*.35*fo;
   // glitter on water: turns on and off, more of it under the light
   if(g==3.){ float k=fract(rnd*7.+log(max(d,1.))*1.5+uT*(.16+.14*r2)); A*=.35+1.5*smoothstep(.0,.25,k)*smoothstep(1.,.45,k); }
@@ -109,17 +112,17 @@ const VS_SO = `#version 300 es
 precision highp float; layout(location=0) in vec4 aP; layout(location=1) in vec4 aN;   // aP: x, y before, y now, z. aN: normal xyz, tone
 ${COMMON} uniform float uM; out vec3 vP; out vec4 vN;
 void main(){ float del=.19+.32*smoothstep(260.,8.,-aP.w); float e=clamp(uM*1.7-del,0.,1.); e=e*e*(3.-2.*e);
-  vec3 p=vec3(aP.x,mix(aP.y,aP.z,e),aP.w); if(aN.w<.5) p.y+=wave(p.xz)*uSea; vP=p; vN=aN; gl_Position=proj(p); }`;
+  vec3 p=vec3(aP.x,mix(aP.y,aP.z,e),aP.w); p.y+=wave(p.xz)*uSea*(1.-aN.w); vP=p; vN=aN; gl_Position=proj(p); }`;
 const FS_SO = `#version 300 es
 precision highp float; in vec3 vP; in vec4 vN; out vec4 o; ${COMMON} ${AIR}
 uniform vec3 cGround,cSnow; uniform float uSolid,uWet;
 void main(){ vec3 q=vP-uCam; float d=-q.z; vec2 dir=vec2(q.x/d,q.y/d); vec3 n=normalize(vN.xyz);
   vec3 L=normalize(vec3(uSun.x,uSun.y+.12,-1.)); float li=max(dot(n,L),0.);
-  float side=max(n.x*sign(uSun.x-dir.x+.0001),0.);
+  float side=max(n.x*clamp((uSun.x-dir.x)*7.,-1.,1.),0.);
   vec3 c=cGround*(.45+.35*n.y)+cZen*.10+cSun*cGround*(li*1.5+side*1.1)*uSun.w;
   float sn=smoothstep(.45,.8,n.y)*smoothstep(8.,40.,vP.y); c=mix(c,cSnow*(.35+li*.9*uSun.w+.25*side),sn*step(.01,cSnow.r));
-  vec3 a=air(vec2(dir.x,max(dir.y,0.)));
-  vec3 refl=air(vec2(dir.x,abs(dir.y)*1.4))*.55; c=mix(c,refl,uSea*(.35+.6*exp(-abs(dir.y)*7.)));
+  vec3 a=veil(vec2(dir.x,max(dir.y,0.)));
+  vec3 refl=veil(vec2(dir.x,abs(dir.y)*1.5))*.6; c=mix(c,refl+cGround*.8,uSea*(1.-vN.w)*(.30+.6*exp(-abs(dir.y)*8.)));
   c=mix(c,a,1.-exp(-d*uFog));
   float m=exp(-pow(abs(dir.y)/max(uOpen,.001),2.2));
   o=vec4(c*uAir*m*uSolid,1.); }`;
