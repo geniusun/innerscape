@@ -5,7 +5,7 @@ const { chromium, devices } = require('/tmp/pw/node_modules/playwright'); const 
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const kill = setTimeout(() => { console.log('TIMEOUT', out); b.close().then(() => process.exit(1)); }, 150000);
   const ctx = await b.newContext({ ...devices['iPhone 15 Pro'], viewport: { width: +W, height: +H } }); const p = await ctx.newPage();
-  p.on('console', m => console.log('C', m.text().slice(0, 900))); p.on('pageerror', e => { console.log('E', e.message, (e.stack || '').split('\n')[1]); });
+  p.on('console', m => console.log('C', m.text().slice(0, 900))); p.on('pageerror', e => { console.log('E', e.message, (e.stack || '').split('\n')[1]); b.close().then(() => process.exit(1)); });
   await p.goto(`http://127.0.0.1:${process.env.PORT || 8791}/onboard-opus/index.html?pin=1&fresh=1&${qs.includes("q=") ? "" : "q=1.5&"}${qs}`);
   await p.waitForFunction('window.__shot', null, { timeout: 140000 });
   if (ui === '1') { await p.waitForTimeout(1500); await p.screenshot({ path: out, timeout: 120000 }); }

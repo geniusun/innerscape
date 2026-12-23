@@ -1,17 +1,17 @@
 // one pass: the air (a full-screen triangle), the solids (dark, only there to hide what is behind them), the points.
 import { EYE, EGG_Z, EGG_R } from './world.js';
 const COMMON = `
-uniform vec3 uCam; uniform vec2 uF; uniform float uShift,uT,uSea,uAir,uOpen,uFog,uAsp;
+uniform vec3 uCam; uniform vec2 uF; uniform float uShift,uShiftX,uT,uSea,uAir,uOpen,uFog,uAsp;
 uniform vec3 cZen,cHor,cSun; uniform vec4 uSun;   // uSun: dir x (x/d), dir y (y/d), radius, on
-vec4 proj(vec3 p){ vec3 q=p-uCam; float w=-q.z; return vec4(q.x*uF.x, q.y*uF.y+uShift*w, (w*1.0012-1.0006)*1., w); }
+vec4 proj(vec3 p){ vec3 q=p-uCam; float w=-q.z; return vec4(q.x*uF.x+uShiftX*w, q.y*uF.y+uShift*w, (w*1.0012-1.0006)*1., w); }
 float wave(vec2 p){ float t=uT; return (sin(p.x*.11+p.y*.32+t*.9)*.55+sin(p.x*-.23+p.y*.21+t*.7)*.32+sin(p.x*.5+p.y*.83+t*1.6)*.14)*(.35+.65*smoothstep(8.,60.,-p.y)); }
 `;
 const AIR = `
 // colour of the air in a direction (dx = x/d, dy = y/d above the horizon)
 vec3 air(vec2 d){
   float up=max(d.y,0.); vec2 s=d-uSun.xy; float r=length(s);
-  vec3 c=mix(cHor,cZen,1.-exp(-up*5.2));
-  c+=cSun*(.42*exp(-r*7.)+.30*exp(-r*r*3.2)*exp(-up*2.))*uSun.w;
+  vec3 c=cHor*(.80*exp(-up*8.5)+.20*exp(-up*2.6))+cZen*(1.-exp(-up*4.2));
+  c+=cSun*(.50*exp(-max(r-uSun.z,0.)*16.)+.30*exp(-r*5.)+.22*exp(-r*r*3.2)*exp(-up*2.))*uSun.w;
   return c;
 }`;
 const VS_BG = `#version 300 es
@@ -21,14 +21,14 @@ precision highp float; in vec2 v; out vec4 o; ${COMMON} ${AIR}
 uniform vec3 uSeed; uniform float uGlow,uLine,uRing,uFlash,uSweep; uniform vec2 uRes; uniform vec3 cLine;
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 void main(){
-  vec2 d=vec2(v.x/uF.x,(v.y-uShift)/uF.y);
+  vec2 d=vec2((v.x-uShiftX)/uF.x,(v.y-uShift)/uF.y);
   vec3 c=vec3(0.);
   float m=exp(-pow(abs(d.y)/max(uOpen,.001),2.2));                      // how far the dark has drawn back
   c+=air(d)*uAir*m;
   // the light itself: disc, ring or star
   vec2 s=d-uSun.xy; float r=length(s), px=1.5/(uRes.y*uF.y)*2.;
   float disc=smoothstep(uSun.z+px,uSun.z-px,r), hole=smoothstep(uSun.z*.86+px,uSun.z*.86-px,length(s-vec2(uSun.z*.05,0.)));
-  c+=(mix(vec3(1.),cSun,.35)*(disc-uRing*hole))*uSun.w; if(uRing>0.) c*=1.-.93*uRing*hole*uSun.w;
+  float dk=disc*(1.-uRing*hole)*uSun.w; if(uRing>0.) c*=1.-.93*uRing*hole*uSun.w;
   // the first light, inside the chaos
   float e=length((d-vec2(0.,(EYE0-uCam.y)/30.))*vec2(1.,1.));
   c+=cLine*(uSeed.x*exp(-e*e*uSeed.y)+uGlow*(.9*exp(-e*70.)+.45*exp(-e*26.)+.13*exp(-e*8.5)));
@@ -36,7 +36,7 @@ void main(){
   // the line it breaks along
   float l=abs(d.y); c+=cLine*uLine*(exp(-l*260.)*1.1+exp(-l*38.)*.42+exp(-l*9.)*.13)*exp(-d.x*d.x*uSeed.z);
   c+=cLine*uFlash*exp(-l*5.)*.5;
-  c=c/(1.+max(max(c.r,max(c.g,c.b))-.82,0.)*.8);
+  c=c/(1.+max(max(c.r,max(c.g,c.b))-.82,0.)*.8); c=mix(c,mix(vec3(1.,.985,.95),cSun,.16*smoothstep(0.,uSun.z,r)),dk);
   c+=(hash(gl_FragCoord.xy)-.5)/200.*step(.0005,c.r+c.g+c.b);
   o=vec4(c,1.);
 }`.replace(/EYE0/g, EYE.toFixed(1));
@@ -44,9 +44,14 @@ const VS_PT = `#version 300 es
 precision highp float;
 layout(location=0) in vec4 aA; layout(location=1) in vec4 aB; layout(location=2) in vec4 cA; layout(location=3) in vec4 cB; layout(location=4) in vec4 aS;
 ${COMMON} ${AIR}
-uniform float uM,uEgg,uCrack,uTilt,uBirth,uPx,uBright,uGrow,uSweep,uWind,uKick,uSwirl,uLitK; uniform vec3 uDrift; uniform float uMinS;
+uniform float uM,uEgg,uCrack,uTilt,uBirth,uPx,uBright,uGrow,uSweep,uSwirl,uEdge,uSeaA,uSeaB,uWindA,uWindB; uniform vec3 uDrift; uniform float uMinS;
 out vec4 vC;
 mat2 R(float a){ float c=cos(a),s=sin(a); return mat2(c,-s,s,c); }
+vec3 live(vec3 b,float g,float rnd,float r2,float sea,float wind){
+  if(g==0.||g==3.) b.y+=wave(b.xz)*sea;
+  if(g==0.&&wind>0.){ float hh=clamp(b.y-.3,0.,4.); b.x+=wind*hh*(.16+.16*sin(uT*1.1+b.x*.09-b.z*.13)+.03*sin(uT*3.+rnd*6.)); }
+  if(g==5.){ vec3 bx=vec3(44.,26.,50.); b=mod(b+uDrift*uT*(.6+.8*r2)+vec3(sin(uT*.5+rnd*20.)*1.4,0.,0.),bx)-vec3(22.,1.,58.); }
+  return b; }
 void main(){
   float g=floor(aS.z*255.+.5); float rnd=aS.x, r2=aS.y;
   float del=rnd*.38+(uEgg>.5?.0:.32*smoothstep(260.,8.,-aB.z));
@@ -72,11 +77,8 @@ void main(){
     a.y+=sign(aA.y)*uCrack*(1.+.5*abs(aA.y)/7.);
     a+=vec3(0.,${EYE.toFixed(1)},-${EGG_Z.toFixed(1)});
   }
-  vec3 b=aB.xyz;
-  if(g==0.) b.y+=wave(b.xz)*uSea;
-  if(g==0.&&uWind>0.){ float hh=max(b.y-.3,0.); b.x+=uWind*hh*(.16+.16*sin(uT*1.1+b.x*.09-b.z*.13)+.03*sin(uT*3.+rnd*6.)); }
-  if(g==3.&&uM>=0.){ b.y+=uSea*wave(b.xz); }
-  if(g==5.&&uEgg<.5||g==5.&&e>0.){ vec3 bx=vec3(44.,26.,50.); b=mod(b+uDrift*uT*(.6+.8*r2)+vec3(sin(uT*.5+rnd*20.)*1.4,0.,0.),bx)-vec3(22.,1.,58.); }
+  else a=live(a,g,rnd,r2,uSeaA,uWindA);
+  vec3 b=live(aB.xyz,g,rnd,r2,uSeaB,uWindB);
   vec3 p=mix(a,b,e);
   float fl=sin(3.14159*e);
   p.xy+=uSwirl*fl*vec2(sin(rnd*40.+p.y*.3),cos(r2*40.+p.x*.2))*(.4+.02*abs(p.z));
@@ -88,12 +90,13 @@ void main(){
   float fo=(g<.5||g==2.||g==3.)?1.:.0;
   col=mix(col,air(dir)*1.25,hz*fo*.8);
   float dy=abs(p.y-uCam.y)/d; float m=exp(-pow(dy/max(uOpen,.001),2.2));
-  float ed=mix(1.,mix(.10,1.,m),e*(g==3.?.4:1.));                       // the ends of the world stay in the dark until the last answer
+  float ed=mix(1.,mix(uEdge,1.,m),e*(g==3.?.4:1.));                       // the ends of the world stay in the dark until the last answer
   float sw=uSweep>=0.?exp(-pow((log(max(d,1.))-mix(6.2,1.6,uSweep))*2.6,2.)):0.;
   float A=al*extra*uBright*ed*(1.+2.*fl*.35)*(1.+sw*2.5);
   col+=cSun*sw*.35*fo;
   // glitter on water: turns on and off, more of it under the light
-  if((g==0.&&uSea>.0)||g==3.){ float tw=pow(.5+.5*sin(uT*(1.2+2.6*r2)+rnd*60.),3.); float un=exp(-pow((dir.x-uSun.x)*9.,2.))*uSun.w*(g==0.?1.:.3); A*=.55+tw*(.7+2.6*un); col=mix(col,cSun,un*.7); }
+  if(g==3.){ float k=fract(rnd*7.+log(max(d,1.))*1.5+uT*(.16+.14*r2)); A*=.35+1.5*smoothstep(.0,.25,k)*smoothstep(1.,.45,k); }
+  if(g==0.&&uSea>.0){ float tw=pow(.5+.5*sin(uT*(1.2+2.6*r2)+rnd*60.),3.); float un=exp(-pow((dir.x-uSun.x)*9.,2.))*uSun.w; A*=.55+tw*(.7+2.6*un); col=mix(col,cSun,un*.7); }
   if(s<uMinS){ A*=s*s/(uMinS*uMinS); s=uMinS; }
   float mx=9.*uMinS; if(s>mx){ A*=mx/s; s=mx; }
   if(A<.004||d<1.) { gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=1.; vC=vec4(0.); return; }
@@ -113,7 +116,7 @@ uniform vec3 cGround,cSnow; uniform float uSolid,uWet;
 void main(){ vec3 q=vP-uCam; float d=-q.z; vec2 dir=vec2(q.x/d,q.y/d); vec3 n=normalize(vN.xyz);
   vec3 L=normalize(vec3(uSun.x,uSun.y+.12,-1.)); float li=max(dot(n,L),0.);
   float side=max(n.x*sign(uSun.x-dir.x+.0001),0.);
-  vec3 c=cGround*(.35+.5*n.y*.6)+cSun*cGround*(li*1.3+side*.8)*uSun.w;
+  vec3 c=cGround*(.45+.35*n.y)+cZen*.10+cSun*cGround*(li*1.5+side*1.1)*uSun.w;
   float sn=smoothstep(.45,.8,n.y)*smoothstep(8.,40.,vP.y); c=mix(c,cSnow*(.35+li*.9*uSun.w+.25*side),sn*step(.01,cSnow.r));
   vec3 a=air(vec2(dir.x,max(dir.y,0.)));
   vec3 refl=air(vec2(dir.x,abs(dir.y)*1.4))*.55; c=mix(c,refl,uSea*(.35+.6*exp(-abs(dir.y)*7.)));
