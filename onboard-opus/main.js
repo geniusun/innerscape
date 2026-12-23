@@ -246,7 +246,7 @@ async function run() {
   // and back out, through the same shells: all of it was inside the ball
   await hide(); st = { ...st, step: 6 }; from = to; to = target(st); if (CALM || STILL) pal = 1; else { pal = 0; sweep = 0; }
   await travel(1, 0, 6.2, u => { where = 'out'; back = true; rise = ss(0, .7, u); }); plain(); await wait(500);
-  await show('end', [`<h1>${nick ? esc(nick) : '你'}心里，<br>有这么大一个世界</h1>`, '<p>从外面看，还是安安静静的一个人。</p>'], '<button class="go" data-v="go">走进去</button>');
+  await show('end', [`<h1>${nick ? esc(nick) : '你'}心里，<br>有这么大一个世界</h1>`, '<p>从外面，一点都看不出来。</p>'], '<button class="go" data-v="go">走进去</button>');
   await Promise.race([pick(), STAY ? new Promise(() => {}) : wait(12000)]);
   ui.classList.add('out'); const go2 = travel(0, 1, 1.9); await wait(FAST || CALM ? 0 : 900); document.getElementById('veil').classList.add('on'); await wait(1000); if (!FAST) await go2; location.href = '../';
 }
