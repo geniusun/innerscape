@@ -32,7 +32,7 @@ function egg(i, g) {
   const u = h1(i, 1), v = h1(i, 2), w = h1(i, 3);
   let R = 1, bands = 120, br = 1;
   if (g === 2 || g === 3) { R = .66; bands = 60; br = .9; } else if (g === 4) { R = .34; bands = 34; br = 1.3; } else if (g === 0 && w < .2) { R = .82; bands = 84; br = .55; } else if (g === 5) { R = 1.25 + 2.2 * w * w; bands = 30; br = .3; }
-  if (i % 11 === 5) { const k = (i / 11 | 0) % 3; R = [.17, .085, .043][k]; bands = 40; br = 1.7; g = 6; }
+  if (i % 11 === 5) { const k = (i / 11 | 0) % 3; R = [.17, .085, .043][k]; bands = 40; br = 2.6; g = 6; }
   let s = 2 * u - 1; if (g === 0) s = -Math.abs(s); if (g === 1) s = Math.abs(s);
   const lon = v * TAU;
   let lat = Math.asin(s);
@@ -109,7 +109,7 @@ const RIV = { // c: the course, w: half its breadth, n: threads, b: how much the
   move: { w: 3.6, n: 24, b: 2.6, p: 1, c: d => 2.4 * Math.sin(Math.log(d) * 3 + 1) }, make: { w: 1.3, n: 16, b: .7, p: 1, c: d => { const t = Math.log(d) * 2.1, f = t - Math.floor(t), k = Math.floor(t) % 2 ? 1 - 2 * f : 2 * f - 1; return (d * .075 + 1.6) * Math.sign(k) * Math.pow(Math.abs(k), .8); } },
   draw: { w: 2.0, n: 26, b: .8, p: 1, c: d => (d * .28 + 2) * Math.cos(Math.min(3.0, Math.log(d / 8) * .95)) * .6 }, sing: { w: 4.6, n: 5, b: 0, p: 5, c: d => 2.4 * Math.sin(Math.log(d) * 7) },
 };
-const course = (st, d) => { const c = RIV[st.a.outlet].c(d); return st.step >= 5 && st.a.way === 'deep' ? c * (1 - ss(40, 74, d)) : c; };
+export const course = (st, d) => { const c = RIV[st.a.outlet].c(d); return st.step >= 5 && st.a.way === 'deep' ? c * (1 - ss(40, 74, d)) : c; };
 function thread(st, k, d) { const r = RIV[st.a.outlet], c = course(st, d); if (r.p > 1) return c + (k - 2) * (1.25 + d * .012); const o = ((k + .5) / r.n * 2 - 1); return c + r.w * (Math.sign(o) * Math.pow(Math.abs(o), 1.5) + r.b * .55 * n2(d * .05 + k * .37, k * 1.9)) * (1 + .9 * n2(Math.log(d) * 3.3, 40)); }
 const RMAX = st => st.step >= 5 && st.a.way === 'high' ? 118 : 400;
 function riverAt(st, x, d) { if (st.step < 4 || d > RMAX(st)) return 0; const r = RIV[st.a.outlet]; const e = 1 - .92 * ss(RMAX(st) * .5, RMAX(st) * .97, d); return 1 - ss(r.w * .8 * e, r.w * 1.5 * e, Math.abs(x - course(st, d))); }
@@ -242,7 +242,7 @@ export function* bakeWorld(N, st, P, C, F, T) {
   const pal = palette(st), o = [0, 0, 0, 0], step = st.step, A = st.a, sn = pal.uSun, land = step >= 1 ? A.land : null, lc = land ? pal.land : lerp3(GOLD, mul(pal.land, [1, 1, 1]), .55), winter = st.day.season === 3, night = pal.night, kx = st.kx;
   const LX = sn[0] * 2.2, LY = sn[1] * .8 + .16, LN = 1 / Math.hypot(LX, LY, 1), sun = pal.cSun, on = sn[3], EY = pal.cam[1], hor = lerp3(pal.cHor, [1, .95, .85], .35);
   // points whose part has not come yet lie on the ground, in the same long lines as the rest of it
-  const seam = i => { const row = 70, rw = Math.round(h1(i, 12) * row), d = dist(clamp((rw + gauss(i, 5) * .05 + 1.5 * n2(h1(i, 11) * 5, rw * .13)) / row, .02, 1)), s = h1(i, 11) * 2 - 1, x = s * F.X(d); F.at(s, vOf(d), o); put(x, o[0], -d, .026 + .00052 * d, lerp3(lc, sun, .25), (.35 + .8 * Math.pow(h1(rw, 78), 1.6)) * (1 - .6 * o[3]), step ? (land === 'sea' ? .12 : .20) : .22); };
+  const seam = i => { const row = 70, rw = Math.round(h1(i, 12) * row), d = dist(clamp((rw + gauss(i, 5) * .05 + 1.5 * n2(h1(i, 11) * 5, rw * .13)) / row, .02, 1)), s = h1(i, 11) * 2 - 1, x = s * F.X(d); F.at(s, vOf(d), o); put(x, o[0], -d, .026 + .00052 * d, lerp3(lerp3(lc, sun, .25), PALE, step ? 0 : .7), 1, (.35 + .8 * Math.pow(h1(rw, 78), 1.6)) * (1 - .6 * o[3]) * (step ? (land === 'sea' ? .12 : .17) : .34)); };
   const day = !night, sea = land === 'sea', rocks = F.things.filter(t => t.t === 'rock'), rounds = F.things.filter(t => t.t === 'round'), S4 = st.day.season;
   const BLOOM = [[[1, .97, .88], [1, .80, .30], [1, .62, .46]], [[1, .98, .92], [1, .84, .26], [1, .46, .26]], [[1, .80, .36], [.95, .62, .22], [.98, .90, .70]], [[.95, .98, 1], [.86, .92, .98], [1, .96, .88]]][S4], LEAF = [[.62, .95, .40], [.30, .80, .36], [1, .58, .16], [.82, .92, 1]][S4], DARK = night ? [.55, .72, .85] : mul(lerp3(pal.cZen, [.05, .08, .1], .6), [.5, .55, .5]);
   for (let i = 0; i < N; i++) {
@@ -270,7 +270,7 @@ export function* bakeWorld(N, st, P, C, F, T) {
           let c = lc, k = (.20 + .26 * crest + .55 * li + .75 * side) * (on1 ? .35 + 1.25 * Math.pow(h1(rw, 78), 1.8) : .8), al = on1 ? .66 : .3;
           const tex = .18 + 1.25 * ss(-.45, .55, n2(x * .10 + 9, d * .05) + .4 * n2(x * .4, d * .12)); k *= tex * shd;
           if (land === 'mountain' && pal.cSnow[0] > .05 || winter && land !== 'sea') { const cap = winter && land !== 'mountain' ? .6 : ss(14, 42, y) * ss(.30, .62, ny); c = lerp3(c, [.95, .98, 1], cap); k *= 1 + cap * .5; }
-          if (!land) { k = (.30 + .9 * Math.pow(h1(rw, 78), 1.6)) * (.4 + .6 * tex) + .5 * Math.exp(-Math.pow(x / d / kx * 1.6, 2)) * ss(20, 300, d); al = on1 ? .30 : .10; c = lerp3(GOLD, sun, .5); }
+          if (!land) { k = (.30 + .9 * Math.pow(h1(rw, 78), 1.6)) * (.4 + .6 * tex) + .5 * Math.exp(-Math.pow(x / d / kx * 1.6, 2)) * ss(20, 300, d); al = (on1 ? .42 : .06) * clamp(k); k = 1; c = lerp3(GOLD, PALE, .6); }
           if (land === 'sea') { k = (.30 + .5 * tex * h1(i, 6)) * (y > 1 ? .8 : 1); al = .5; c = lerp3(lc, hor, .35 * ss(20, 260, d)); }
           if (riv > .2 && land) { k *= 1 - .75 * riv; }
           c = lerp3(c, sun, clamp((li + side) * (land === 'sea' ? .12 : .45)));
@@ -341,10 +341,10 @@ export function* bakeWorld(N, st, P, C, F, T) {
         else if (land === 'forest') { const d = 16 + 60 * v, id = Math.floor(u * 90), cs = (h1(id, 160) < .5 ? -1 : 1) * (.16 + .30 * h1(id, 161)), cd = 13 + 60 * Math.pow(h1(id, 162), 1.3), a = (Math.floor(v * 9) + .5) / 9 * Math.PI, r = (.7 + 1.0 * h1(id, 163)) * Math.pow(q, .7), x = cs * cd + Math.cos(a) * r; F.at(clamp(x / F.X(cd), -1, 1), vOf(cd), o); put(x, o[0] + Math.sin(a) * r * .75 + .35 * Math.sin(q * 3) - q * q * .35 + gauss(i, 5) * .02, -cd - Math.cos(a * 3) * .3, .022 + .0006 * cd, lerp3(lc, PALE, .15 * q), .35 + .6 * q, riverAt(st, x, cd) > .2 ? 0 : .7); } // fern
         else off();
       } else if (k < .70) { // birds
-        const n = step < 2 ? 0 : { clear: 13, cloud: 9, rain: 6, mist: 7 }[A.sky], id = Math.floor(h1(i, 21) * 13); if (id >= n) off(); else { const side = sn[0] > .02 ? -1 : 1, a = Math.ceil(id / 2) * (id % 2 ? 1 : -1), D = 150, cx = side * .115 + a * .017 + (h1(id, 171) - .5) * .008, cy = .235 - Math.abs(a) * .011 * (a > 0 ? 1 : .6) + (h1(id, 172) - .5) * .008, t = span(i) * 2 - 1, wd = 1.5 + .7 * h1(id, 173); put(cx * D + t * wd, EYE + cy * D + (.55 * Math.abs(t) - .30 * t * t) * wd * (.6 + .5 * h1(id, 174)), -D, .10 * (1.35 - Math.abs(t)), DARK, 1, 1.0); }
+        const n = step < 2 ? 0 : { clear: 13, cloud: 9, rain: 6, mist: 7 }[A.sky], id = Math.floor(h1(i, 21) * 13); if (id >= n) off(); else { const side = sn[0] > .02 ? -1 : 1, a = Math.ceil(id / 2) * (id % 2 ? 1 : -1), D = 150, cx = side * .150 + a * .0155 + (h1(id, 171) - .5) * .008, cy = .235 - Math.abs(a) * .011 * (a > 0 ? 1 : .6) + (h1(id, 172) - .5) * .008, t = span(i) * 2 - 1, wd = 1.5 + .7 * h1(id, 173); put(cx * D + t * wd, EYE + cy * D + (.55 * Math.abs(t) - .30 * t * t) * wd * (.6 + .5 * h1(id, 174)), -D, .10 * (1.35 - Math.abs(t)), DARK, 1, 1.0); }
       } else if (k < .78) { if (step < 3) off(); // where the light falls: a road of it on the water, drops of it on the grass
         else if (sea) { const d = 14 * Math.pow(24, v), x = sn[0] * d + gauss(i, 5) * (.8 + d * .035); put(x, .1, -d, (.045 + .0007 * d), lerp3(sun, [1, 1, .95], .4), 1, .85 * (.3 + .7 * q)); }
-        else { const d = 8 + 40 * Math.pow(v, 1.4), x = (sn[0] * .6 + (u * 2 - 1) * .40) * d; F.at(x / F.X(d), vOf(d), o); put(x, o[0] + .2 + 1.2 * q, -d, .048 + .0007 * d, lerp3(sun, [1, 1, .96], .5), 1, riverAt(st, x, d) > .2 || o[3] > .5 ? 0 : (h1(i, 7) < .10 ? .9 : 0)); }
+        else { const d = 8 + 40 * Math.pow(v, 1.4), x = (sn[0] * .6 + (u * 2 - 1) * .40) * d; F.at(x / F.X(d), vOf(d), o); put(x, o[0] + .2 + 1.2 * q, -d, .034 + .0007 * d, lerp3(sun, [1, 1, .96], .5), 1, riverAt(st, x, d) > .2 || o[3] > .5 ? 0 : (h1(i, 7) < .10 ? .9 : 0)); }
       } else if (k < .90) { if (step < 4 || sea) { if (step < 4) off(); else { const d = 9 + 60 * v * v, x = course(st, d) + sg * RIV[A.outlet].w * (1 + .3 * u); put(x, .12, -d, .03 + .0006 * d, [1, 1, .97], 1, .4 * q); } } // reeds and rushes at the edge of the water
         else { const id = Math.floor(h1(i, 21) * 210), d = 8.5 + 46 * Math.pow(h1(id, 180), 1.5), s2 = h1(id, 181) < .5 ? -1 : 1, x = course(st, d) + s2 * RIV[A.outlet].w * (1.18 + .30 * h1(id, 182)) + (h1(id, 183) - .5) * .5, h = (.7 + 1.5 * h1(id, 184)) * (.35 + .9 * ss(-.2, .4, n2(d * .35 + s2 * 9, 6))), le = (h1(id, 185) - .5) * .8; if (Math.abs(x) > F.X(d)) off(); else { F.at(x / F.X(d), vOf(d), o); const hd = q > .72 && h1(id, 186) < .5; put(x + le * u * u * h * .6, o[0] + (hd ? h * (.86 + .16 * u) : h * u), -d, (hd ? .045 : .020) + .0006 * d, hd ? BLOOM[1] : lerp3(lc, sun, .25 * u * on), hd ? .8 : .3 + .75 * u, .78); } }
       } else { if (step < 5) off(); // birds going out over the ridges; motes in the shade of the tree; spray at the foot of the fall

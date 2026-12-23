@@ -1,6 +1,7 @@
 import * as W from './world.js';
 import * as A from './almanac.js';
 import { makeGL } from './gl.js';
+import { flat } from './fallback.js';
 const Q = new URLSearchParams(location.search), qf = (k, d) => Q.has(k) ? +Q.get(k) : d;
 const KEY = 'innerscape.onboard', STILL = Q.has('still'), PIN = Q.has('pin') || STILL, FAST = Q.has('fast') || STILL,   // still: the real flow, one settled frame per screen, for shots
    STAY = Q.has('stay'), NOGL = Q.has('norender') || Q.has('nogl');
@@ -53,7 +54,8 @@ const kick = a => { if (CALM) return; kickT = 0; kickA = a; };
 const drag = { x: 0, y: 0, tx: 0, ty: 0, on: false, sx: 0, sy: 0, bx: 0, by: 0 };
 
 const RISE = s => !s || !s.a.land ? 0 : s.a.way === 'high' ? 6 : { forest: 9.5, sea: 8, mountain: 10, plain: 7 }[s.a.land];   // how far the eye lifts on the way out
-const HEART = .2, FULL = .246, WHOLE = 1.1;       // radius of the world as it sits in the ball at first; how large the world looks in the ball at the end; from here on it covers the screen
+const Z0 = () => W.EGG_Z * (L.asp < 1 ? clamp(640 / innerHeight, 1, 1.25) : 1);   // a short screen: the ball stands a little further off, clear of the words
+const HEART = .2, FULL = .246, WHOLE = () => 1.06 * Math.hypot(L.tanV * L.asp, L.tanV) + .04;       // radius of the world as it sits in the ball at first; how large the world looks in the ball at the end; from here on it covers the screen
 function world() {
   const k = pal >= 1 ? 1 : pal * pal * (3 - 2 * pal), U = {}; for (const n in to) if (n !== 'night' && n !== 'land') U[n] = lp(from[n] ?? to[n], to[n], k);
   const sway = CALM ? 0 : 1, z = kickZ(kickT) * kickA, n = Math.min(N, TIERS[tier].n);
@@ -69,13 +71,13 @@ function world() {
 function ball(U) {
   if (where === 'in') return null;
   let D, rho; const z = kickZ(kickT) * kickA, wide = L.asp > 1;
-  if (back) { const v = 1 - way; D = HEART * Math.pow(W.EGG_Z / HEART, v); rho = Math.exp(mix(Math.log(WHOLE), Math.log(FULL), v)); }
-  else { D = (W.EGG_Z + 9 * form * (1 - way)) * Math.pow(HEART / W.EGG_Z, way); rho = D <= HEART * 1.02 ? 9 : Math.tan(Math.asin(HEART / D)); }
+  if (back) { const v = 1 - way; D = HEART * Math.pow(Z0() / HEART, v); rho = Math.exp(mix(Math.log(WHOLE()), Math.log(FULL * W.EGG_Z / Z0()), v)); }
+  else { D = (Z0() + 9 * form * (1 - way)) * Math.pow(HEART / Z0(), way); rho = D <= HEART * 1.02 ? 9 : Math.tan(Math.asin(HEART / D)); }
   D *= 1 - .22 * z * (back ? 0 : 1);
   const L0 = D * Math.sin(Math.atan(rho)), far = clamp((D - .5) / 16), fy = 1 / L.tanV, fx = fy / L.asp, n = Math.min(N, TIERS[tier].n), on = st ? ss(.022, .06, rho) : 0;
-  const c = [(wide ? .43 * L.asp * L.tanV * 1.04 : 0) * far, (wide ? .0 : mix(-.030, .075, form * (back ? 0 : 1))) * far];
+  const c = [(wide ? .43 * L.asp * L.tanV * 1.04 : 0) * far, (wide ? .0 : mix(innerHeight < 600 ? -.05 : -.030, .075, form * (back ? 0 : 1))) * far];
   const br = Math.min(birth, 90), seed = br < 1.6 ? 1.25 * Math.pow(clamp(br / 1.3), 1.6) * (1 + .08 * Math.sin(br * 9) * (br < 1.3 ? 0 : 1)) : Math.max(0, 1.25 - (br - 1.6) * .6);
-  const T = Math.pow(Math.pow(rho, 6) + Math.pow(.44, 6), 1 / 6), warp = 1 - ss(.30, .8, rho), m = on && rho > .1 ? n * .5 | 0 : n;
+  const T = Math.pow(Math.pow(rho, 6) + Math.pow(.44, 6), 1 / 6), warp = 1 - ss(.30, back ? WHOLE() * .98 : .8, rho), m = on && rho > .1 ? n * .5 | 0 : n;
   const B = { uF: [fx, fy], uC: c, uPar: [drag.x * .5, drag.y * .3], uD: D, uL: on ? L0 : 0, uRho: rho, uT: time, uBirth: br, uPx: H0 * .5, uBright: Math.sqrt(Math.min(2.6, 320000 / Math.max(m, 1))), uMinS: U.uMinS, uShow: 1, cTint: U.cSun,
     uRes: [W0, H0], uTv: T, uWarp: warp, uIn: on, uGlow: (br < 9 ? ss(1.4, 5, br) : 1) * (back ? 0 : 1 - ss(.02, .10, rho)), uLd: back ? 0 : 1 - ss(.05, .2, rho), uSeed: [seed, 9000 - 6000 * clamp(br / 1.6)], cLine: [1, .78, .42], cHor: U.cHor, cSun: U.cSun, uE: [1, 1], uUV: [1, 1] };
   let X = null;
@@ -102,14 +104,13 @@ async function go(step, day, a) { // the world takes one more thing
   if (G) { await bake(s, field); if (CALM && step) { cv.style.opacity = 0; await wait(380); } G.next(P, C); }
   from = pal >= 1 ? to : lpAll(); to = target(s); if (!step) from = to; st = s; seaA = seaB; windA = windB; seaB = to.uSea; windB = to.uWind; pal = 0; M = 0; Mdur = 2.5; if (CALM) { M = pal = 1; cv.style.opacity = 1; } draw1 = true;
   if (step) { flash = CALM ? 0 : .35; kick(.55); }
-  document.body.style.background = G ? '#000' : css(to);
+  plain();
   if (STILL || !step) { M = pal = 1; if (STILL) kickA = flash = 0; }
   moving = G && step && !CALM && !STILL ? new Promise(r => { settle = r; }) : null;
 }
 const lpAll = () => { const o = {}; for (const n in to) o[n] = typeof to[n] === 'boolean' ? to[n] : lp(from[n] ?? to[n], to[n], pal); return o; };
 let settle = null, draw1 = true;
-const small = p => { const c = v => `rgb(${v.map(x => Math.round(clamp(x) * 255))})`; return `radial-gradient(circle at 50% 53%,transparent 0 min(41vw,25vh),#d9a552 calc(min(41vw,25vh) + 1px) calc(min(41vw,25vh) + 2px),rgba(120,84,30,.35) calc(min(41vw,25vh) + 4px),#000 calc(min(41vw,25vh) + 26px)),linear-gradient(${c(p.cZen)} 30%,${c(p.cHor)} 55%,${c(p.cGround)} 56%,#000 78%)`; };   // no WebGL: the same ball, with a sky and a ground in it
-const css = p => { const c = (v, k) => `rgb(${v.map(x => Math.round(clamp(x * k) * 255))})`, k = Math.min(1, p.uAir + .1); return `linear-gradient(${c(p.cZen, k)},${c(p.cHor, k)} 50%,${c(p.cGround, 1)} 51%,#000)`; };
+const plain = () => { if (!G) flat(document.getElementById('flat'), st, st && to, where === 'in', L.asp, L.tanV, form); };   // no WebGL: flat shapes, the same story
 
 // ---------------------------------------------------------------- the clock, and the ladder
 let fences = [], gpuMs = 16, raf = 0, last = 0, fc = 0, acc = 0, cnt = 0, bad = 0, best = 3, grace = 1.5, tryUp = 1, avg = 0, lastDraw = 0, saver = false;
@@ -169,14 +170,14 @@ const skyName = (id, night) => ({ clear: night ? '满天星星的晴夜' : '通�
 const SKYS = ['clear', 'rain', 'mist', 'cloud'], SKYSAY = { clear: '多半是晴的。<br>看得清，也想得开。', rain: '下过雨，也总会放晴。', mist: '不急着跟人说清楚，<br>你自己有数。', cloud: '想法一朵接一朵，<br>装满一整片天。' };
 const NATURE = [['grow', '认准的事，不用人推，自己就往前走。', (s, n) => `${s}升起来，光一直往上照。<br>你的那股劲，就是这样。`], ['warm', '人一到，场子就热了。', (s, n) => `又大又亮，人人都照得到。<br>难怪大家爱跟你待着。`], ['steady', '答应过的事，没有落空的。', (s, n) => `稳稳挂在那儿，天天都在。<br>难怪大家信得过你。`], ['sharp', '眼光准，下手快，该断就断。', (s, n) => `一道光，又亮又准。<br>难怪大家拿不定主意就找你。`], ['deep', '话不多，看得深，再绕的路也走得到。', (s, n) => `光从高处，一直照到最远。<br>你看见的，比说出来的多。`]];
 const OUTLET = [['say', '说出来', '说出来，就通了。<br>一条大河，直直往前。'], ['write', '写下来', '写下来，就顺了。<br>一条细长的河，流到最远处。'], ['move', '动起来', '动起来，就松快了。<br>河水分开，又合上，一直往前。'], ['make', '做出点什么', '做出来，心里就踏实了。<br>一条河，一折一折往前。'], ['draw', '画下来、拍下来', '画下来，就留住了。<br>一条河，绕个大弯到你跟前。'], ['sing', '唱出来、弹出来', '唱出来，就痛快了。<br>五条水，并排往前流。']];
-const WAYS = [['high', '往高处去', '一座高峰，就在正前方。<br>你一抬头就看得见。'], ['far', '往远处去', '一道又一道山脊，排到天边。<br>后面还有很多地方。'], ['deep', '往深处去', '两面高崖，中间有一条路。<br>越往里走，看到的越多。'], ['root', '在一处扎下根', '一棵大树，站在正中间。<br>风再大，它也站得稳。']];
+const WAYS = [['high', '往高处去', '一座高峰，就在正前方。<br>你一抬头就看得见。'], ['far', '往远处去', '一道又一道山脊，排到天边。<br>后面还有很多地方。'], ['deep', '往深处去', '两面高崖，中间有一条路。<br>越往里走，看到的越多。'], ['root', '在一处扎下根', '一棵大树，就长在这儿。<br>风再大，它也站得稳。']];
 
 const ui = document.getElementById('ui'), top = document.getElementById('top'), bot = document.getElementById('bot'); let pending = null;
 const pick = () => new Promise(r => { pending = r; });
 bot.addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b || b.disabled || !pending || ui.classList.contains('out')) return; b.classList.add('on'); const r = pending; pending = null; r(b.dataset.v); });
 const lines = a => a.map((h, i) => h.replace(/^<(\w+)/, `<$1 style="--i:${i}"`)).join('');
 async function hide() { ui.classList.add('out'); await wait(400); }
-async function show(scene, a, b) { await hide(); document.body.dataset.scene = scene; top.innerHTML = lines(a); bot.innerHTML = b; void ui.offsetWidth; ui.classList.remove('out'); if (STILL && G) { pal = 1; flash = 0; sweep = -1; kickA = 0; birth = 90; time = 20; render(N); window.__still = (window.__still || 0) + 1; } }
+async function show(scene, a, b) { await hide(); document.body.dataset.scene = scene; top.innerHTML = lines(a); bot.innerHTML = b; void ui.offsetWidth; ui.classList.remove('out'); if (STILL && G && (!Q.has('only') || Q.get('only') === scene)) { pal = 1; flash = 0; sweep = -1; kickA = 0; birth = 90; time = 20; render(N); window.__still = (window.__still || 0) + 1; } }
 const opts = (l, c = 'o') => l.map(([v, t]) => `<button class="${c}" data-v="${v}">${t}</button>`).join('');
 // the answer goes into the world: the screen is left to the picture, then one line says what came of it
 async function answer(step, day, a, html) { ui.classList.add('out'); await Promise.all([go(step, day, a), wait(260)]); await wait(1150); await show('said', [`<p class="q">${html}</p>`], ''); await wait(2100); if (moving) await moving; }
@@ -203,15 +204,15 @@ async function run() {
   if (!CALM && G && !FAST) await Promise.race([wait(6100), new Promise(r => { skip = () => { birth = Math.max(birth, 7.2); r(); }; })]);
   born = true; if (FAST) birth = 90;
   await show('open', ['<h1>你心里，<br>有一整个世界</h1>', '<p>从外面看不出来，平时只有你自己知道。</p>'], '<button class="go" data-v="go">进去看看</button>');
-  await pick(); birth = 90; kick(.7); anim(1.1, u => { form = u; });
+  await pick(); birth = 90; kick(.7); anim(1.1, u => { form = u; }); plain();
   await show('birth', ['<p class="q">你是哪天出生的？</p>', '<p>那天的季节和钟点，决定里面是什么光。</p>'], birthForm()); wireBirth();
   await pick();
   const v = id => bot.querySelector(id).value, b = { y: +v('#by'), m: +v('#bm'), d: +v('#bd'), slot: v('#bh') === '' ? null : +v('#bh'), place: v('#bp') || null };
   const day = readDay(b.y, b.m, b.d, b.slot), a = {}, hr = b.slot == null ? null : A.HOURS[b.slot], night = day.part === 3;
   // from outside it is only this big; then in, through one shell after another, until there is no edge any more
-  ui.classList.add('out'); anim(.9, u => { form = 1 - u; });
+  ui.classList.add('out'); anim(.9, u => { form = 1 - u; }); plain();
   await Promise.all([show('outside', ['<p class="q">从外面看，你就这么大。</p>'], ''), go(0, day, a)]); await wait(2100); await hide();
-  document.body.style.background = G ? '#000' : css(to); kick(-.5); await travel(0, 1, 5.6); where = 'in';
+  kick(-.5); await travel(0, 1, 5.6); where = 'in'; plain();
   await show('seam', ['<h2>里面，这么大。</h2>', `<p>${day.words}${hr ? '，' + hr[0] : ''}，<br class="pb">${hr ? hr[2] + '的时候，' : ''}你出生了。<br>你心里的光，就是那天的光。</p>`], '<button class="go" data-v="go">再往里走</button>');
   await pick();
 
@@ -244,8 +245,7 @@ async function run() {
 
   // and back out, through the same shells: all of it was inside the ball
   await hide(); st = { ...st, step: 6 }; from = to; to = target(st); if (CALM || STILL) pal = 1; else { pal = 0; sweep = 0; }
-  document.body.style.background = G ? '#000' : small(to);
-  await travel(1, 0, 6.2, u => { where = 'out'; back = true; rise = ss(0, .7, u); }); await wait(500);
+  await travel(1, 0, 6.2, u => { where = 'out'; back = true; rise = ss(0, .7, u); }); plain(); await wait(500);
   await show('end', [`<h1>${nick ? esc(nick) : '你'}心里，<br>有这么大一个世界</h1>`, '<p>从外面看，还是安安静静的一个人。</p>'], '<button class="go" data-v="go">走进去</button>');
   await Promise.race([pick(), STAY ? new Promise(() => {}) : wait(12000)]);
   ui.classList.add('out'); const go2 = travel(0, 1, 1.9); await wait(FAST || CALM ? 0 : 900); document.getElementById('veil').classList.add('on'); await wait(1000); if (!FAST) await go2; location.href = '../';
@@ -268,4 +268,4 @@ window.__ob = { get tier() { return tier; }, get slow() { return slow; }, get M(
   // share of the picture that is lit, drawn now and read back: a black screen must not pass a test
   lit() { if (!G) return -1; const gl = G.gl, w = W0, h = H0, d = new Uint8Array(w * h * 4); render(); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 36) n++; return n / (w * h); } };
 if (start()) { if (PIN) tier = 3; best = Math.min(3, tier + 1); cloud(); size(); if (PIN && !STILL) pinned(); else { resume(); run(); } }
-else { G = null; document.body.style.background = 'radial-gradient(circle at 50% 50%,#ffe9b8 0,#b9822f 2%,#3a2508 16%,#000 52%)'; cv.style.display = 'none'; resume(); run(); }
+else { G = null; cv.style.display = 'none'; L = lens(); plain(); addEventListener('resize', () => { L = lens(); plain(); }); run(); }

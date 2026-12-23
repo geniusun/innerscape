@@ -61,5 +61,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log(
     const hit = BAN.filter(w => text.includes(w)); ok(!hit.length && !/[☀-⛿☰-☷]/.test(text), 'no banned words or symbols' + (hit.length ? ' — ' + hit : '')); ok(!errs.length, 'no page errors' + (errs.length ? ' — ' + errs.join(' | ').slice(0, 400) : ''));
     await br.close();
   }
+  if (!process.env.ONLY) { // every line the page can ever show, not only the ones these six walks met
+    let all = ''; for (const f of ['main.js', 'almanac.js', 'index.html', 'fallback.js']) all += (await (await fetch(BASE + f)).text()).replace(/^\s*\/\/.*$/gm, ''); const zh = all.match(/[\u4e00-\u9fa5]+/g) || [], hit = BAN.filter(w => all.includes(w)); console.log('\n== all the words in the source'); ok(zh.length > 100 && !hit.length, `${zh.length} pieces of Chinese, none banned${hit.length ? ' — ' + hit : ''}`); }
   console.log(`\n${pass} / ${pass + fail} passed`); process.exit(fail ? 1 : 0);
 })();

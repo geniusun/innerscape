@@ -41,7 +41,7 @@ void main(){
   // light let down in broad shafts, for the one who sees far
   if(uBeam>0.){ float a=atan(s.x,-s.y); float b=vn(a*7.+4.+.05*uT)*.6+vn(a*17.-.07*uT)*.4; b=smoothstep(.38,.85,b);
     c+=cSun*b*uBeam*uSun.w*.34*exp(-r*2.6)*smoothstep(1.7,.6,abs(a))*smoothstep(.0,.05,r)*uAir; }
-  if(uCl.x>0.&&d.y>0.&&d.y<uCl.z+.24){ float q=den(d); if(q>.002){ vec2 to=normalize(vec2(uSun.x-d.x,uSun.y+.16-d.y)+1e-4)*.030; float q2=den(d+to), li=clamp(.55+(q-q2)*.9,0.,1.); vec3 lh=vec3(dot(cHor,vec3(.3,.5,.2))); vec3 cc=mix(mix(cHor,lh,.4)*.62+cZen*.34,lh*.22+cSun*(.70+.30*exp(-r*4.))*mix(.8,1.,uSun.w)*mix(1.,.45,uNight),li); cc=mix(cc,cHor*.9,exp(-d.y*16.)); c=mix(c,clean(cc)*uAir*m,q*uCl.x*.92); } }
+  if(uCl.x>0.&&d.y>0.&&d.y<uCl.z+.24){ float q=den(d); if(q>.002){ vec2 to=normalize(vec2(uSun.x-d.x,uSun.y+.16-d.y)+1e-4)*.030; float q2=den(d+to), li=clamp(.55+(q-q2)*.9,0.,1.); vec3 lh=vec3(dot(cHor,vec3(.3,.5,.2))); vec3 cc=mix(mix(cHor,lh,.4)*.62+cZen*.34,lh*.22+mix(cSun,vec3(1.,1.01,1.),.7*smoothstep(.55,.75,cSun.b))*(.70+.30*exp(-r*4.))*mix(.8,1.,uSun.w)*mix(1.,.45,uNight),li); cc=mix(cc,cHor*.9,exp(-d.y*16.)); c=mix(c,clean(cc)*uAir*m,q*uCl.x*.92); } }
   float dk=smoothstep(uSun.z+px,uSun.z-px,r)*uSun.w;
   float l=abs(d.y); c+=cLine*uLine*(exp(-l*38.)*.42+exp(-l*9.)*.2)*exp(-d.x*d.x*3.);
   c+=cLine*uFlash*exp(-l*5.)*.35;
@@ -115,7 +115,7 @@ void main(){
   }
   a.xz=R(uPar.x)*a.xz; a.yz=R(-.34+uPar.y)*a.yz; a.xy=R(.24)*a.xy;
   float f=a.z/max(length(a),.0001), rim=1.-abs(f), in1=smoothstep(rr*1.25,rr*.95,uD);   // in1: the eye is inside this shell
-  extra*=mix(mix(.22,.62,smoothstep(-.35,.5,f))+pow(rim,4.)*.75,.95,in1);
+  extra*=mix(mix(.22,.62,smoothstep(-.35,.5,f))+pow(rim,4.)*(uD<rr*6.&&sh<.5?2.4:.75),.34,in1);
   if(sh<.25) extra*=smoothstep(rr*11.,rr*3.2,uD);                              // the innermost ones show only once the eye is near them
   float d=uD-a.z; vec2 t=a.xy/max(d,.0001); float q=length(t)/max(uRho,.0001);
   if(uL>0.){ extra*=smoothstep(uL*.97,uL*1.02,rr);                             // where the world is, there is no thread
@@ -179,19 +179,19 @@ void main(){ vec3 q=vP-uCam; float d=-q.z; vec2 dir=vec2(q.x/d,q.y/d); vec3 n=no
       wc*=mix(1.,mix(.72,1.08,sunny),uSea); c=mix(c,wc,smoothstep(.1,.75,w)); far*=mix(1.,.6,w); }
     if(uMist>.001){ // before anything has been said there is only cloud underfoot, all the way out
       vec2 mp=vP.xz*vec2(.050,.034)+vec2(uT*.02,0.); float b0=vn2(mp)*.5+vn2(mp*2.3+4.)*.28+vn2(mp*5.1+9.)*.15+vn2(mp*11.)*.07, b1=vn2(mp+vec2(.22*sign(uSun.x),-.30))*.5+vn2((mp+vec2(.12,-.16))*2.3+4.)*.28+.11; vec3 lh=vec3(dot(cHor,vec3(.3,.5,.2)));
-      float lt=clamp(.40+(b0-b1)*4.2+vY*.10,0.,1.); vec3 mc=mix(mix(cHor,lh,.5)*.40+cZen*mix(.58,.45,uNight)+.03,lh*.42+mix(cSun,vec3(1.),.35)*.56*mix(1.,.42,uNight),lt*lt*(3.-2.*lt)); mc+=cSun*.30*exp(-pow((dir.x-uSun.x)*4.,2.))*exp(-abs(dir.y)*5.)*lt*mix(1.,.6,uNight);
+      float lt=clamp(.40+(b0-b1)*4.2+vY*.10,0.,1.); vec3 mc=mix(mix(cHor,lh,.5)*.40+cZen*mix(.58,.45,uNight)+.03,lh*.42+mix(cSun,vec3(1.,1.02,1.03),.2+.75*smoothstep(.55,.75,cSun.b))*.58*mix(1.,.42,uNight),lt*lt*(3.-2.*lt)); mc+=cSun*.30*exp(-pow((dir.x-uSun.x)*4.,2.))*exp(-abs(dir.y)*5.)*lt*mix(1.,.6,uNight);
       c=mix(c,mc,uMist); far=mix(far,far*.8,uMist); }
     c=mix(c,a,far);
   } else if(k<1.5){ // firs: dark at the foot, the light catching their edge
-    float ed=max(n.x*sign(uSun.x-dir.x),0.), nt=vn2(vP.xy*vec2(3.2,5.)); vec3 g=mix(cGround*vec3(.55,.62,.75),cGround*vec3(1.35,1.15,.7),vK.y*.7);
-    c=g*(.35+.9*vN.w)*(.55+.9*nt)+g*sky*1.1+g*cSun*(ed*2.6+.5*max(li,0.))*(.35+.9*vN.w)*on*hot*mix(.6,1.,sunny)*(.5+nt);
+    float ed=max(n.x*sign(uSun.x-dir.x),0.), nt=vn2(vP.xy*vec2(3.2,5.)+vK.y*40.), nf=vn2(vP.xy*vec2(5.5,11.)+vK.y*17.); if(d<110.&&nt*.45+nf*.55>.46+max(n.z,0.)*1.15) discard; nt=nt*.55+nf*.45; vec3 g=mix(cGround*vec3(.55,.62,.75),cGround*vec3(1.35,1.15,.7),vK.y*.7);
+    c=g*(.30+.95*vN.w)*(.30+1.4*nt)+g*sky*1.1+g*cSun*(ed*2.6+.5*max(li,0.))*(.35+.9*vN.w)*on*hot*mix(.6,1.,sunny)*(.5+nt);
     if(cSnow.r>.3&&cGround.b>cGround.g) c=mix(c,cSnow*(.25+.5*sky+.5*cSun*ed*on*hot),smoothstep(.50,.72,nt+.22*n.y)*.55);
     c=mix(c,a,far);
   } else if(k<2.5){ float t=vn2(vP.xy*2.3+vP.z)*.6+vn2(vP.xy*7.+3.)*.4; vec3 g=cRock*(.6+.8*t); c=g*sky*1.6+g*.35*(.6+.6*n.y)+g*cSun*max(li,0.)*2.4*on*hot; c=mix(c,cTurf*(.7+.8*max(li,0.)*on),smoothstep(.45,.9,n.y+t*.5-.25)*.55); if(uSea>.5) c*=mix(.45,1.,smoothstep(.0,.7,vP.y)); c=mix(c,a,far);
   } else if(k<3.5){ vec3 g=mix(cRock*vec3(.62,.50,.40),cGround*.5,.35)*(.6+.8*vn2(vec2(vP.x*5.,vP.y*1.2))); c=g*(.45+sky)+g*cSun*max(n.x*sign(uSun.x-dir.x+.0001),0.)*2.6*on*hot; c=mix(c,a,far);
   } else if(k<4.5){ // far ridges: more air than earth
-    vec3 g=cGround*(.8+.8*max(li,0.)*on)+cRock*.12; float s=(1.-vK.y); float low=exp(-max(dir.y,0.)*26.); c=mix(a,g+cZen*.22,(.18+.42*s)*(1.-.45*low)); c+=cSun*max(li,0.)*.05*on;
-  } else if(k>5.5){ if(n.z<.42&&vn2(vP.xy*4.2+vP.z)*.6+vn2(vP.xy*9.)*.4>.34+n.z*1.1) discard; float nt=vn2(vP.xy*vec2(2.6,3.))*.6+vn2(vP.xy*8.+vP.z)*.4; float ne=exp(-length(dir-uSun.xy)*3.5); c=cBloom*mix(vec3(dot(cHor,vec3(.33))),cHor,.45)*(.74+.42*vN.w)*(.80+.30*nt)*mix(1.,.55,uNight)+cBloom*cSun*(max(li,0.)*.34+.30*ne)*on*hot*(.6+.7*nt); c=mix(c,a,far*.7);
+    vec3 g=cGround*(.8+.8*max(li,0.)*on)+cRock*.12; g=mix(g,cZen*.42+cHor*.10,uMist); float s=(1.-vK.y); float low=exp(-max(dir.y,0.)*26.); c=mix(a,g+cZen*.22,(.18+.42*s)*(1.-.45*low)); c+=cSun*max(li,0.)*.05*on;
+  } else if(k>5.5){ if(n.z<.42&&vn2(vP.xy*4.2+vP.z)*.6+vn2(vP.xy*9.)*.4>.34+n.z*1.1) discard; float nt=vn2(vP.xy*vec2(2.6,3.))*.6+vn2(vP.xy*8.+vP.z)*.4; float ne=exp(-length(dir-uSun.xy)*3.5); c=cBloom*mix(vec3(dot(cHor,vec3(.33))),cHor,.45)*(.88+.44*vN.w)*(.80+.30*nt)*mix(1.,.55,uNight)+cBloom*cSun*(max(li,0.)*.34+.30*ne)*on*hot*(.6+.7*nt); c=mix(c,a,far*.7);
   } else { if(n.z<.42&&vn2(vP.xy*3.4+vP.z)*.6+vn2(vP.xy*8.)*.4>.34+n.z*1.1) discard; float nt=vn2(vP.xy*vec2(4.,4.6)+vP.z)*.6+vn2(vP.xy*9.)*.4; vec3 g=cGround*mix(vec3(.75,.85,.75),vec3(1.2,1.05,.7),vK.y); if(cSnow.r>.3&&cGround.b>cGround.g) g=mix(g,cSnow*.35,.6); c=g*(.4+.7*vN.w)*(.6+.8*nt)+g*sky+g*cSun*max(li,0.)*1.9*on*hot*(.4+nt); c=mix(c,a,far); }
   float m=exp(-pow(abs(dir.y)/max(uOpen,.001),2.2));
   c=clean(c); c=c/(1.+max(max(c.r,max(c.g,c.b))-.85,0.)*.7);
