@@ -1,46 +1,42 @@
 
 == software renderer as it is
   start {"tier":0,"slow":false,"fr":2,"avg":0,"N":60000,"w":491}
-  3.5s {"tier":0,"slow":true,"fr":49,"avg":62,"N":60000,"w":491} answers in 2 ms
-  7s {"tier":0,"slow":true,"fr":66,"avg":62,"N":60000,"w":491} answers in 6 ms
-  10.5s {"tier":0,"slow":true,"fr":81,"avg":62,"N":60000,"w":491} answers in 3 ms
-  14s {"tier":0,"slow":true,"fr":95,"avg":62,"N":60000,"w":491} answers in 7 ms
+  3.5s {"tier":0,"slow":false,"fr":61,"avg":55,"N":60000,"w":491} answers in 4 ms
+  7s {"tier":0,"slow":true,"fr":72,"avg":87,"N":60000,"w":491} answers in 4 ms
+  10.5s {"tier":0,"slow":true,"fr":88,"avg":87,"N":60000,"w":491} answers in 5 ms
+  14s {"tier":0,"slow":true,"fr":105,"avg":87,"N":60000,"w":491} answers in 4 ms
   ok   slides down when it cannot keep up: tier 0 -> 0, then 2 frames a second
-  ok   ?perf=1 shows 16 fps  61.7 ms | tier 0 slow  60k pts | 491x824 | ANGLE (Google, Vulkan 1.3.0 (SwiftShader
-  ok   a tap still works: 983 ms to the next screen
+  ok   ?perf=1 shows 12 fps  86.9 ms | tier 0 slow  60k pts | 491x824 | ANGLE (Google, Vulkan 1.3.0 (SwiftShader
+  ok   a tap still works: 865 ms to the next screen
   ok   no errors 
 
 == same machine claiming to be an iPhone 15 Pro (Apple GPU)
   start {"tier":3,"slow":false,"fr":2,"avg":0,"N":320000,"w":1179}
   ok   starts on the top rung, 1179 pixels wide, 320k points
-  3.5s {"tier":1,"slow":false,"fr":18,"avg":0,"N":320000,"w":786} answers in 5 ms
-  7s {"tier":0,"slow":true,"fr":51,"avg":206,"N":320000,"w":491} answers in 4 ms
-  10.5s {"tier":0,"slow":true,"fr":66,"avg":206,"N":320000,"w":491} answers in 4 ms
-  14s {"tier":0,"slow":true,"fr":82,"avg":206,"N":320000,"w":491} answers in 2 ms
+  3.5s {"tier":1,"slow":false,"fr":18,"avg":0,"N":320000,"w":786} answers in 3 ms
+  7s {"tier":0,"slow":true,"fr":52,"avg":206,"N":320000,"w":491} answers in 2 ms
+  10.5s {"tier":0,"slow":true,"fr":68,"avg":206,"N":320000,"w":491} answers in 4 ms
+  14s {"tier":0,"slow":true,"fr":85,"avg":206,"N":320000,"w":491} answers in 2 ms
   ok   slides down when it cannot keep up: tier 3 -> 0, then 2 frames a second
   ok   ?perf=1 shows 5 fps  205.6 ms | tier 0 slow  60k pts | 491x824 | Apple GPU
-  ok   a tap still works: 860 ms to the next screen
+  ok   a tap still works: 863 ms to the next screen
   ok   no errors 
 
 == claiming to be a mid Android (Adreno 619)
   start {"tier":2,"slow":false,"fr":2,"avg":0,"N":200000,"w":983}
-  3.5s {"tier":0,"slow":false,"fr":35,"avg":0,"N":200000,"w":491} answers in 4 ms
-  7s {"tier":0,"slow":true,"fr":55,"avg":95,"N":200000,"w":491} answers in 2 ms
-  10.5s {"tier":0,"slow":true,"fr":71,"avg":95,"N":200000,"w":491} answers in 2 ms
-  14s {"tier":0,"slow":true,"fr":78,"avg":95,"N":200000,"w":491} answers in 3 ms
+  3.5s {"tier":0,"slow":false,"fr":31,"avg":0,"N":200000,"w":491} answers in 5 ms
+  7s {"tier":0,"slow":true,"fr":36,"avg":137,"N":200000,"w":491} answers in 6 ms
+  10.5s {"tier":0,"slow":true,"fr":42,"avg":137,"N":200000,"w":491} answers in 2 ms
+  14s {"tier":0,"slow":true,"fr":48,"avg":137,"N":200000,"w":491} answers in 3 ms
   ok   slides down when it cannot keep up: tier 2 -> 0, then 2 frames a second
-  ok   ?perf=1 shows 11 fps  94.9 ms | tier 0 slow  60k pts | 491x824 | Adreno (TM) 619
-  ok   a tap still works: 888 ms to the next screen
+  ok   ?perf=1 shows 7 fps  137.0 ms | tier 0 slow  60k pts | 491x824 | Adreno (TM) 619
+  ok   a tap still works: 876 ms to the next screen
   ok   no errors 
 
 == background, context loss
   ok   no frames while hidden (4 -> 4)
-  ok   drawing again when it comes back (24)
-  ok   context lost and restored, drawing again (47 -> 53)
+  ok   drawing again when it comes back (26)
+  ok   context lost and restored, drawing again (73 -> 85)
   ok   no errors 
 
 17 / 17 passed
-
-real	0m56.372s
-user	0m1.069s
-sys	0m0.198s

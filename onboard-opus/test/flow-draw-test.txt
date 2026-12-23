@@ -2,8 +2,132 @@
 == portrait 393x659 (drawing)
   ok   open: the picture is not black (11.2% lit)
   ok   open: layout  «你心里， 有一整个世界 从外面看不出来，平时只有你自己知道。 进去看看»
-  FAIL flow stopped: page.waitForSelector: Target page, context or browser has been closed
+  ok   birth: the picture is not black (6.5% lit)
+  ok   birth: layout  «你是哪天出生的？ 那天的季节和钟点，决定里面是什么光。 2026 2025 2024 2023 2022 2021 20»
+  ok   birth: closed until a day is chosen
+  ok   seam: the picture is not black (100.0% lit)
+  ok   seam: layout  «里面，这么大。 惊蛰后第五天，正午， 影子最短的时候，你出生了。 你心里的光，就是那天的光。 再往里走»
+  ok   q1: the picture is not black (100.0% lit)
+  ok   q1: layout  «一个人静下来的时候， 你心里会去哪儿？ 一片林子 一片海 连绵的山 望不到边的平野»
+  ok   said: the picture is not black (100.0% lit)
+  ok   said: layout  «你心里有一片林子。 累了，就进去走走。»
+  ok   q2: the picture is not black (100.0% lit)
+  ok   q2: layout  «要是把你平时的心情，比作一种天气， 是不是大朵大朵的云？ 是，就是这样 更像别的»
+  ok   said: the picture is not black (100.0% lit)
+  ok   said: layout  «想法一朵接一朵， 装满一整片天。»
+  ok   q3: the picture is not black (100.0% lit)
+  ok   q3: layout  «别人眼里的你，是不是这样？ 「眼光准，下手快，该断就断。」 是我 不太像»
+  ok   said: the picture is not black (100.0% lit)
+  ok   said: layout  «一道光，又亮又准。 难怪大家拿不定主意就找你。»
+  ok   q4: the picture is not black (100.0% lit)
+  ok   q4: layout  «心里攒着一股劲的时候， 你一般怎么放出来？ 说出来 写下来 动起来 做出点什么 画下来、拍下来 唱出来、弹出来»
+  ok   said: the picture is not black (100.0% lit)
+  ok   said: layout  «说出来，就通了。 一条大河，直直往前。»
+  ok   q5: the picture is not black (100.0% lit)
+  ok   q5: layout  «最后一个问题。 你心里一直想去的， 是哪个方向？ 往高处去 往远处去 往深处去 在一处扎下根»
+  ok   said: the picture is not black (100.0% lit)
+  ok   said: layout  «一座高峰，就在正前方。 你一抬头就看得见。»
+  ok   nick: the picture is not black (100.0% lit)
+  ok   nick: layout  «这些，都在你心里。 朋友们平时怎么叫你？ 就叫这个 跳过»
+  ok   end: the picture is not black (41.9% lit)
+  ok   end: layout  «小满心里， 有这么大一个世界 从外面看，还是安安静静的一个人。 走进去»
+  ok   saved birth {"y":1995,"m":3,"d":10,"slot":6,"place":"湖南"}
+  ok   saved answers {"land":"forest","sky":"cloud","nature":"sharp","outlet":"say","way":"high"} chosen {"land":"forest","sky":"yes","nature":"yes","outlet":"say","way":"high"}
+  ok   saved nick, day, version ["小满",{"term":"惊蛰","since":4,"words":"惊蛰后第五天","season":0,"part":1,"key":3}]
+  ok   name shown as plain text
+  ok   frames were drawn: 868
+  ok   the button leads to /
   ok   no banned words or symbols
   ok   no page errors
 
-4 / 5 passed
+39 / 39 passed
+
+== landscape 734x343 (drawing)
+  ok   open: the picture is not black (4.1% lit)
+  ok   open: layout  «你心里， 有一整个世界 从外面看不出来，平时只有你自己知道。 进去看看»
+  ok   birth: the picture is not black (2.3% lit)
+  ok   birth: layout  «你是哪天出生的？ 那天的季节和钟点，决定里面是什么光。 2026 2025 2024 2023 2022 2021 20»
+  ok   birth: closed until a day is chosen
+  ok   seam: the picture is not black (100.0% lit)
+  ok   seam: layout  «里面，这么大。 立冬当天，半夜，一天和下一天正在交接的时候，你出生了。 你心里的光，就是那天的光。 再往里走»
+  ok   q1: the picture is not black (100.0% lit)
+  ok   q1: layout  «一个人静下来的时候， 你心里会去哪儿？ 一片林子 一片海 连绵的山 望不到边的平野»
+  ok   said: the picture is not black (100.0% lit)
+  ok   said: layout  «你心里有连绵的山。 遇上事，稳得住。»
+  ok   q2: the picture is not black (97.7% lit)
+  ok   q2: layout  «要是把你平时的心情，比作一种天气， 是不是满天星星的晴夜？ 是，就是这样 更像别的»
+  ok   q2b: the picture is not black (97.7% lit)
+  ok   q2b: layout  «那更像哪一种？ 雨刚停的夜晚 起着薄雾的夜晚 月亮边上堆满云»
+  ok   said: the picture is not black (97.8% lit)
+  ok   said: layout  «想法一朵接一朵， 装满一整片天。»
+  ok   q3: the picture is not black (97.9% lit)
+  ok   q3: layout  «别人眼里的你，是不是这样？ 「人一到，场子就热了。」 是我 不太像»
+  ok   q3b: the picture is not black (97.9% lit)
+  ok   q3b: layout  «那哪一句更像你？ 认准的事，不用人推，自己就往前走。 答应过的事，没有落空的。 眼光准，下手快，该断就断。 话不多，看得»
+  ok   said: the picture is not black (98.0% lit)
+  ok   said: layout  «一道光，又亮又准。 难怪大家拿不定主意就找你。»
+  ok   q4: the picture is not black (98.5% lit)
+  ok   q4: layout  «心里攒着一股劲的时候， 你一般怎么放出来？ 说出来 写下来 动起来 做出点什么 画下来、拍下来 唱出来、弹出来»
+  ok   said: the picture is not black (99.0% lit)
+  ok   said: layout  «动起来，就松快了。 河水分开，又合上，一直往前。»
+  ok   q5: the picture is not black (98.7% lit)
+  ok   q5: layout  «最后一个问题。 你心里一直想去的，是哪个方向？ 往高处去 往远处去 往深处去 在一处扎下根»
+  ok   said: the picture is not black (98.9% lit)
+  ok   said: layout  «两面高崖，中间有一条路。 越往里走，看到的越多。»
+  ok   nick: the picture is not black (91.2% lit)
+  ok   nick: layout  «这些，都在你心里。 朋友们平时怎么叫你？ 就叫这个 跳过»
+  ok   end: the picture is not black (14.0% lit)
+  ok   end: layout  «<b>阿树</b>心里， 有这么大一个世界 从外面看，还是安安静静的一个人。 走进去»
+  ok   saved birth {"y":1988,"m":11,"d":7,"slot":0,"place":"海外"}
+  ok   saved answers {"land":"mountain","sky":"cloud","nature":"sharp","outlet":"move","way":"deep"} chosen {"land":"mountain","sky":"cloud","nature":"sharp","outlet":"move","way":"deep"}
+  ok   saved nick, day, version ["<b>阿树</b>",{"term":"立冬","since":0,"words":"立冬当天","season":3,"part":3,"key":1}]
+  ok   name shown as plain text
+  ok   frames were drawn: 794
+  ok   the button leads to /
+  ok   no banned words or symbols
+  ok   no page errors
+
+43 / 43 passed
+
+== reduced-motion 393x659 (drawing)
+  ok   open: the picture is not black (11.1% lit)
+  ok   open: layout  «你心里， 有一整个世界 从外面看不出来，平时只有你自己知道。 进去看看»
+  ok   birth: the picture is not black (6.5% lit)
+  ok   birth: layout  «你是哪天出生的？ 那天的季节和钟点，决定里面是什么光。 2026 2025 2024 2023 2022 2021 20»
+  ok   birth: closed until a day is chosen
+  ok   seam: the picture is not black (100.0% lit)
+  ok   seam: layout  «里面，这么大。 小暑后第十四天，傍晚， 太阳正在落山的时候，你出生了。 你心里的光，就是那天的光。 再往里走»
+  ok   q1: the picture is not black (100.0% lit)
+  ok   q1: layout  «一个人静下来的时候， 你心里会去哪儿？ 一片林子 一片海 连绵的山 望不到边的平野»
+  ok   said: the picture is not black (100.0% lit)
+  ok   said: layout  «你心里有一片林子。 累了，就进去走走。»
+  ok   q2: the picture is not black (100.0% lit)
+  ok   q2: layout  «要是把你平时的心情，比作一种天气， 是不是起着薄雾的天？ 是，就是这样 更像别的»
+  ok   said: the picture is not black (100.0% lit)
+  ok   said: layout  «不急着跟人说清楚， 你自己有数。»
+  ok   q3: the picture is not black (100.0% lit)
+  ok   q3: layout  «别人眼里的你，是不是这样？ 「人一到，场子就热了。」 是我 不太像»
+  ok   said: the picture is not black (100.0% lit)
+  ok   said: layout  «又大又亮，人人都照得到。 难怪大家爱跟你待着。»
+  ok   q4: the picture is not black (100.0% lit)
+  ok   q4: layout  «心里攒着一股劲的时候， 你一般怎么放出来？ 说出来 写下来 动起来 做出点什么 画下来、拍下来 唱出来、弹出来»
+  ok   said: the picture is not black (100.0% lit)
+  ok   said: layout  «说出来，就通了。 一条大河，直直往前。»
+  ok   q5: the picture is not black (100.0% lit)
+  ok   q5: layout  «最后一个问题。 你心里一直想去的， 是哪个方向？ 往高处去 往远处去 往深处去 在一处扎下根»
+  ok   said: the picture is not black (100.0% lit)
+  ok   said: layout  «一座高峰，就在正前方。 你一抬头就看得见。»
+  ok   nick: the picture is not black (100.0% lit)
+  ok   nick: layout  «这些，都在你心里。 朋友们平时怎么叫你？ 就叫这个 跳过»
+  ok   end: the picture is not black (40.6% lit)
+  ok   end: layout  «山山心里， 有这么大一个世界 从外面看，还是安安静静的一个人。 走进去»
+  ok   saved birth {"y":1990,"m":7,"d":20,"slot":9,"place":null}
+  ok   saved answers {"land":"forest","sky":"mist","nature":"warm","outlet":"say","way":"high"} chosen {"land":"forest","sky":"yes","nature":"yes","outlet":"say","way":"high"}
+  ok   saved nick, day, version ["山山",{"term":"小暑","since":13,"words":"小暑后第十四天","season":1,"part":2,"key":1}]
+  ok   name shown as plain text
+  ok   frames were drawn: 139
+  ok   the button leads to /
+  ok   no banned words or symbols
+  ok   no page errors
+
+39 / 39 passed
